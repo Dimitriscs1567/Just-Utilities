@@ -1,0 +1,32 @@
+# Regenerate with `dart run flutter_launcher_icons` after drawing the sources
+# with `flutter test tool/app_icon/generate_app_icon_test.dart`.
+flutter_launcher_icons:
+  image_path: "assets/icon/icon.png"
+
+  android: true
+  adaptive_icon_background: "#4338CA"
+  adaptive_icon_foreground: "assets/icon/icon_foreground.png"
+  adaptive_icon_foreground_inset: 0
+  adaptive_icon_monochrome: "assets/icon/icon_monochrome.png"
+
+  ios: true
+  image_path_ios: "assets/icon/icon_ios.png"
+  image_path_ios_dark_transparent: "assets/icon/icon_ios_dark.png"
+  image_path_ios_tinted_grayscale: "assets/icon/icon_ios_tinted.png"
+  remove_alpha_ios: true
+  background_color_ios: "#4338CA"
+
+  web:
+    generate: true
+    image_path: "assets/icon/icon_web.png"
+    background_color: "#F7F7FC"
+    theme_color: "#4F46E5"
+
+  windows:
+    generate: true
+    image_path: "assets/icon/icon.png"
+    icon_size: 256
+
+  macos:
+    generate: true
+    image_path: "assets/icon/icon_macos.png"

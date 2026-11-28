@@ -1,0 +1,18 @@
+import 'package:material_ui/material_ui.dart';
+
+/// One utility on the home screen: its tile and the path it opens.
+@immutable
+class Utility {
+  const Utility({required this.name, required this.icon, required this.path});
+
+  final String name;
+  final IconData icon;
+
+  /// A route nested under `/` (see `app_router.dart`), so back leads home.
+  final String path;
+}
+
+/// Every utility, in the order of the home screen's tiles.
+const utilities = <Utility>[
+  Utility(name: 'Stocks', icon: Icons.show_chart, path: '/stocks'),
+];
