@@ -32,6 +32,8 @@ flutter test                    # unit + widget tests (test/ only)
 flutter run -d chrome           # or windows, an emulator, … (on web,
                                 # web_dev_config.yaml proxies /yahoo/)
 flutter build web               # and: windows, apk --debug (see Platforms)
+flutter build apk --release --split-per-abi   # Android release APKs, one
+                                # per ABI (debug-signed for now, see Android)
 flutter test tool/app_icon/generate_app_icon_test.dart   # redraw icon sources
 dart run flutter_launcher_icons                          # then make all icons
 ```
@@ -50,6 +52,12 @@ step report.
 - Web uses path URLs (`usePathUrlStrategy()` in `main.dart`), so the web
   server must answer unknown paths with `index.html` (README has the nginx
   config).
+- Android release APKs (`--split-per-abi`): `app-armeabi-v7a-release.apk`,
+  `app-arm64-v8a-release.apk` and `app-x86_64-release.apk` in
+  `build/app/outputs/flutter-apk/`, with version codes 1000 × ABI + the
+  pubspec's build number (1001, 2001, 4001 for 0.1.0+1). minSdk 24,
+  targetSdk 36. Checked 2026-11-28: the x86_64 one runs on the emulator
+  (shrunk release code with share_plus and file_picker working).
 - Permissions: Android's INTERNET is in the **main** manifest (Flutter
   puts it only in debug/profile); macOS's sandbox entitlements (both
   files) have `network.client` and `files.user-selected.read-only`. iOS,
@@ -296,6 +304,14 @@ with 18 monthly VUAA purchases from 2025-06-30 was the model)
   for the stored data and for older backup files. The uuid format counts
   as version 1: a database made during development gets its uuids when the
   app opens.
+
+**Android release builds** (asked 2026-11-28)
+- Release APKs are built **split per ABI** and **signed with the debug
+  key for now**: fine for installing them yourself, not for Google Play,
+  and an APK signed with a real key won't install over them later. Before
+  Google Play: a release key (`android/key.properties` and a keystore,
+  both git-ignored, the passwords kept by the user) and an app id that
+  doesn't start with `com.example` (Play refuses those).
 
 **Open points**: none.
 

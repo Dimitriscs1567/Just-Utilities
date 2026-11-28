@@ -73,6 +73,20 @@ flutter test
 Data is stored on each device (sembast: a file in the app support directory,
 IndexedDB on web); preferences use shared_preferences.
 
+### Android release APKs
+
+```bash
+flutter build apk --release --split-per-abi
+```
+
+This writes one APK per processor type to `build/app/outputs/flutter-apk/`:
+`app-arm64-v8a-release.apk` for almost every current phone and tablet,
+`app-armeabi-v7a-release.apk` for older 32-bit devices, and
+`app-x86_64-release.apk` for emulators and the odd x86 tablet. They're
+signed with the debug key for now: fine to install yourself, but not for
+Google Play, and an APK signed with a real release key won't install over
+them later (uninstall first; export a backup before that).
+
 On web, the app reaches Yahoo Finance through its own origin at `/yahoo/`
 (browsers block Yahoo's responses, which have no CORS headers).
 `flutter run -d chrome` already forwards that path, through
