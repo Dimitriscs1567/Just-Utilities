@@ -1,0 +1,10 @@
+# Settings for Flutter's web development server (`flutter run -d chrome` or
+# `-d web-server`).
+server:
+  proxy:
+    # Yahoo Finance sends no CORS headers, so the web app calls it through
+    # its own origin at /yahoo/. Production hosting forwards the same path
+    # (see README, "Web hosting").
+    - target: "https://query1.finance.yahoo.com/"
+      prefix: "/yahoo/"
+      replace: "/"

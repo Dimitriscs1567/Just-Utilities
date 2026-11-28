@@ -48,7 +48,7 @@ void main() {
   });
 
   testWidgets('the theme picked in settings is used and saved', (tester) async {
-    final preferences = await pumpApp(tester);
+    final preferences = (await pumpApp(tester)).preferences;
     ThemeMode appThemeMode() =>
         tester.widget<MaterialApp>(find.byType(MaterialApp)).themeMode!;
     expect(appThemeMode(), ThemeMode.system);

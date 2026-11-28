@@ -3,6 +3,7 @@ import 'package:flutter_web_plugins/url_strategy.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'src/app.dart';
+import 'src/core/database/app_database.dart';
 import 'src/core/preferences.dart';
 
 Future<void> main() async {
@@ -11,10 +12,16 @@ Future<void> main() async {
   // on other platforms. The web server must answer unknown paths with
   // index.html (see README).
   usePathUrlStrategy();
-  final preferences = await AppPreferences.load();
+  final (preferences, database) = await (
+    AppPreferences.load(),
+    openAppDatabase(),
+  ).wait;
   runApp(
     ProviderScope(
-      overrides: [appPreferencesProvider.overrideWithValue(preferences)],
+      overrides: [
+        appPreferencesProvider.overrideWithValue(preferences),
+        databaseProvider.overrideWithValue(database),
+      ],
       child: const JustUtilitiesApp(),
     ),
   );

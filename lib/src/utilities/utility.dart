@@ -1,4 +1,7 @@
+import 'package:flutter_riverpod/misc.dart';
 import 'package:material_ui/material_ui.dart';
+
+import 'stocks/state/price_refresh.dart';
 
 /// One utility on the home screen: its tile and the path it opens.
 @immutable
@@ -16,3 +19,7 @@ class Utility {
 const utilities = <Utility>[
   Utility(name: 'Stocks', icon: Icons.show_chart, path: '/stocks'),
 ];
+
+/// Providers the utilities start with the app; they stay alive for the
+/// app's lifetime. Stocks fetches its prices once at every start.
+final startupProviders = <ProviderListenable<Object?>>[priceRefreshProvider];

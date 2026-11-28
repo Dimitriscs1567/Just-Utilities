@@ -12,11 +12,12 @@ home. Settings has the theme (System, Light or Dark).
 
 Tracks stock purchases and how they're doing, per stock and overall:
 
-- add each purchase (date, amount, price per share; the shares are
-  calculated),
+- add each purchase (date, amount and shares, as your broker shows them;
+  the price per share is calculated),
 - current prices from Yahoo Finance, fetched at every app start and with a
   refresh button,
-- each stock in its own currency, the overall in € (ECB rates),
+- each stock in its own currency, the overall in € (ECB rates, today's rate),
+- stock splits handled automatically,
 - value, invested, profit and today's change, per stock and overall, and each
   purchase's profit,
 - projections to a target date (from your return, or a fixed yearly rate you
@@ -24,8 +25,9 @@ Tracks stock purchases and how they're doing, per stock and overall:
 - charts you pick from a list, and yearly earnings saved after each year,
 - backup export/import to move data between devices.
 
-Step 1 has the app's shell, theme and icon; the Stocks screens follow in the
-next steps (see `CLAUDE.md` → Status).
+So far: the app's shell, theme and icon, and the Stocks data and prices
+(stored on the device, refreshed at every start). The Stocks screens follow
+in the next steps (see `CLAUDE.md` → Status).
 
 ## Getting started
 
@@ -37,12 +39,25 @@ flutter run -d chrome      # or: windows, macos, linux, an Android/iOS device
 flutter test
 ```
 
-Data is stored on each device (sembast); preferences use shared_preferences.
+Data is stored on each device (sembast: a file in the app support directory,
+IndexedDB on web); preferences use shared_preferences.
+
+On web, the app reaches Yahoo Finance through its own origin at `/yahoo/`
+(browsers block Yahoo's responses, which have no CORS headers).
+`flutter run -d chrome` already forwards that path, through
+`web_dev_config.yaml`; a hosted web build needs the rule below.
 
 ## Web hosting
 
-The web build uses path URLs (`/stocks` rather than `/#/stocks`), so the web
-server must serve `index.html` for paths that aren't files. With nginx:
+The web server has two jobs:
+
+- serve `index.html` for paths that aren't files, as the web build uses path
+  URLs (`/stocks` rather than `/#/stocks`);
+- forward `/yahoo/` to Yahoo Finance, on the same origin, so the Stocks
+  prices load in the browser. Only the two endpoints the app uses are
+  forwarded, and no cookies go either way.
+
+With nginx:
 
 ```nginx
 server {
@@ -52,11 +67,23 @@ server {
     location / {
         try_files $uri $uri/ /index.html;
     }
+
+    # Yahoo Finance for the Stocks utility.
+    location ~ ^/yahoo/(v8/finance/chart/|v1/finance/search) {
+        rewrite ^/yahoo/(.*)$ /$1 break;
+        proxy_pass https://query1.finance.yahoo.com;
+        proxy_ssl_server_name on;
+        proxy_set_header Host query1.finance.yahoo.com;
+        proxy_set_header Cookie "";
+        proxy_hide_header Set-Cookie;
+    }
 }
 ```
 
 Build with `flutter build web` and copy `build/web/` to the server. If the app
-is served from a sub-path, build with `--base-href /sub/path/`.
+is served from a sub-path, build with `--base-href /sub/path/` and
+`--dart-define=YAHOO_URL=/sub/path/yahoo`, and put the sub-path in the
+`/yahoo/` location too.
 
 ## App icon
 
@@ -77,11 +104,12 @@ cover.
 ```text
 lib/main.dart            start-up
 lib/src/app.dart         MaterialApp, theme, router
-lib/src/core/            preferences
+lib/src/core/            preferences, database, dates
 lib/src/routing/         go_router routes
 lib/src/theme/           colors and component styles
 lib/src/ui/              home, settings
 lib/src/utilities/       one folder per utility (stocks/)
 test/                    tests
 tool/app_icon/           icon generator
+web_dev_config.yaml      dev server proxy for /yahoo/
 ```
