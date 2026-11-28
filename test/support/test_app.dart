@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:just_utilities/src/app.dart';
+import 'package:just_utilities/src/backup/backup_files.dart';
 import 'package:just_utilities/src/core/database/app_database.dart';
 import 'package:just_utilities/src/core/formatting.dart';
 import 'package:just_utilities/src/core/local_date.dart';
@@ -13,10 +14,12 @@ import 'package:just_utilities/src/routing/app_router.dart';
 import 'package:just_utilities/src/utilities/stocks/services/frankfurter.dart';
 import 'package:just_utilities/src/utilities/stocks/services/yahoo_finance.dart';
 import 'package:just_utilities/src/utilities/stocks/state/providers.dart';
+import 'package:just_utilities/src/utilities/utility.dart';
 import 'package:sembast/sembast_memory.dart';
 import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';
 import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
 
+import 'fake_backup_files.dart';
 import 'fake_yahoo.dart';
 
 /// The date [pumpApp] fixes as today, so date-dependent figures don't move
@@ -32,9 +35,11 @@ class TestApp {
 }
 
 /// Starts the real app on in-memory preferences (holding [preferences]) and
-/// an in-memory database filled by [seed], with numbers written the
+/// an in-memory database filled by [seed] (and prepared as `main()` does),
+/// with numbers written the
 /// `en_US` way. Yahoo and the ECB rates go to [yahoo] and [fx]; without
-/// them, any request fails the test. [location] is where it opens; [tall]
+/// them, any request fails the test. Backups are shared to and picked from
+/// [backupFiles]. [location] is where it opens; [tall]
 /// makes the window 800 × 2400, so long pages are built all the way down.
 Future<TestApp> pumpApp(
   WidgetTester tester, {
@@ -42,6 +47,7 @@ Future<TestApp> pumpApp(
   Future<void> Function(Database db)? seed,
   http.Client? yahoo,
   http.Client? fx,
+  BackupFiles? backupFiles,
   String? location,
   bool tall = false,
 }) async {
@@ -56,6 +62,7 @@ Future<TestApp> pumpApp(
   final database = (await tester.runAsync(() async {
     final db = await newDatabaseFactoryMemory().openDatabase('test.db');
     await seed?.call(db);
+    await prepareUtilities(db);
     return db;
   }))!;
   addTearDown(database.close);
@@ -75,6 +82,7 @@ Future<TestApp> pumpApp(
         frankfurterProvider.overrideWithValue(
           Frankfurter(client: fx ?? offlineClient),
         ),
+        backupFilesProvider.overrideWithValue(backupFiles ?? FakeBackupFiles()),
       ],
       child: const JustUtilitiesApp(),
     ),

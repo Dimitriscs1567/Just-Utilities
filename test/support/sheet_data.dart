@@ -24,9 +24,17 @@ const sheetRows = <(String, double, double)>[
   ('2026-11-25', 530.92, 4.19981805),
 ];
 
+/// The uuid of the sheet's purchase [index] (from 0) of stock [stockId]:
+/// the same in every test, and never the same for two stocks.
+String sheetUuid(int stockId, int index) =>
+    '5ee70000-0000-4000-8000-'
+    '${stockId.toString().padLeft(4, '0')}'
+    '${(index + 1).toString().padLeft(8, '0')}';
+
 List<Purchase> sheetPurchases(int stockId) => [
-  for (final (date, amount, shares) in sheetRows)
+  for (final (index, (date, amount, shares)) in sheetRows.indexed)
     Purchase(
+      uuid: sheetUuid(stockId, index),
       stockId: stockId,
       date: LocalDate.parse(date),
       amount: amount,

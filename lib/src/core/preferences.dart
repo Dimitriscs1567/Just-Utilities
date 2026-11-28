@@ -7,8 +7,13 @@ import 'package:shared_preferences/shared_preferences.dart';
 class AppPreferences {
   AppPreferences(this._prefs);
 
+  /// The format of what's saved here. When it changes, bump it and migrate
+  /// the older versions in [load].
+  static const version = 1;
+
+  static const _versionKey = 'version';
   static const _themeModeKey = 'themeMode';
-  static const _keys = {_themeModeKey};
+  static const _keys = {_versionKey, _themeModeKey};
 
   final SharedPreferencesWithCache _prefs;
 
@@ -17,8 +22,15 @@ class AppPreferences {
     final prefs = await SharedPreferencesWithCache.create(
       cacheOptions: const SharedPreferencesWithCacheOptions(allowList: _keys),
     );
+    // Version 1 is the first, so there's nothing to migrate yet.
+    if (prefs.getInt(_versionKey) == null) {
+      await prefs.setInt(_versionKey, version);
+    }
     return AppPreferences(prefs);
   }
+
+  /// The [version] of the saved preferences.
+  int? get savedVersion => _prefs.getInt(_versionKey);
 
   /// Follows the system unless the user picked light or dark.
   ThemeMode get themeMode => switch (_prefs.getString(_themeModeKey)) {

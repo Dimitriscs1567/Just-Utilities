@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:just_utilities/src/core/ids.dart';
 import 'package:just_utilities/src/core/local_date.dart';
 import 'package:just_utilities/src/utilities/stocks/domain/fx_rates.dart';
 import 'package:just_utilities/src/utilities/stocks/domain/holdings.dart';
@@ -101,6 +102,7 @@ void main() {
       denominator: 1,
     );
     Purchase bought(String date, double amount, double shares) => Purchase(
+      uuid: newUuid(),
       stockId: 2,
       date: LocalDate.parse(date),
       amount: amount,
@@ -146,6 +148,7 @@ void main() {
       fetchedAt: DateTime.utc(2026, 11, 28),
     );
     Purchase bought(int stockId, double amount, double shares) => Purchase(
+      uuid: newUuid(),
       stockId: stockId,
       date: LocalDate.parse('2026-01-05'),
       amount: amount,

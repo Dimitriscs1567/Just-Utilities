@@ -115,6 +115,11 @@ final chartSpecsProvider = StreamProvider.family<List<ChartSpec>, ChartScope>(
   (ref, scope) => ref.watch(stocksRepositoryProvider).watchCharts(scope),
 );
 
+/// Every screen's charts.
+final allChartsProvider = StreamProvider<Map<ChartScope, List<ChartSpec>>>(
+  (ref) => ref.watch(stocksRepositoryProvider).watchAllCharts(),
+);
+
 /// Every projection, in the order they were added.
 final projectionsProvider = StreamProvider<List<Projection>>(
   (ref) => ref.watch(stocksRepositoryProvider).watchProjections(),
@@ -185,7 +190,8 @@ final valueSeriesProvider =
           await ref.watch(holdingsProvider.future),
           scope,
         );
-        holdings = holding == null ? const [] : [holding];
+        // Without a price there's no value to draw, only purchases.
+        holdings = holding?.price == null ? const [] : [holding!];
       }
       return valueSeries(
         holdings: holdings,

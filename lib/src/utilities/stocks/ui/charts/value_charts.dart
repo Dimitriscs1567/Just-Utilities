@@ -6,6 +6,7 @@ import '../../../../core/formatting.dart';
 import '../../domain/chart_spec.dart';
 import '../../state/providers.dart';
 import 'date_line_chart.dart';
+import 'empty_chart_message.dart';
 
 /// What it was worth (a line) and what had been put in (dashed steps), day
 /// by day, in [currency].
@@ -25,9 +26,7 @@ class ValueVsInvestedChart extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final points = ref.watch(valueSeriesProvider((scope, period))).value;
     if (points == null) return const ChartLoading();
-    if (points.isEmpty) {
-      return const ChartMessage('Add purchases to see this chart.');
-    }
+    if (points.isEmpty) return EmptyChartMessage(scope: scope);
     final formats = ref.watch(formatsProvider);
     final scheme = Theme.of(context).colorScheme;
     final last = points.last;
@@ -91,9 +90,7 @@ class ProfitOverTimeChart extends ConsumerWidget {
       for (final point in points)
         if (point.profitFraction case final profit?) (point.date, profit),
     ];
-    if (profits.isEmpty) {
-      return const ChartMessage('Add purchases to see this chart.');
-    }
+    if (profits.isEmpty) return EmptyChartMessage(scope: scope);
     final formats = ref.watch(formatsProvider);
     final scheme = Theme.of(context).colorScheme;
     return Column(

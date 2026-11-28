@@ -6,6 +6,7 @@ import '../../../core/local_date.dart';
 class Purchase {
   const Purchase({
     this.id,
+    required this.uuid,
     required this.stockId,
     required this.date,
     required this.amount,
@@ -14,14 +15,18 @@ class Purchase {
 
   factory Purchase.fromJson(int id, Map<String, Object?> json) => Purchase(
     id: id,
+    uuid: json['uuid']! as String,
     stockId: json['stockId']! as int,
     date: LocalDate.parse(json['date']! as String),
     amount: (json['amount']! as num).toDouble(),
     shares: (json['shares']! as num).toDouble(),
   );
 
-  /// The database key; null until saved.
+  /// The database key on this device; null until saved.
   final int? id;
+
+  /// Its id on every device; a backup is imported by it.
+  final String uuid;
   final int stockId;
   final LocalDate date;
   final double amount;
@@ -31,6 +36,7 @@ class Purchase {
   double get price => amount / shares;
 
   Map<String, Object?> toJson() => {
+    'uuid': uuid,
     'stockId': stockId,
     'date': date.toString(),
     'amount': amount,
@@ -46,6 +52,7 @@ class Purchase {
   }) {
     return Purchase(
       id: id ?? this.id,
+      uuid: uuid,
       stockId: stockId ?? this.stockId,
       date: date ?? this.date,
       amount: amount ?? this.amount,
@@ -57,13 +64,14 @@ class Purchase {
   bool operator ==(Object other) =>
       other is Purchase &&
       other.id == id &&
+      other.uuid == uuid &&
       other.stockId == stockId &&
       other.date == date &&
       other.amount == amount &&
       other.shares == shares;
 
   @override
-  int get hashCode => Object.hash(id, stockId, date, amount, shares);
+  int get hashCode => Object.hash(id, uuid, stockId, date, amount, shares);
 
   @override
   String toString() => 'Purchase($id, stock $stockId, $date, $amount, $shares)';

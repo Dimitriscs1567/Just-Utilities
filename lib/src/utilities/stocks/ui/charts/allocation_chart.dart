@@ -4,8 +4,9 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../../core/formatting.dart';
 import '../../domain/chart_series.dart';
+import '../../domain/chart_spec.dart';
 import '../../state/providers.dart';
-import 'date_line_chart.dart';
+import 'empty_chart_message.dart';
 import 'value_charts.dart';
 
 /// Colors for chart series after the palette's own two (indigo, amber).
@@ -36,7 +37,7 @@ class AllocationChart extends ConsumerWidget {
     if (!portfolio.hasValue || !rates.hasValue) return const ChartLoading();
     final shares = allocation(portfolio.value!, rates.value);
     if (shares.isEmpty) {
-      return const ChartMessage('Add purchases to see this chart.');
+      return const EmptyChartMessage(scope: ChartScope.overview());
     }
     final theme = Theme.of(context);
     final formats = ref.watch(formatsProvider);

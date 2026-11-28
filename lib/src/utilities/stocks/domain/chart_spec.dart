@@ -1,3 +1,4 @@
+import '../../../core/ids.dart';
 import '../../../core/local_date.dart';
 
 /// Where charts and projections are shown: the overview or one stock.
@@ -5,6 +6,14 @@ class ChartScope {
   const ChartScope.overview() : stockId = null;
 
   const ChartScope.stock(int this.stockId);
+
+  /// The scope whose [key] is [key]; null for anything else.
+  static ChartScope? fromKey(String key) {
+    if (key == 'overview') return const ChartScope.overview();
+    if (!key.startsWith('stock:')) return null;
+    final id = int.tryParse(key.substring('stock:'.length));
+    return id == null ? null : ChartScope.stock(id);
+  }
 
   /// Null for the overview.
   final int? stockId;
@@ -95,7 +104,11 @@ enum ChartPeriod {
 
 /// One chart on a screen.
 class ChartSpec {
-  const ChartSpec(this.kind, {this.period = ChartPeriod.all});
+  const ChartSpec(
+    this.kind, {
+    required this.uuid,
+    this.period = ChartPeriod.all,
+  });
 
   /// Null for a kind this version doesn't know (from a newer one).
   static ChartSpec? fromJson(Map<String, Object?> json) {
@@ -103,32 +116,47 @@ class ChartSpec {
     if (kind == null) return null;
     final period =
         ChartPeriod.values.asNameMap()[json['period']] ?? ChartPeriod.all;
-    return ChartSpec(kind, period: period);
+    return ChartSpec(kind, uuid: json['uuid']! as String, period: period);
   }
 
   final ChartKind kind;
+
+  /// Its id on every device; a backup is imported by it.
+  final String uuid;
   final ChartPeriod period;
 
-  Map<String, Object?> toJson() => {'kind': kind.name, 'period': period.name};
+  Map<String, Object?> toJson() => {
+    'uuid': uuid,
+    'kind': kind.name,
+    'period': period.name,
+  };
 
-  ChartSpec withPeriod(ChartPeriod period) => ChartSpec(kind, period: period);
+  ChartSpec withPeriod(ChartPeriod period) =>
+      ChartSpec(kind, uuid: uuid, period: period);
 
   @override
   bool operator ==(Object other) =>
-      other is ChartSpec && other.kind == kind && other.period == period;
+      other is ChartSpec &&
+      other.kind == kind &&
+      other.uuid == uuid &&
+      other.period == period;
 
   @override
-  int get hashCode => Object.hash(kind, period);
+  int get hashCode => Object.hash(kind, uuid, period);
 
   @override
   String toString() => 'ChartSpec(${kind.name}, ${period.name})';
 }
 
+/// A new chart of [kind], with a uuid of its own.
+ChartSpec newChart(ChartKind kind) => ChartSpec(kind, uuid: newUuid());
+
 /// The charts a screen starts with: value vs invested and yearly earnings on
-/// the overview, profit per buy on a stock.
-List<ChartSpec> defaultCharts(ChartScope scope) => scope.isOverview
-    ? const [
-        ChartSpec(ChartKind.valueVsInvested),
-        ChartSpec(ChartKind.yearlyEarnings),
-      ]
-    : const [ChartSpec(ChartKind.profitPerBuy)];
+/// the overview, profit per buy on a stock. Each call makes new ones.
+List<ChartSpec> defaultCharts(ChartScope scope) => [
+  for (final kind
+      in scope.isOverview
+          ? const [ChartKind.valueVsInvested, ChartKind.yearlyEarnings]
+          : const [ChartKind.profitPerBuy])
+    newChart(kind),
+];

@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/formatting.dart';
+import '../../../core/ids.dart';
 import '../../../core/local_date.dart';
 import '../../../core/today.dart';
 import '../../../ui/components/centered_list_view.dart';
@@ -88,6 +89,9 @@ class _ProjectionForm extends ConsumerStatefulWidget {
 
 class _ProjectionFormState extends ConsumerState<_ProjectionForm> {
   final _formKey = GlobalKey<FormState>();
+
+  /// The projection's uuid; an edited projection keeps its own.
+  late final _uuid = widget.projection?.uuid ?? newUuid();
   late final LocalDate _today;
   late final TextEditingController _name;
   late final TextEditingController _rate;
@@ -159,6 +163,7 @@ class _ProjectionFormState extends ConsumerState<_ProjectionForm> {
   /// The projection as the form has it now.
   Projection get _projection => Projection(
     id: widget.projection?.id,
+    uuid: _uuid,
     name: _name.text.trim(),
     stockId: _stockId,
     targetDate: _target,

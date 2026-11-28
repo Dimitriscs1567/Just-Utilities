@@ -9,6 +9,7 @@ import '../../domain/chart_spec.dart';
 import '../../domain/yearly_earnings.dart';
 import '../../state/providers.dart';
 import 'date_line_chart.dart';
+import 'empty_chart_message.dart';
 import 'value_charts.dart';
 
 /// One bar per calendar year with what was earned in it; the current year
@@ -33,9 +34,7 @@ class YearlyEarningsChart extends ConsumerWidget {
         "A year's earnings need its last price; refresh the prices.",
       );
     }
-    if (list.isEmpty) {
-      return const ChartMessage('Add purchases to see this chart.');
-    }
+    if (list.isEmpty) return EmptyChartMessage(scope: scope);
     final largest = list.fold(0.0, (most, y) => math.max(most, y.earned.abs()));
     return Column(
       children: [

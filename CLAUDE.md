@@ -50,6 +50,10 @@ step report.
 - Web uses path URLs (`usePathUrlStrategy()` in `main.dart`), so the web
   server must answer unknown paths with `index.html` (README has the nginx
   config).
+- Permissions: Android's INTERNET is in the **main** manifest (Flutter
+  puts it only in debug/profile); macOS's sandbox entitlements (both
+  files) have `network.client` and `files.user-selected.read-only`. iOS,
+  Windows, Linux and web need none.
 
 ## Tech stack and API gotchas
 
@@ -66,6 +70,9 @@ Versions resolved on 2026-11-28 (Flutter 3.50.1, Dart 3.14.0):
 | http | 1.6 | Yahoo Finance and Frankfurter. Tests use `MockClient` (`test/support/fake_yahoo.dart`). |
 | intl | 0.20 | Numbers in the device region's format (`NumberFormat.simpleCurrency`, percent, decimal with `turnOffGrouping` for form fields), dates with `'en_US'` (built in, needs no `initializeDateFormatting`). el_GR / sv_SE separate with U+00A0, not a space. |
 | fl_chart | 1.3 | `LineChart` for every chart over dates (`ui/charts/date_line_chart.dart`), `PieChart` for allocation. It imports `package:flutter/material.dart` only in its candlestick chart, which the app doesn't use. `SideTitles(minIncluded: false, maxIncluded: false)` drops the labels at the axis ends, which crowd the regular ones. |
+| share_plus | 13.3 | Backup export: `SharePlus.instance.share(ShareParams(files: [XFile.fromData(bytes, mimeType: …)], fileNameOverrides: [name], sharePositionOrigin: rect))`; iPad and macOS need the origin (the tapped tile). Can't share files on Linux (file_picker's Save dialog there); on web it uses the Web Share API, else downloads. Re-exports `XFile`. |
+| file_picker | 13.4 | Backup import: static `FilePicker.pickFile(type:, allowedExtensions:)` → `PlatformFile.readAsBytes()`; `FilePicker.saveFile(fileName:, bytes:)` for Linux's export. Android filters by MIME type, so phones pick any file and the import checks it. macOS needs `com.apple.security.files.user-selected.read-only` in both entitlements files. |
+| uuid | 4.6 | `newUuid()` (`core/ids.dart`), version 4. |
 | flutter_launcher_icons | 0.14.4 | Dev dependency; config in `flutter_launcher_icons.yaml`. Doesn't do Linux (see App icon). |
 | flutter_web_plugins | SDK | `usePathUrlStrategy()`; a no-op on other platforms. |
 
@@ -79,6 +86,24 @@ Check web behavior in the running app (browser pane) instead. There, the
 debug build's engine asserts "ViewInsets cannot be negative" in the console
 when the pane's viewport emulation resizes the page; it's the engine's own
 debug check, not the app's, and it can swallow the next tap.
+
+Checking on devices from here:
+- Android: the AVD `Medium_Tablet` boots headless (`emulator -avd
+  Medium_Tablet -no-window -no-audio`) but has no network that way, so
+  prices can't be checked on it. `adb` is in `Sdk/platform-tools` (not on
+  PATH); Git Bash needs `MSYS_NO_PATHCONV=1` for device paths; drive it
+  with `adb shell input tap x y` and `adb exec-out screencap -p`. A file
+  pushed to `/sdcard/Download` shows in the system picker after
+  `adb shell content call --method scan_volume --uri content://media
+  --arg external_primary`.
+- Windows: a screen capture (`CopyFromScreen`, `PrintWindow`) shows the
+  app's content as white with both renderers, so look at the widget tree
+  through the VM service instead (`ext.flutter.debugDumpApp` on a
+  `flutter run -d windows` session). The app's data is in
+  `%APPDATA%\com.example\Just Utilities\`.
+- Web: in the browser pane, `navigator.share` / `canShare` can be stubbed
+  to read the exported file, and a file input's `click` replaced to hand
+  file_picker a file through `DataTransfer`.
 
 Widget test gotchas:
 - `enterText` doesn't pump: pump before anything that depends on the
@@ -99,6 +124,13 @@ Widget test gotchas:
   pending at the end: dispose a hand-made `ProviderContainer` before the
   body ends. A lifecycle change is sent as a `flutter/lifecycle` platform
   message, as the platform does (`test/core/today_test.dart`).
+- `pumpAndSettle` times out while anything animates for good, e.g. an
+  indeterminate progress bar behind a dialog that waits for an answer.
+- sembast's `put`/`add` are extension methods: to use raw stores next to
+  flutter_test, import sembast with `hide Finder`, not `show`.
+- Backups go through `pumpApp(backupFiles: FakeBackupFiles(toPick: …))`
+  (`test/support/fake_backup_files.dart`), which keeps what's exported
+  and gives an import its file.
 
 Yahoo Finance (`services/yahoo_finance.dart`):
 - `GET /v8/finance/chart/{symbol}?period1&period2&interval=1d&events=split`
@@ -234,8 +266,38 @@ with 18 monthly VUAA purchases from 2025-06-30 was the model)
   add-chart list, the seven chart kinds, projections on the overview and on
   each stock with ⋮ Edit / Delete.
 
-**Open points** (ask when the step gets there)
-- Step 5: whether importing a backup replaces or merges the data.
+**Backup** (step 5, agreed 2026-11-28)
+- In **Settings, under Backup** (concept A of three): "Export backup",
+  which says what it holds ("1 stock, 18 purchases, 3 charts"), and
+  "Import backup". The file covers the whole app; a future utility adds its
+  part.
+- **Export opens the share sheet on every platform** (Drive, mail, Quick
+  Share, Files, …). Linux, whose share sheet can't take files, gets a Save
+  dialog; a browser that can't share files downloads it. The file is
+  `just_utilities_backup_<yyyy-MM-dd>.json`.
+- **Every purchase, chart and projection has a uuid.** An import **adds
+  everything whose uuid this device doesn't have, and never removes or
+  changes anything here**: an item edited here keeps its edit, and an item
+  deleted here comes back if the backup still has it. Stocks have no uuid:
+  they're matched by symbol, and a stock this device lacks is added.
+- A chart is left out when its screen already shows that kind (**one of
+  each kind**, as agreed in step 4); a stock the import adds gets the
+  backup's charts for it.
+- Before adding anything, the import **explains what will happen**: what
+  it adds, what's already here, what's left out, and "Nothing on this
+  device is removed or changed" (step 5 mockup). Then "Imported …", and
+  prices are fetched for what was added. "Nothing to import" when there's
+  nothing new; "Can't import this file" for a file that isn't a backup (or
+  is damaged) or comes from a newer version.
+- **Versions**: everything saved carries an int version, **1 for now**:
+  the database (sembast stores it), the preferences (a `version` key) and
+  every backup file (`"version": 1`). When the way data is saved changes,
+  the version goes up and a migration from every older version is added,
+  for the stored data and for older backup files. The uuid format counts
+  as version 1: a database made during development gets its uuids when the
+  app opens.
+
+**Open points**: none.
 
 ### Implementation choices (made by Claude)
 
@@ -329,32 +391,85 @@ Named to the user; ask before changing the *behavior* they describe.
   still fetched only at start and on demand.
 - A projection page under a stock id that isn't a number shows "Page not
   found"; one for a stock or projection that isn't there says so.
+- A purchase, chart or projection keeps its int key on the device (pages,
+  order); its uuid names it across devices. The uuid is a required
+  constructor argument, never a default, so an edit (the forms build a new
+  object) can't give an item a new identity; the forms hold it in state.
+- Default charts are stored when a screen is made (the overview at the
+  first open, a stock when it's added), so every chart has a uuid.
+- The backup file is indented JSON (readable in a text editor): stocks by
+  symbol, the other items with their uuids and their stock's symbol (null:
+  the overview or overall). Prices aren't in it: an import starts a
+  refresh when it adds stocks or purchases.
+- Reading a backup is strict: anything unexpected (a purchase of a stock
+  the file doesn't list, an amount that isn't positive, an unknown chart
+  kind or growth method) makes the file "damaged" and nothing is imported.
+  A uuid or symbol that comes twice is taken once; a missing list is
+  empty.
+- A stock the import adds gets exactly the backup's charts for it (maybe
+  none); a stock already here keeps its charts and gets only kinds it
+  lacks, at the end. A chart already here by uuid counts as "already here";
+  one of a kind its screen shows is "left out".
+- The dialog's plan is made when the file is read; the import itself runs
+  in one transaction that checks uuids, symbols and kinds again, so a
+  second import of the same file adds nothing.
+- On phones the import's picker shows every file (they filter by MIME
+  type, which a shared file may lack); computers and the web filter
+  `*.json`.
+- The backup card shows a progress bar while it works, not while a dialog
+  waits for an answer. Export's subtitle counts what the file holds:
+  stocks, purchases, projections, charts.
+- macOS: the entitlements gained `network.client` (missing since step 2,
+  so a macOS build couldn't reach Yahoo) and
+  `files.user-selected.read-only` (the import). Android: the main
+  manifest gained the INTERNET permission (only the debug and profile
+  manifests had it, so a release build couldn't reach Yahoo).
+- The import dialog names up to three new stocks, projections and charts
+  ("2 charts: Allocation on the overview, Profit per buy on VUAA's page")
+  and up to three left-out charts; more are only counted.
+- Export keeps the card busy while the share sheet is open, so a second
+  tap can't share twice.
+- A chart with nothing to draw says "No prices yet." when its screen has
+  purchases (before the first refresh, or offline after an import) and
+  "Add purchases to see this chart." only when it has none; profit per buy
+  says "No purchases in this period." for a period without any. A stock
+  without a price draws no value line (not one at 0).
 
 ## Architecture
 
 ```text
 lib/
   main.dart             path URLs, loads preferences and opens the
-                        database (together), ProviderScope
+                        database (together), prepareUtilities,
+                        ProviderScope
   src/
     app.dart            MaterialApp.router: themes, theme mode, router;
                         listens to the utilities' startupProviders
+    backup/             backup_file.dart: BackupFile (envelope, version,
+                        migrations), BackupException; backup_section.dart:
+                        BackupSection / SectionImport (a utility's part);
+                        backup_files.dart: BackupFiles (share sheet, Save
+                        dialog on Linux, file picker); backup_actions.dart:
+                        BackupActions, PendingImport
     core/               preferences.dart: AppPreferences
-                        (SharedPreferencesWithCache), themeModeProvider;
-                        local_date.dart: LocalDate; today.dart:
-                        todayProvider, clockProvider; database/: the
-                        sembast database (io / web opener),
-                        databaseProvider; formatting.dart: Formats,
-                        formatsProvider, numberLocaleProvider, parseDecimal
+                        (SharedPreferencesWithCache, version 1),
+                        themeModeProvider; local_date.dart: LocalDate;
+                        today.dart: todayProvider, clockProvider; ids.dart:
+                        newUuid; database/: the sembast database (io / web
+                        opener), databaseProvider; formatting.dart:
+                        Formats, formatsProvider, numberLocaleProvider,
+                        parseDecimal, joinWithAnd
     routing/            app_router.dart: routerProvider (GoRouter)
     theme/              app_theme.dart: buildAppTheme, AppPalette,
                         FinanceColors (gain / loss ThemeExtension)
     ui/                 home_screen (launcher grid), settings_screen,
-                        not_found_screen; components/: CenteredListView,
-                        EmptyState, confirmDelete / confirmDiscard
+                        backup_card (Settings → Backup), not_found_screen;
+                        components/: CenteredListView, EmptyState,
+                        confirmDelete / confirmDiscard
     utilities/
       utility.dart      Utility (name, icon, path), the `utilities` list
-                        shown on home, startupProviders
+                        shown on home, startupProviders, prepareUtilities,
+                        backupSectionsProvider, backupSummaryProvider
       stocks/
         domain/         pure Dart: Stock, Purchase, Quote, Split,
                         PriceHistory, FxRates + toEuro, holdings.dart
@@ -362,11 +477,14 @@ lib/
                         Portfolio), Projection + GrowthMethod,
                         projection_math.dart, yearly_earnings.dart,
                         chart_spec.dart (ChartScope, ChartKind,
-                        ChartPeriod, ChartSpec), chart_series.dart
+                        ChartPeriod, ChartSpec), chart_series.dart,
+                        stocks_backup.dart (StocksData, StocksBackup,
+                        StocksImport)
         data/           StocksRepository (user data), PriceCache (fetched)
         services/       YahooFinance (search, chart), Frankfurter (rates)
         state/          providers.dart, price_refresh.dart (PriceRefresher),
-                        stock_actions.dart (StockActions)
+                        stock_actions.dart (StockActions),
+                        stocks_backup_section.dart (StocksBackupSection)
         ui/             stocks_screen (overview), stock_screen (detail),
                         add_stock_screen, purchase_form_screen,
                         projection_form_screen; widgets/: RefreshStatus +
@@ -385,19 +503,23 @@ web_dev_config.yaml     dev server proxy for /yahoo/
 ### Stocks data (sembast)
 
 One database, `just_utilities.db` (app support directory; IndexedDB on
-web), schema version 1. The stored JSON is the on-device format; changing it
-needs a migration (`onVersionChanged`).
+web), version 1 (`databaseVersion`; sembast stores it). The stored JSON is
+the on-device format; changing it means a new version and an
+`onVersionChanged` migration from every older one. `prepareUtilities`
+(`StocksRepository.prepare`) runs at every open: it gives uuids to records
+made before them (development databases) and makes missing chart lists.
 
-- `stocks` (int key): `{symbol, name, exchange, currency}`.
-- `purchases` (int key): `{stockId, date: 'yyyy-MM-dd', amount, shares}`;
-  the price is never stored (amount ÷ shares). Sorted by date, then key.
-  `deleteStock` deletes the stock's purchases, projections and chart list
-  in the same transaction.
-- `charts` (string key `overview` or `stock:<id>`): `{charts: [{kind,
-  period}]}` (`ChartKind` / `ChartPeriod` names), a screen's charts in
-  order. No record means `defaultCharts(scope)`; a kind this version
-  doesn't know is skipped.
-- `projections` (int key): `{name, stockId (null: the overall),
+- `stocks` (int key): `{symbol, name, exchange, currency}`; no uuid (a
+  stock is the same everywhere by its symbol).
+- `purchases` (int key): `{uuid, stockId, date: 'yyyy-MM-dd', amount,
+  shares}`; the price is never stored (amount ÷ shares). Sorted by date,
+  then key. `deleteStock` deletes the stock's purchases, projections and
+  chart list in the same transaction.
+- `charts` (string key `overview` or `stock:<id>`): `{charts: [{uuid,
+  kind, period}]}` (`ChartKind` / `ChartPeriod` names), a screen's charts
+  in order. Made with the defaults with the screen (`prepare`,
+  `addStock`); a kind this version doesn't know is skipped.
+- `projections` (int key): `{uuid, name, stockId (null: the overall),
   targetDate, method: 'holdingTime' | 'totalReturn' | 'fixedRate',
   fixedRate (a fraction: 0.08 is 8 %), monthly}`.
 - `quotes` (symbol key): `{symbol, currency, price, previousClose,
@@ -408,7 +530,7 @@ needs a migration (`onVersionChanged`).
 - `fxRates` (key `latest`): `{date, perEuro: {code: rate}, fetchedAt}`.
 
 `StocksRepository` holds the user's data: stocks, purchases, charts and
-projections (what a backup will export);
+projections (what a backup exports);
 `PriceCache` holds what refreshes fetched (`savePrices` writes a symbol's
 quote, history and splits in one transaction; `forget(symbol)` drops them).
 
@@ -499,6 +621,47 @@ from); ids that aren't numbers show "Page not found", ids that aren't there
   tests can fix the date. Only what's fetched (the price refresh, the
   search) and the "updated …" times use the device's clock directly.
 
+### Backup
+
+The file (`BackupFile`, `backupVersion` 1):
+
+```json
+{
+  "app": "just_utilities",
+  "version": 1,
+  "exportedAt": "2026-11-28T10:42:00.000Z",
+  "stocks": {
+    "stocks": [{"symbol": "VUAA.DE", "name": "…", "exchange": "XETRA", "currency": "EUR"}],
+    "purchases": [{"uuid": "…", "stock": "VUAA.DE", "date": "2025-06-30", "amount": 100, "shares": 0.98775187}],
+    "charts": [{"uuid": "…", "stock": null, "kind": "valueVsInvested", "period": "all"}],
+    "projections": [{"uuid": "…", "name": "…", "stock": null, "targetDate": "2040-09-01", "method": "fixedRate", "fixedRate": 0.08, "monthly": 500}]
+  }
+}
+```
+
+- Each utility's part is a `BackupSection` in `backupSectionsProvider`
+  (`utility.dart`), under its key; Stocks is `StocksBackupSection`, whose
+  pure-Dart side is `domain/stocks_backup.dart` (`StocksBackup.of` /
+  `fromJson` / `toJson`, `StocksImport.plan`) and whose writes are
+  `StocksRepository.data()` / `importBackup(plan)`.
+- `BackupActions.export` builds the file from every section and hands it
+  to `BackupFiles` (`backupFilesProvider`: share_plus, or file_picker's
+  Save dialog on Linux). `pickImport` → `read(bytes)` decodes the file
+  (`BackupException` for anything that can't be imported) and asks every
+  section for its plan: a `PendingImport` whose `adds` / `alreadyHere` /
+  `leftOut` are the dialog's lines and whose `apply()` imports and returns
+  "Imported …"'s parts. `BackupCard` (Settings) runs it all.
+- Versions: the file's `version` (`backupVersion`), the database's
+  (`databaseVersion`) and the preferences' (`AppPreferences.version`) are
+  separate ints, all 1. A format change bumps its own number and adds a
+  migration from every older version: `backupMigrations[n]` turns a file
+  of version n into n + 1 before it's read; the database gets an
+  `onVersionChanged`; the preferences migrate in `AppPreferences.load()`.
+  A file newer than the app is refused, asking for an update.
+- A new utility that keeps data adds its section to
+  `backupSectionsProvider`, its counts to `backupSummaryProvider`, and its
+  prepare step to `prepareUtilities`.
+
 ### Routing
 
 `routerProvider` makes one `GoRouter` per ProviderScope. Every screen is a
@@ -507,7 +670,7 @@ builds the pages above it: back (Android button, browser, app bar arrow)
 leads up the path, and a web URL opened directly gives the same stack.
 Unknown paths show `NotFoundScreen` with "Go home". A new utility adds its
 `GoRoute` (nested under `/`) in `app_router.dart` and a `Utility` entry in
-`utility.dart`.
+`utility.dart` (and its backup part: see Backup).
 
 ### Theme
 
@@ -595,5 +758,21 @@ files.
   tooltip, yearly earnings, allocation, the projections chart and form,
   Edit mode, profit per buy and price with your buys on a stock's page.
   Built: web, Windows, Android debug APK.
-- [ ] **Step 5 — Backup export/import**, final checks on every platform
-  that builds here.
+- [x] **Step 5 — Backup export/import, final checks** (2026-11-28): uuids
+  on purchases, charts and projections (a development database gets them
+  at open), the backup file with its version and migration hook, export
+  through the share sheet (a Save dialog on Linux), an import that says
+  what it adds and then adds what this device lacks (stocks by symbol, one
+  chart of each kind, nothing removed or changed), version 1 on the
+  database, the preferences and the file. Fixed on the way: the macOS
+  network entitlement and Android's INTERNET permission for release
+  builds, "No prices yet." on charts; 109 tests. Checked: web (release
+  build in the browser pane: export through the Web Share API, import and
+  its dialog), Android (emulator: the system file picker, the dialog, the
+  import, the share sheet with the file), Windows (the release and debug
+  apps start, build the home screen and save the database and preferences
+  at version 1); built web, Windows and an Android release APK (INTERNET
+  in its manifest). Not checked: the Windows screens by eye (a capture
+  shows white) and its share and file dialogs, prices on Android (the
+  emulator had no network), iOS / macOS / Linux (can't be built here),
+  the nginx rule.

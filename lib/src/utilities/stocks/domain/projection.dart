@@ -18,6 +18,7 @@ enum GrowthMethod {
 class Projection {
   const Projection({
     this.id,
+    required this.uuid,
     required this.name,
     this.stockId,
     required this.targetDate,
@@ -28,6 +29,7 @@ class Projection {
 
   factory Projection.fromJson(int id, Map<String, Object?> json) => Projection(
     id: id,
+    uuid: json['uuid']! as String,
     name: json['name']! as String,
     stockId: json['stockId'] as int?,
     targetDate: LocalDate.parse(json['targetDate']! as String),
@@ -36,8 +38,11 @@ class Projection {
     monthly: (json['monthly'] as num?)?.toDouble() ?? 0,
   );
 
-  /// The database key; null until saved.
+  /// The database key on this device; null until saved.
   final int? id;
+
+  /// Its id on every device; a backup is imported by it.
+  final String uuid;
   final String name;
 
   /// The stock it projects; null for the overall.
@@ -53,6 +58,7 @@ class Projection {
   final double monthly;
 
   Map<String, Object?> toJson() => {
+    'uuid': uuid,
     'name': name,
     'stockId': stockId,
     'targetDate': targetDate.toString(),
@@ -65,6 +71,7 @@ class Projection {
   bool operator ==(Object other) =>
       other is Projection &&
       other.id == id &&
+      other.uuid == uuid &&
       other.name == name &&
       other.stockId == stockId &&
       other.targetDate == targetDate &&
@@ -73,8 +80,16 @@ class Projection {
       other.monthly == monthly;
 
   @override
-  int get hashCode =>
-      Object.hash(id, name, stockId, targetDate, method, fixedRate, monthly);
+  int get hashCode => Object.hash(
+    id,
+    uuid,
+    name,
+    stockId,
+    targetDate,
+    method,
+    fixedRate,
+    monthly,
+  );
 
   @override
   String toString() => 'Projection($id, $name)';

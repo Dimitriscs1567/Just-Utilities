@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:just_utilities/src/core/ids.dart';
 import 'package:just_utilities/src/core/local_date.dart';
 import 'package:just_utilities/src/utilities/stocks/domain/holdings.dart';
 import 'package:just_utilities/src/utilities/stocks/domain/projection.dart';
@@ -37,6 +38,7 @@ Projection projection(
   double? rate,
   double monthly = 0,
 }) => Projection(
+  uuid: newUuid(),
   name: 'Projected 50',
   targetDate: target,
   method: method,
@@ -128,6 +130,7 @@ void main() {
     expect(
       project(
         Projection(
+          uuid: newUuid(),
           name: 'Past',
           targetDate: today,
           method: GrowthMethod.fixedRate,
@@ -169,6 +172,7 @@ void main() {
 extension on Projection {
   Projection copyWithId(int id) => Projection(
     id: id,
+    uuid: uuid,
     name: name,
     stockId: stockId,
     targetDate: targetDate,

@@ -71,7 +71,7 @@ class _ChartsSectionState extends ConsumerState<ChartsSection> {
         ),
       ),
     );
-    if (picked != null && mounted) _save([...charts, ChartSpec(picked)]);
+    if (picked != null && mounted) _save([...charts, newChart(picked)]);
   }
 
   @override
@@ -110,7 +110,7 @@ class _ChartsSectionState extends ConsumerState<ChartsSection> {
             children: [
               for (final (index, chart) in charts.indexed)
                 Padding(
-                  key: ValueKey(chart.kind),
+                  key: ValueKey(chart.uuid),
                   padding: const EdgeInsets.only(bottom: 8),
                   child: Card(
                     child: ListTile(
@@ -180,6 +180,7 @@ class _ChartsSectionState extends ConsumerState<ChartsSection> {
         null => const SizedBox.shrink(),
       },
       ChartKind.profitPerBuy => _ProfitPerBuy(
+        scope: _scope,
         holding: widget.holding,
         period: period,
       ),
@@ -198,8 +199,13 @@ class _ChartsSectionState extends ConsumerState<ChartsSection> {
 
 /// Profit per buy of the stock, or of every stock the overall counts.
 class _ProfitPerBuy extends ConsumerWidget {
-  const _ProfitPerBuy({required this.holding, required this.period});
+  const _ProfitPerBuy({
+    required this.scope,
+    required this.holding,
+    required this.period,
+  });
 
+  final ChartScope scope;
   final StockHolding? holding;
   final ChartPeriod period;
 
@@ -208,6 +214,7 @@ class _ProfitPerBuy extends ConsumerWidget {
     final holding = this.holding;
     if (holding != null) {
       return ProfitPerBuyChart(
+        scope: scope,
         holdings: [holding],
         total: holding.profitFraction,
         period: period,
@@ -216,6 +223,7 @@ class _ProfitPerBuy extends ConsumerWidget {
     final portfolio = ref.watch(portfolioProvider).value;
     if (portfolio == null) return const ChartLoading();
     return ProfitPerBuyChart(
+      scope: scope,
       holdings: portfolio.counted,
       total: portfolio.profitFraction,
       period: period,

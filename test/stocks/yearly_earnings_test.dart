@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:just_utilities/src/core/ids.dart';
 import 'package:just_utilities/src/core/local_date.dart';
 import 'package:just_utilities/src/utilities/stocks/domain/fx_rates.dart';
 import 'package:just_utilities/src/utilities/stocks/domain/holdings.dart';
@@ -70,6 +71,7 @@ void main() {
       purchases: [
         ...sheetPurchases(1),
         Purchase(
+          uuid: newUuid(),
           stockId: 1,
           date: LocalDate.parse('2025-12-30'),
           amount: 112.79,
@@ -147,6 +149,7 @@ void main() {
       stock: aapl,
       purchases: [
         Purchase(
+          uuid: newUuid(),
           stockId: 2,
           date: LocalDate.parse('2026-03-02'),
           amount: 1000,

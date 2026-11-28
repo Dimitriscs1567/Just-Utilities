@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'src/app.dart';
 import 'src/core/database/app_database.dart';
 import 'src/core/preferences.dart';
+import 'src/utilities/utility.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -16,6 +17,7 @@ Future<void> main() async {
     AppPreferences.load(),
     openAppDatabase(),
   ).wait;
+  await prepareUtilities(database);
   runApp(
     ProviderScope(
       overrides: [

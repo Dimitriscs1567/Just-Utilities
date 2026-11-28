@@ -9,6 +9,7 @@ import '../../domain/chart_spec.dart';
 import '../../domain/holdings.dart';
 import '../../state/providers.dart';
 import 'date_line_chart.dart';
+import 'empty_chart_message.dart';
 import 'value_charts.dart';
 
 /// A stock's daily close (a line) and its purchases (dots at what was paid
@@ -77,11 +78,14 @@ class PriceWithBuysChart extends ConsumerWidget {
 /// purchases) and the total profit % (dashed), like the sheet's chart.
 class ProfitPerBuyChart extends ConsumerWidget {
   const ProfitPerBuyChart({
+    required this.scope,
     required this.holdings,
     required this.total,
     required this.period,
     super.key,
   });
+
+  final ChartScope scope;
 
   /// The stock, or every stock the overall counts.
   final List<StockHolding> holdings;
@@ -95,7 +99,15 @@ class ProfitPerBuyChart extends ConsumerWidget {
     final today = ref.watch(todayProvider);
     final points = profitPerBuy(holdings: holdings, from: period.start(today));
     if (points.isEmpty) {
-      return const ChartMessage('Add purchases to see this chart.');
+      final from = period.start(today);
+      final anyInPeriod = holdings.any(
+        (holding) => holding.purchases.any(
+          (result) => from == null || !result.purchase.date.isBefore(from),
+        ),
+      );
+      return anyInPeriod || holdings.every((h) => h.purchases.isEmpty)
+          ? EmptyChartMessage(scope: scope)
+          : const ChartMessage('No purchases in this period.');
     }
     final formats = ref.watch(formatsProvider);
     final scheme = Theme.of(context).colorScheme;

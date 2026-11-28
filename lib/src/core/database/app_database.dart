@@ -8,8 +8,10 @@ import 'database_opener_io.dart'
 /// native platforms, IndexedDB on web.
 const databaseName = 'just_utilities.db';
 
-/// Bump it and add an `onVersionChanged` migration when the stored format
-/// changes.
+/// The stored format (see CLAUDE.md, "Stocks data"). When it changes, bump
+/// it and add an `onVersionChanged` migration from every older version.
+/// Version 1 has uuids; a database made during development before them
+/// gets them from `prepareUtilities` when the app opens.
 const databaseVersion = 1;
 
 Future<Database> openAppDatabase() =>

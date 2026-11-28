@@ -94,6 +94,13 @@ class Formats {
   /// A whole number for a chart's axis: 8,000 (8.000 in el_GR).
   String axisNumber(double value) => _minus(_whole.format(value));
 
+  /// A whole number in the region's grouping: 1,204 (1.204 in el_GR).
+  String whole(int value) => _minus(_whole.format(value));
+
+  /// So many of something: "18 purchases", "1 chart".
+  String count(int count, String one, String many) =>
+      '${whole(count)} ${count == 1 ? one : many}';
+
   /// A percentage for a chart's axis, without decimals: 10%.
   String axisPercent(double fraction) => _minus(_wholePercent.format(fraction));
 
@@ -151,6 +158,13 @@ class Formats {
   /// The typographic minus instead of the hyphen intl writes.
   static String _minus(String text) => text.replaceAll('-', '−');
 }
+
+/// "a", "a and b", "a, b and c".
+String joinWithAnd(List<String> items) => switch (items) {
+  [] => '',
+  [final only] => only,
+  [...final first, final last] => '${first.join(', ')} and $last',
+};
 
 /// Reads a number typed in a form: either a point or a comma as the decimal
 /// separator (530.92 and 530,92), and with both, the last one is the

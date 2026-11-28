@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:just_utilities/src/core/ids.dart';
 import 'package:just_utilities/src/core/local_date.dart';
 import 'package:just_utilities/src/routing/app_router.dart';
 import 'package:just_utilities/src/utilities/stocks/data/stocks_repository.dart';
@@ -7,6 +8,7 @@ import 'package:just_utilities/src/utilities/stocks/domain/projection.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../support/fake_yahoo.dart';
+import '../support/sheet_data.dart';
 import '../support/stocks_seed.dart';
 import '../support/test_app.dart';
 
@@ -31,6 +33,30 @@ void main() {
     expect(find.text('+€82.55'), findsOneWidget);
     expect(find.text('2026 so far'), findsOneWidget);
     expect(find.text('+€700.77'), findsOneWidget);
+  });
+
+  testWidgets('charts with purchases but no prices yet say that the prices '
+      'are missing', (tester) async {
+    await pumpApp(
+      tester,
+      yahoo: FakeYahoo(prices: {}).client,
+      seed: (db) async {
+        final repository = StocksRepository(db);
+        final stock = await repository.addStock(vuaa);
+        for (final purchase in sheetPurchases(stock.id!)) {
+          await repository.addPurchase(purchase);
+        }
+      },
+      location: '/stocks',
+      tall: true,
+    );
+
+    expect(find.text('No prices yet.'), findsNWidgets(2));
+    expect(find.text('Add purchases to see this chart.'), findsNothing);
+
+    appContainer(tester).read(routerProvider).go('/stocks/1');
+    await tester.pumpAndSettle();
+    expect(find.text('No prices yet.'), findsOneWidget);
   });
 
   testWidgets('Edit removes, adds and reorders the charts, and keeps them', (
@@ -71,10 +97,10 @@ void main() {
               .watchCharts(const ChartScope.overview())
               .first,
     );
-    expect(charts, const [
-      ChartSpec(ChartKind.allocation),
-      ChartSpec(ChartKind.yearlyEarnings),
-    ]);
+    expect(
+      [for (final chart in charts!) chart.kind],
+      [ChartKind.allocation, ChartKind.yearlyEarnings],
+    );
     expect(find.text('Value vs invested'), findsNothing);
     expect(
       tester.getTopLeft(find.text('Allocation')).dy,
@@ -103,10 +129,8 @@ void main() {
               .watchCharts(const ChartScope.overview())
               .first,
     );
-    expect(
-      charts!.first,
-      const ChartSpec(ChartKind.valueVsInvested, period: ChartPeriod.year1),
-    );
+    expect(charts!.first.kind, ChartKind.valueVsInvested);
+    expect(charts.first.period, ChartPeriod.year1);
   });
 
   testWidgets('a projection is added on the overview and shows where it gets '
@@ -158,6 +182,7 @@ void main() {
         await seedVuaa()(db);
         await StocksRepository(db).saveProjection(
           Projection(
+            uuid: newUuid(),
             name: 'Projected 50',
             targetDate: LocalDate.parse('2040-09-01'),
             method: GrowthMethod.totalReturn,

@@ -8,7 +8,7 @@ home. Settings has the theme (System, Light or Dark).
 
 ## Utilities
 
-### Stocks (in progress)
+### Stocks
 
 Tracks stock purchases and how they're doing, per stock and overall:
 
@@ -29,15 +29,36 @@ Tracks stock purchases and how they're doing, per stock and overall:
   stock: value vs invested, profit % over time, price with your buys,
   profit per buy, yearly earnings, allocation, projections,
 - what you earned in each calendar year, per stock and overall,
-- backup export/import to move data between devices.
+- backup export/import to move data between devices (see [Backup](#backup)).
 
-Working now: everything above except backup. The overview shows every stock
-together and each stock, with its charts and projections; each stock's page
-has its own charts, projections and purchases. Prices refresh at every
-start, with the refresh button or by pulling down. Tap Edit above the
-charts to add, remove or reorder them. Numbers are written the way the
-device's region writes them; dates in English. Backup export/import follows
-in the next step (see `CLAUDE.md` → Status).
+The overview shows every stock together and each stock, with its charts and
+projections; each stock's page has its own charts, projections and
+purchases. Prices refresh at every start, with the refresh button or by
+pulling down. Tap Edit above the charts to add, remove or reorder them.
+Numbers are written the way the device's region writes them; dates in
+English.
+
+## Backup
+
+Settings → Backup has two rows:
+
+- **Export backup** shares one JSON file with everything
+  (`just_utilities_backup_<date>.json`): stocks, purchases, charts and
+  projections. It opens the share sheet (Drive, mail, Quick Share or
+  AirDrop, Files, …); Linux, whose share sheet can't take files, opens a
+  Save dialog, and a browser that can't share files downloads it. Prices
+  aren't in the file: they're fetched again.
+- **Import backup** picks such a file and, before changing anything, says
+  what it will add. It adds every purchase, chart and projection whose id
+  this device doesn't have (stocks are matched by their symbol) and never
+  removes or changes anything here: something edited here keeps its edit,
+  and something deleted here comes back if the backup still has it. A
+  chart is left out when its screen already shows that kind.
+
+Backup files, the database and the preferences each carry a format version
+(1 for now). When a format changes, its version goes up and the app
+migrates the older ones; an app older than a backup refuses it and asks to
+be updated.
 
 ## Getting started
 
@@ -114,7 +135,8 @@ cover.
 ```text
 lib/main.dart            start-up
 lib/src/app.dart         MaterialApp, theme, router
-lib/src/core/            preferences, database, dates
+lib/src/backup/          the backup file, export and import
+lib/src/core/            preferences, database, dates, formats, ids
 lib/src/routing/         go_router routes
 lib/src/theme/           colors and component styles
 lib/src/ui/              home, settings

@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/misc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:just_utilities/src/core/database/app_database.dart';
+import 'package:just_utilities/src/core/ids.dart';
 import 'package:just_utilities/src/core/local_date.dart';
 import 'package:just_utilities/src/utilities/stocks/domain/purchase.dart';
 import 'package:just_utilities/src/utilities/stocks/domain/split.dart';
@@ -237,6 +238,7 @@ void main() {
     );
     await repository.addPurchase(
       Purchase(
+        uuid: newUuid(),
         stockId: aapl.id!,
         date: LocalDate.parse('2026-01-05'),
         amount: 1000,

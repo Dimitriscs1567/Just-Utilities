@@ -1,4 +1,6 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Stocks fetches prices from Yahoo Finance and rates from the ECB. -->
+    <uses-permission android:name="android.permission.INTERNET"/>
     <application
         android:label="Just Utilities"
         android:name="${applicationName}"

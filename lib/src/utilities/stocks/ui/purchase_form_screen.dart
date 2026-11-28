@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/formatting.dart';
+import '../../../core/ids.dart';
 import '../../../core/local_date.dart';
 import '../../../core/today.dart';
 import '../../../ui/components/centered_list_view.dart';
@@ -74,6 +75,9 @@ class _PurchaseForm extends ConsumerStatefulWidget {
 
 class _PurchaseFormState extends ConsumerState<_PurchaseForm> {
   final _formKey = GlobalKey<FormState>();
+
+  /// The purchase's uuid; an edited purchase keeps its own.
+  late final _uuid = widget.purchase?.uuid ?? newUuid();
   late final LocalDate _initialDate;
   late final String _initialAmount;
   late final String _initialShares;
@@ -131,6 +135,7 @@ class _PurchaseFormState extends ConsumerState<_PurchaseForm> {
         .savePurchase(
           Purchase(
             id: widget.purchase?.id,
+            uuid: _uuid,
             stockId: stock.id!,
             date: _date,
             amount: parseDecimal(_amount.text)!,

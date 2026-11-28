@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:just_utilities/src/core/ids.dart';
 import 'package:just_utilities/src/core/local_date.dart';
 import 'package:just_utilities/src/utilities/stocks/data/price_cache.dart';
 import 'package:just_utilities/src/utilities/stocks/data/stocks_repository.dart';
@@ -19,6 +20,10 @@ const vuaa = Stock(
   exchange: 'XETRA',
   currency: 'EUR',
 );
+
+List<ChartKind> kinds(List<ChartSpec> charts) => [
+  for (final chart in charts) chart.kind,
+];
 
 void main() {
   late Database db;
@@ -128,35 +133,41 @@ void main() {
     expect(await cache.splits('VUAA.DE'), isEmpty);
   });
 
-  test('charts start with their defaults and keep what is set', () async {
+  test('a stock gets its default charts when added, and charts keep what is '
+      'set', () async {
+    // A screen without a list shows its defaults.
+    expect(
+      kinds(await repository.watchCharts(const ChartScope.overview()).first),
+      [ChartKind.valueVsInvested, ChartKind.yearlyEarnings],
+    );
+    final stock = await repository.addStock(vuaa);
+    final scope = ChartScope.stock(stock.id!);
+    final stored = await repository.watchCharts(scope).first;
+    expect(kinds(stored), [ChartKind.profitPerBuy]);
+    expect(await repository.watchCharts(scope).first, stored);
+
+    final charts = [
+      newChart(ChartKind.allocation),
+      newChart(ChartKind.profitOverTime).withPeriod(ChartPeriod.ytd),
+    ];
+    await repository.saveCharts(const ChartScope.overview(), charts);
+
     expect(
       await repository.watchCharts(const ChartScope.overview()).first,
-      defaultCharts(const ChartScope.overview()),
+      charts,
     );
-    expect(await repository.watchCharts(const ChartScope.stock(1)).first, [
-      const ChartSpec(ChartKind.profitPerBuy),
-    ]);
-
-    await repository.saveCharts(const ChartScope.overview(), const [
-      ChartSpec(ChartKind.allocation),
-      ChartSpec(ChartKind.profitOverTime, period: ChartPeriod.ytd),
-    ]);
-
-    expect(await repository.watchCharts(const ChartScope.overview()).first, [
-      const ChartSpec(ChartKind.allocation),
-      const ChartSpec(ChartKind.profitOverTime, period: ChartPeriod.ytd),
-    ]);
   });
 
   test('deleting a stock deletes its charts and projections, not the '
       "overall's", () async {
     final stock = await repository.addStock(vuaa);
     final scope = ChartScope.stock(stock.id!);
-    await repository.saveCharts(scope, const [ChartSpec(ChartKind.allocation)]);
+    await repository.saveCharts(scope, [newChart(ChartKind.allocation)]);
     await repository.saveCharts(const ChartScope.overview(), const []);
     final target = LocalDate.parse('2040-09-01');
     await repository.saveProjection(
       Projection(
+        uuid: newUuid(),
         name: 'VUAA',
         stockId: stock.id,
         targetDate: target,
@@ -165,6 +176,7 @@ void main() {
     );
     final overall = await repository.saveProjection(
       Projection(
+        uuid: newUuid(),
         name: 'Overall',
         targetDate: target,
         method: GrowthMethod.fixedRate,
@@ -175,7 +187,9 @@ void main() {
     await repository.deleteStock(stock.id!);
 
     expect(await repository.watchProjections().first, [overall]);
-    expect(await repository.watchCharts(scope).first, defaultCharts(scope));
+    expect(kinds(await repository.watchCharts(scope).first), [
+      ChartKind.profitPerBuy,
+    ]);
     expect(
       await repository.watchCharts(const ChartScope.overview()).first,
       isEmpty,
@@ -185,6 +199,7 @@ void main() {
   test('projections are saved, edited and deleted', () async {
     final saved = await repository.saveProjection(
       Projection(
+        uuid: newUuid(),
         name: 'At 50',
         targetDate: LocalDate.parse('2040-09-01'),
         method: GrowthMethod.fixedRate,
@@ -197,6 +212,7 @@ void main() {
     await repository.saveProjection(
       Projection(
         id: saved.id,
+        uuid: saved.uuid,
         name: 'At 50 · 7%',
         targetDate: saved.targetDate,
         method: GrowthMethod.fixedRate,
@@ -213,6 +229,7 @@ void main() {
 
   test('a purchase without its price stores only what was typed', () {
     final purchase = Purchase(
+      uuid: '1b4e28ba-2fa1-41d2-883f-0016d3cca427',
       stockId: 1,
       date: LocalDate.parse('2026-11-25'),
       amount: 530.92,
@@ -220,6 +237,7 @@ void main() {
     );
 
     expect(purchase.toJson(), {
+      'uuid': '1b4e28ba-2fa1-41d2-883f-0016d3cca427',
       'stockId': 1,
       'date': '2026-11-25',
       'amount': 530.92,
