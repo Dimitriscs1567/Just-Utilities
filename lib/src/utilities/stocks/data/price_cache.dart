@@ -40,6 +40,16 @@ class PriceCache {
             record == null ? null : PriceHistory.fromJson(symbol, record.value),
       );
 
+  /// Every symbol's daily closes, by symbol.
+  Stream<Map<String, PriceHistory>> watchHistories() => _history
+      .query()
+      .onSnapshots(_db)
+      .map(
+        (records) => {
+          for (final r in records) r.key: PriceHistory.fromJson(r.key, r.value),
+        },
+      );
+
   /// Every symbol's splits, by symbol.
   Stream<Map<String, List<Split>>> watchSplits() => _splits
       .query()

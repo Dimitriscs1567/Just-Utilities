@@ -12,22 +12,32 @@ home. Settings has the theme (System, Light or Dark).
 
 Tracks stock purchases and how they're doing, per stock and overall:
 
+- add stocks, ETFs and funds by searching Yahoo Finance (each result shows
+  its price and currency; one tap adds it),
 - add each purchase (date, amount and shares, as your broker shows them;
-  the price per share is calculated),
+  the price per share is calculated), and edit or delete it from its ⋮ menu,
 - current prices from Yahoo Finance, fetched at every app start and with a
   refresh button,
 - each stock in its own currency, the overall in € (ECB rates, today's rate),
 - stock splits handled automatically,
 - value, invested, profit and today's change, per stock and overall, and each
   purchase's profit,
-- projections to a target date (from your return, or a fixed yearly rate you
-  choose, with optional monthly contributions),
-- charts you pick from a list, and yearly earnings saved after each year,
+- projections to a target date, for the overall or one stock (from your
+  return, or a fixed yearly rate you choose, with optional monthly
+  contributions),
+- charts you pick, arrange and give a period, on the overview and on each
+  stock: value vs invested, profit % over time, price with your buys,
+  profit per buy, yearly earnings, allocation, projections,
+- what you earned in each calendar year, per stock and overall,
 - backup export/import to move data between devices.
 
-So far: the app's shell, theme and icon, and the Stocks data and prices
-(stored on the device, refreshed at every start). The Stocks screens follow
-in the next steps (see `CLAUDE.md` → Status).
+Working now: everything above except backup. The overview shows every stock
+together and each stock, with its charts and projections; each stock's page
+has its own charts, projections and purchases. Prices refresh at every
+start, with the refresh button or by pulling down. Tap Edit above the
+charts to add, remove or reorder them. Numbers are written the way the
+device's region writes them; dates in English. Backup export/import follows
+in the next step (see `CLAUDE.md` → Status).
 
 ## Getting started
 

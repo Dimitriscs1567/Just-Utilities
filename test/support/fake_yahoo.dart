@@ -93,3 +93,61 @@ final offlineClient = MockClient(
 /// The UTC epoch seconds of [date]'s midnight, as Yahoo's period1.
 String period(LocalDate date) =>
     '${date.startUtc.millisecondsSinceEpoch ~/ 1000}';
+
+/// A Yahoo Finance stand-in for widget tests: searches answer [matches]
+/// (raw search results), and a symbol's chart has its price from [prices]
+/// now, with yesterday's close 1 lower. Symbols without a price answer 404.
+class FakeYahoo {
+  FakeYahoo({
+    this.prices = const {},
+    this.currencies = const {},
+    this.matches = const [],
+  });
+
+  final Map<String, double> prices;
+
+  /// Currencies by symbol, `EUR` when missing.
+  final Map<String, String> currencies;
+  final List<Map<String, Object?>> matches;
+  final requests = <Uri>[];
+
+  late final client = MockClient((request) async {
+    requests.add(request.url);
+    final path = request.url.path;
+    if (path.endsWith('/v1/finance/search')) {
+      return http.Response(jsonEncode({'quotes': matches}), 200);
+    }
+    final symbol = Uri.decodeComponent(path.split('/').last);
+    final price = prices[symbol];
+    if (price == null) return http.Response(notFoundBody, 404);
+    final today = LocalDate.today();
+    return http.Response(
+      chartBody(
+        symbol: symbol,
+        currency: currencies[symbol] ?? 'EUR',
+        price: price,
+        marketTime: DateTime.now().toUtc(),
+        closes: {today.addDays(-1): price - 1, today: price},
+      ),
+      200,
+    );
+  });
+
+  /// Chart requests made so far.
+  int get chartRequests =>
+      requests.where((uri) => uri.path.contains('/chart/')).length;
+}
+
+/// A raw Yahoo search result.
+Map<String, Object?> searchResult(
+  String symbol, {
+  String kind = 'ETF',
+  String exchange = 'XETRA',
+  String name = 'Vanguard S&P 500 UCITS ETF USD Accumulation',
+}) => {
+  'symbol': symbol,
+  'longname': name,
+  'exchDisp': exchange,
+  'quoteType': kind,
+  'typeDisp': kind == 'EQUITY' ? 'Equity' : kind,
+};

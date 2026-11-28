@@ -14,7 +14,7 @@ void main() {
     expect(find.text('Just Utilities'), findsOneWidget);
     await tester.tap(find.text('Stocks'));
     await tester.pumpAndSettle();
-    expect(find.text('Your stocks will show here.'), findsOneWidget);
+    expect(find.text('Add your first stock'), findsOneWidget);
 
     await tester.pageBack();
     await tester.pumpAndSettle();
@@ -26,7 +26,7 @@ void main() {
 
     appContainer(tester).read(routerProvider).go('/stocks');
     await tester.pumpAndSettle();
-    expect(find.text('Your stocks will show here.'), findsOneWidget);
+    expect(find.text('Add your first stock'), findsOneWidget);
 
     await tester.pageBack();
     await tester.pumpAndSettle();

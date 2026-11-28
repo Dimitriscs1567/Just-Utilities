@@ -1,0 +1,177 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:intl/intl.dart';
+import 'package:material_ui/material_ui.dart';
+
+import 'local_date.dart';
+
+/// The locale whose number formats the app uses: the device's region
+/// (`el_GR` writes 8.955,06 €, `en_US` €8,955.06). Dates are English.
+final numberLocaleProvider = Provider<String>((ref) {
+  final locale = WidgetsBinding.instance.platformDispatcher.locale;
+  final country = locale.countryCode;
+  final tag = country == null || country.isEmpty
+      ? locale.languageCode
+      : '${locale.languageCode}_$country';
+  return Intl.verifiedLocale(
+    tag,
+    NumberFormat.localeExists,
+    onFailure: (_) => 'en_US',
+  )!;
+});
+
+final formatsProvider = Provider<Formats>(
+  (ref) => Formats(ref.watch(numberLocaleProvider)),
+);
+
+/// How amounts, percentages, shares and dates are written: numbers in
+/// [locale]'s format, dates in English.
+class Formats {
+  Formats(this.locale)
+    : _percent = NumberFormat.decimalPercentPattern(
+        locale: locale,
+        decimalDigits: 2,
+      ),
+      _shares = NumberFormat.decimalPattern(locale)
+        ..minimumFractionDigits = 0
+        ..maximumFractionDigits = 8,
+      _input = NumberFormat.decimalPattern(locale)
+        ..minimumFractionDigits = 0
+        ..maximumFractionDigits = 8
+        ..turnOffGrouping();
+
+  final String locale;
+  final NumberFormat _percent;
+  final NumberFormat _shares;
+  final NumberFormat _input;
+  final _currencies = <String, NumberFormat>{};
+
+  static final _date = DateFormat('d MMM y', 'en_US');
+  static final _dayMonth = DateFormat('d MMM', 'en_US');
+  static final _weekday = DateFormat('EEE', 'en_US');
+
+  /// 8,955.06 € written the region's way, with the currency's symbol.
+  String money(double value, String currency) =>
+      _minus(_currency(currency).format(value));
+
+  /// [money] with + or − in front.
+  String signedMoney(double value, String currency) =>
+      _sign(value) + money(value.abs(), currency);
+
+  /// The currency's symbol in this region (€, $, £; the code when it has
+  /// none).
+  String currencySymbol(String currency) => _currency(currency).currencySymbol;
+
+  NumberFormat _currency(String currency) => _currencies.putIfAbsent(
+    currency,
+    () => NumberFormat.simpleCurrency(locale: locale, name: currency),
+  );
+
+  /// A fraction as a percentage: 0.0931 is 9.31%.
+  String percent(double fraction) => _minus(_percent.format(fraction));
+
+  /// [percent] with + or − in front.
+  String signedPercent(double fraction) =>
+      _sign(fraction) + percent(fraction.abs());
+
+  /// A yearly rate with only the decimals it needs: 8%, 7.5%, 15.28%.
+  String rate(double fraction) => _minus(_rate.format(fraction));
+
+  late final _rate = NumberFormat.decimalPercentPattern(
+    locale: locale,
+    decimalDigits: 2,
+  )..minimumFractionDigits = 0;
+
+  /// Shares with up to 8 decimals: 69.42986965.
+  String shares(double shares) => _shares.format(shares);
+
+  /// A number as a form field starts with it: no grouping, the region's
+  /// decimal separator, up to 8 decimals.
+  String input(double value) => _input.format(value);
+
+  /// 25 Nov 2026.
+  String date(LocalDate date) => _date.format(date.startUtc);
+
+  /// A whole number for a chart's axis: 8,000 (8.000 in el_GR).
+  String axisNumber(double value) => _minus(_whole.format(value));
+
+  /// A percentage for a chart's axis, without decimals: 10%.
+  String axisPercent(double fraction) => _minus(_wholePercent.format(fraction));
+
+  /// A date for a chart's axis: "Nov 26" over long periods, "28 Nov" over
+  /// short ones.
+  String axisDate(LocalDate date, {required bool short}) =>
+      (short ? _dayMonth : _monthYear).format(date.startUtc);
+
+  /// Nov 2026.
+  String monthYear(LocalDate date) => _monthYearLong.format(date.startUtc);
+
+  late final _whole = NumberFormat.decimalPatternDigits(
+    locale: locale,
+    decimalDigits: 0,
+  );
+  late final _wholePercent = NumberFormat.percentPattern(locale);
+  static final _monthYear = DateFormat('MMM yy', 'en_US');
+  static final _monthYearLong = DateFormat('MMM y', 'en_US');
+
+  /// A time in the device's 12- or 24-hour style: 09:14 or 9:14 AM.
+  String time(DateTime time, {required bool use24h}) =>
+      (use24h ? DateFormat.Hm('en_US') : DateFormat.jm('en_US')).format(time);
+
+  /// When something happened, relative to [now]: "today 09:14",
+  /// "yesterday 17:36", "27 Nov 17:36" (both in local time).
+  String when(DateTime time, {required DateTime now, required bool use24h}) {
+    final local = time.toLocal();
+    final day = LocalDate.fromDateTime(local);
+    final today = LocalDate.fromDateTime(now.toLocal());
+    final clock = this.time(local, use24h: use24h);
+    if (day == today) return 'today $clock';
+    if (day == today.addDays(-1)) return 'yesterday $clock';
+    return '${_dayMonth.format(local)} $clock';
+  }
+
+  /// Which session a price change belongs to, relative to [now]: "today",
+  /// "yesterday", "on Fri" within a week, else "on 20 Nov".
+  String session(DateTime marketTime, {required DateTime now}) {
+    final local = marketTime.toLocal();
+    final day = LocalDate.fromDateTime(local);
+    final today = LocalDate.fromDateTime(now.toLocal());
+    final daysAgo = day.daysUntil(today);
+    if (daysAgo <= 0) return 'today';
+    if (daysAgo == 1) return 'yesterday';
+    if (daysAgo < 7) return 'on ${_weekday.format(local)}';
+    return 'on ${_dayMonth.format(local)}';
+  }
+
+  static String _sign(double value) => value > 0
+      ? '+'
+      : value < 0
+      ? '−'
+      : '';
+
+  /// The typographic minus instead of the hyphen intl writes.
+  static String _minus(String text) => text.replaceAll('-', '−');
+}
+
+/// Reads a number typed in a form: either a point or a comma as the decimal
+/// separator (530.92 and 530,92), and with both, the last one is the
+/// decimal separator (1.234,56 and 1,234.56). Spaces are ignored. Null when
+/// it isn't a plain positive or zero number.
+double? parseDecimal(String text) {
+  var value = text.replaceAll(RegExp(r"[\s  ']"), '');
+  if (value.isEmpty) return null;
+  final lastDot = value.lastIndexOf('.');
+  final lastComma = value.lastIndexOf(',');
+  if (lastDot >= 0 && lastComma >= 0) {
+    final decimal = lastDot > lastComma ? '.' : ',';
+    final grouping = decimal == '.' ? ',' : '.';
+    value = value.replaceAll(grouping, '').replaceAll(decimal, '.');
+  } else if (lastComma >= 0) {
+    value = ','.allMatches(value).length > 1
+        ? value.replaceAll(',', '')
+        : value.replaceAll(',', '.');
+  } else if (lastDot >= 0 && '.'.allMatches(value).length > 1) {
+    value = value.replaceAll('.', '');
+  }
+  if (!RegExp(r'^(\d+\.?\d*|\.\d+)$').hasMatch(value)) return null;
+  return double.parse(value);
+}

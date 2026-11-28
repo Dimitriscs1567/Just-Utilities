@@ -21,6 +21,8 @@ dependencies:
   path_provider: ^2.1.6 # where the database file lives
   path: ^1.9.1
   http: ^1.6.0 # Yahoo Finance and ECB rates
+  intl: ^0.20.3 # number formats of the device's region, English dates
+  fl_chart: ^1.3.2 # the Stocks charts
 
 dev_dependencies:
   flutter_test:

@@ -1,9 +1,12 @@
 import 'package:sembast/sembast.dart';
 
+import '../domain/chart_spec.dart';
+import '../domain/projection.dart';
 import '../domain/purchase.dart';
 import '../domain/stock.dart';
 
-/// The user's own Stocks data: stocks and purchases.
+/// The user's own Stocks data: stocks, purchases, each screen's charts and
+/// the projections.
 class StocksRepository {
   StocksRepository(this._db);
 
@@ -11,6 +14,8 @@ class StocksRepository {
 
   static final _stocks = intMapStoreFactory.store('stocks');
   static final _purchases = intMapStoreFactory.store('purchases');
+  static final _charts = stringMapStoreFactory.store('charts');
+  static final _projections = intMapStoreFactory.store('projections');
 
   static final _stockOrder = Finder(sortOrders: [SortOrder(Field.key)]);
   static final _purchaseOrder = Finder(
@@ -30,6 +35,11 @@ class StocksRepository {
     return [for (final r in records) Stock.fromJson(r.key, r.value)];
   }
 
+  Future<Stock?> stock(int id) async {
+    final json = await _stocks.record(id).get(_db);
+    return json == null ? null : Stock.fromJson(id, json);
+  }
+
   Future<Stock?> stockWithSymbol(String symbol) async {
     final record = await _stocks.findFirst(
       _db,
@@ -47,13 +57,14 @@ class StocksRepository {
   Future<void> updateStock(Stock stock) =>
       _stocks.record(stock.id!).put(_db, stock.toJson());
 
-  /// Deletes the stock and its purchases together. sembast can give a
-  /// deleted id to the next new record, so nothing may be left under it.
+  /// Deletes the stock with its purchases, charts and projections. sembast
+  /// can give a deleted id to the next new record, so nothing may be left
+  /// under it.
   Future<void> deleteStock(int id) => _db.transaction((txn) async {
-    await _purchases.delete(
-      txn,
-      finder: Finder(filter: Filter.equals('stockId', id)),
-    );
+    final ofStock = Finder(filter: Filter.equals('stockId', id));
+    await _purchases.delete(txn, finder: ofStock);
+    await _projections.delete(txn, finder: ofStock);
+    await _charts.record(ChartScope.stock(id).key).delete(txn);
     await _stocks.record(id).delete(txn);
   });
 
@@ -82,4 +93,47 @@ class StocksRepository {
       _purchases.record(purchase.id!).put(_db, purchase.toJson());
 
   Future<void> deletePurchase(int id) => _purchases.record(id).delete(_db);
+
+  /// The charts on [scope]'s screen, in order; its defaults until the user
+  /// changes them.
+  Stream<List<ChartSpec>> watchCharts(ChartScope scope) => _charts
+      .record(scope.key)
+      .onSnapshot(_db)
+      .map(
+        (record) =>
+            record == null ? defaultCharts(scope) : _specs(record.value),
+      );
+
+  Future<void> saveCharts(ChartScope scope, List<ChartSpec> charts) =>
+      _charts.record(scope.key).put(_db, {
+        'charts': [for (final chart in charts) chart.toJson()],
+      });
+
+  static List<ChartSpec> _specs(Map<String, Object?> json) => [
+    for (final chart in json['charts']! as List<Object?>)
+      ?ChartSpec.fromJson(chart! as Map<String, Object?>),
+  ];
+
+  /// Every projection, in the order they were added.
+  Stream<List<Projection>> watchProjections() => _projections
+      .query(finder: Finder(sortOrders: [SortOrder(Field.key)]))
+      .onSnapshots(_db)
+      .map(
+        (records) => [
+          for (final r in records) Projection.fromJson(r.key, r.value),
+        ],
+      );
+
+  /// Saves a new projection (returned with its id) or an edited one.
+  Future<Projection> saveProjection(Projection projection) async {
+    final id = projection.id;
+    if (id != null) {
+      await _projections.record(id).put(_db, projection.toJson());
+      return projection;
+    }
+    final newId = await _projections.add(_db, projection.toJson());
+    return Projection.fromJson(newId, projection.toJson());
+  }
+
+  Future<void> deleteProjection(int id) => _projections.record(id).delete(_db);
 }

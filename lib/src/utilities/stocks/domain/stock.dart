@@ -31,6 +31,10 @@ class Stock {
   /// ISO 4217 code of its prices and of the purchases' amounts, e.g. `EUR`.
   final String currency;
 
+  /// The symbol without its exchange suffix (`VUAA` for `VUAA.DE`), the way
+  /// the screens title a stock.
+  String get ticker => symbol.split('.').first;
+
   Map<String, Object?> toJson() => {
     'symbol': symbol,
     'name': name,

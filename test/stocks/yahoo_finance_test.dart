@@ -197,6 +197,13 @@ void main() {
               'typeDisp': 'ETF',
             },
             {'exchange': 'MIL', 'quoteType': 'ETF', 'symbol': 'VUAA.MI'},
+            {
+              'shortname': 'Vanguard S&P 500 UCITS ETF    R',
+              'quoteType': 'ETF',
+              'symbol': 'VUAA.MU',
+              'exchDisp': 'Munich',
+            },
+            {'shortname': 'S&P 500', 'quoteType': 'INDEX', 'symbol': '^GSPC'},
             {'name': 'not a quote'},
           ],
         }),
@@ -209,11 +216,18 @@ void main() {
 
     expect(client.requests.single.path, '/v1/finance/search');
     expect(client.requests.single.queryParameters['q'], 'VUAA');
-    expect(matches.map((m) => m.symbol), ['VUAA.DE', 'VUAA.MI']);
+    expect(matches.map((m) => m.symbol), [
+      'VUAA.DE',
+      'VUAA.MI',
+      'VUAA.MU',
+      '^GSPC',
+    ]);
+    expect(matches.map((m) => m.kind), ['ETF', 'ETF', 'ETF', 'INDEX']);
     expect(matches.first.name, 'Vanguard S&P 500 UCITS ETF USD Accumulation');
     expect(matches.first.exchange, 'XETRA');
     expect(matches.first.type, 'ETF');
-    expect(matches.last.name, 'VUAA.MI');
-    expect(matches.last.exchange, 'MIL');
+    expect(matches[1].name, 'VUAA.MI');
+    expect(matches[1].exchange, 'MIL');
+    expect(matches[2].name, 'Vanguard S&P 500 UCITS ETF R');
   });
 }

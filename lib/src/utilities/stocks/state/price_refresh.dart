@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/local_date.dart';
@@ -26,6 +27,9 @@ class PriceRefreshState {
 
   /// [failures] key for the ECB rates.
   static const ratesKey = 'EUR rates';
+
+  /// [failures] key for a refresh that failed as a whole.
+  static const pricesKey = 'prices';
 
   final bool running;
 
@@ -62,6 +66,24 @@ class PriceRefresher extends Notifier<PriceRefreshState> {
       finishedAt: state.finishedAt,
       failures: state.failures,
     );
+    final failures = <String, String>{};
+    try {
+      await _refreshAll(failures);
+    } on Object catch (error) {
+      debugPrint('Price refresh failed: $error');
+      failures[PriceRefreshState.pricesKey] = "Couldn't refresh the prices";
+    } finally {
+      // Always ends, so the screens never stay on "Updating prices…".
+      if (ref.mounted) {
+        state = PriceRefreshState(
+          finishedAt: DateTime.now().toUtc(),
+          failures: failures,
+        );
+      }
+    }
+  }
+
+  Future<void> _refreshAll(Map<String, String> failures) async {
     final repository = ref.read(stocksRepositoryProvider);
     final (stocks, purchases) = await (
       repository.stocks(),
@@ -88,18 +110,12 @@ class PriceRefresher extends Notifier<PriceRefreshState> {
       }
     }
 
-    final failures = <String, String>{};
     await Future.wait([
       for (final MapEntry(key: symbol, value: from) in historyFrom.entries)
         _refreshSymbol(symbol, from, failures),
       if (stocks.any((stock) => stock.currency != 'EUR'))
         _refreshRates(failures),
     ]);
-    if (!ref.mounted) return;
-    state = PriceRefreshState(
-      finishedAt: DateTime.now().toUtc(),
-      failures: failures,
-    );
   }
 
   Future<void> _refreshSymbol(
@@ -153,7 +169,9 @@ class PriceRefresher extends Notifier<PriceRefreshState> {
       );
     } on YahooException catch (e) {
       failures[symbol] = e.message;
-    } on Exception {
+    } on Object catch (error) {
+      // Also errors: one symbol must not stop the others.
+      debugPrint('Refreshing $symbol failed: $error');
       failures[symbol] = "Couldn't refresh $symbol";
     }
   }
@@ -165,7 +183,8 @@ class PriceRefresher extends Notifier<PriceRefreshState> {
       await cache.saveFxRates(await frankfurter.latest());
     } on FxException catch (e) {
       failures[PriceRefreshState.ratesKey] = e.message;
-    } on Exception {
+    } on Object catch (error) {
+      debugPrint('Refreshing the ECB rates failed: $error');
       failures[PriceRefreshState.ratesKey] = "Couldn't refresh the ECB rates";
     }
   }

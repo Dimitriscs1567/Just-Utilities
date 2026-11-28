@@ -1,8 +1,15 @@
+import 'dart:ui' show Size;
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
 import 'package:just_utilities/src/app.dart';
 import 'package:just_utilities/src/core/database/app_database.dart';
+import 'package:just_utilities/src/core/formatting.dart';
+import 'package:just_utilities/src/core/local_date.dart';
 import 'package:just_utilities/src/core/preferences.dart';
+import 'package:just_utilities/src/core/today.dart';
+import 'package:just_utilities/src/routing/app_router.dart';
 import 'package:just_utilities/src/utilities/stocks/services/frankfurter.dart';
 import 'package:just_utilities/src/utilities/stocks/services/yahoo_finance.dart';
 import 'package:just_utilities/src/utilities/stocks/state/providers.dart';
@@ -11,6 +18,10 @@ import 'package:shared_preferences_platform_interface/in_memory_shared_preferenc
 import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
 
 import 'fake_yahoo.dart';
+
+/// The date [pumpApp] fixes as today, so date-dependent figures don't move
+/// with the calendar.
+const testToday = LocalDate(2026, 11, 28);
 
 /// The app started by [pumpApp], with what tests need to look into.
 class TestApp {
@@ -21,35 +32,58 @@ class TestApp {
 }
 
 /// Starts the real app on in-memory preferences (holding [preferences]) and
-/// an in-memory database, with no network: Yahoo and the ECB rates fail the
-/// test if they're called.
+/// an in-memory database filled by [seed], with numbers written the
+/// `en_US` way. Yahoo and the ECB rates go to [yahoo] and [fx]; without
+/// them, any request fails the test. [location] is where it opens; [tall]
+/// makes the window 800 × 2400, so long pages are built all the way down.
 Future<TestApp> pumpApp(
   WidgetTester tester, {
   Map<String, Object> preferences = const {},
+  Future<void> Function(Database db)? seed,
+  http.Client? yahoo,
+  http.Client? fx,
+  String? location,
+  bool tall = false,
 }) async {
+  if (tall) {
+    tester.view.physicalSize = const Size(800, 2400);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+  }
   SharedPreferencesAsyncPlatform.instance =
       InMemorySharedPreferencesAsync.withData(preferences);
   final appPreferences = await AppPreferences.load();
-  final database = (await tester.runAsync(
-    () => newDatabaseFactoryMemory().openDatabase('test.db'),
-  ))!;
+  final database = (await tester.runAsync(() async {
+    final db = await newDatabaseFactoryMemory().openDatabase('test.db');
+    await seed?.call(db);
+    return db;
+  }))!;
   addTearDown(database.close);
   await tester.pumpWidget(
     ProviderScope(
       overrides: [
         appPreferencesProvider.overrideWithValue(appPreferences),
         databaseProvider.overrideWithValue(database),
+        numberLocaleProvider.overrideWithValue('en_US'),
+        todayProvider.overrideWithValue(testToday),
         yahooFinanceProvider.overrideWithValue(
-          YahooFinance(client: offlineClient, baseUrl: 'https://yahoo.test'),
+          YahooFinance(
+            client: yahoo ?? offlineClient,
+            baseUrl: 'https://yahoo.test',
+          ),
         ),
         frankfurterProvider.overrideWithValue(
-          Frankfurter(client: offlineClient),
+          Frankfurter(client: fx ?? offlineClient),
         ),
       ],
       child: const JustUtilitiesApp(),
     ),
   );
   await tester.pumpAndSettle();
+  if (location != null) {
+    appContainer(tester).read(routerProvider).go(location);
+    await tester.pumpAndSettle();
+  }
   return TestApp(appPreferences, database);
 }
 

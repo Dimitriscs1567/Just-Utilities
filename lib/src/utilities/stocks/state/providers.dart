@@ -1,15 +1,21 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/database/app_database.dart';
+import '../../../core/today.dart';
 import '../data/price_cache.dart';
 import '../data/stocks_repository.dart';
+import '../domain/chart_series.dart';
+import '../domain/chart_spec.dart';
 import '../domain/fx_rates.dart';
 import '../domain/holdings.dart';
 import '../domain/price_history.dart';
+import '../domain/projection.dart';
+import '../domain/projection_math.dart';
 import '../domain/purchase.dart';
 import '../domain/quote.dart';
 import '../domain/split.dart';
 import '../domain/stock.dart';
+import '../domain/yearly_earnings.dart';
 import '../services/frankfurter.dart';
 import '../services/yahoo_finance.dart';
 
@@ -64,6 +70,13 @@ final priceHistoryProvider = StreamProvider.family<PriceHistory?, String>(
   (ref, symbol) => ref.watch(priceCacheProvider).watchHistory(symbol),
 );
 
+/// Whether stock [id] is in the database right now, for a page that opens
+/// before the holdings have caught up with a new stock.
+final stockExistsProvider = FutureProvider.autoDispose.family<bool, int>(
+  (ref, id) async =>
+      await ref.watch(stocksRepositoryProvider).stock(id) != null,
+);
+
 /// Every stock with its purchases at the latest price.
 final holdingsProvider = FutureProvider<List<StockHolding>>((ref) async {
   final (stocks, purchases, quotes, splits) = await (
@@ -91,3 +104,95 @@ final portfolioProvider = FutureProvider<Portfolio>((ref) async {
   ).wait;
   return Portfolio.of(holdings, rates);
 });
+
+/// Every symbol's daily closes, by symbol.
+final historiesProvider = StreamProvider<Map<String, PriceHistory>>(
+  (ref) => ref.watch(priceCacheProvider).watchHistories(),
+);
+
+/// The charts on a screen, in order.
+final chartSpecsProvider = StreamProvider.family<List<ChartSpec>, ChartScope>(
+  (ref, scope) => ref.watch(stocksRepositoryProvider).watchCharts(scope),
+);
+
+/// Every projection, in the order they were added.
+final projectionsProvider = StreamProvider<List<Projection>>(
+  (ref) => ref.watch(stocksRepositoryProvider).watchProjections(),
+);
+
+/// The holding of a stock screen; null for the overview or a stock that
+/// isn't there.
+StockHolding? _holdingOf(List<StockHolding> holdings, ChartScope scope) =>
+    holdings.where((holding) => holding.stock.id == scope.stockId).firstOrNull;
+
+/// What a screen's projections grow from: the overall in euros, or the
+/// stock in its currency. Null for a stock that isn't there.
+final projectionBaseProvider =
+    FutureProvider.family<ProjectionBase?, ChartScope>((ref, scope) async {
+      final today = ref.watch(todayProvider);
+      if (scope.isOverview) {
+        final (portfolio, rates) = await (
+          ref.watch(portfolioProvider.future),
+          ref.watch(fxRatesProvider.future),
+        ).wait;
+        return ProjectionBase.ofPortfolio(portfolio, rates, today);
+      }
+      final holding = _holdingOf(
+        await ref.watch(holdingsProvider.future),
+        scope,
+      );
+      return holding == null ? null : ProjectionBase.ofHolding(holding, today);
+    });
+
+/// A screen's earnings per calendar year: the overall's in euros, or the
+/// stock's in its currency. Null when they can't be worked out yet.
+final yearlyEarningsProvider =
+    FutureProvider.family<List<YearEarnings>?, ChartScope>((ref, scope) async {
+      final today = ref.watch(todayProvider);
+      final histories = await ref.watch(historiesProvider.future);
+      if (scope.isOverview) {
+        final (portfolio, rates) = await (
+          ref.watch(portfolioProvider.future),
+          ref.watch(fxRatesProvider.future),
+        ).wait;
+        return portfolioYears(portfolio, histories, rates, today);
+      }
+      final holding = _holdingOf(
+        await ref.watch(holdingsProvider.future),
+        scope,
+      );
+      if (holding == null) return null;
+      return holdingYears(holding, histories[holding.stock.symbol], today);
+    });
+
+/// A screen's value and invested day by day over a period.
+final valueSeriesProvider =
+    FutureProvider.family<List<ValuePoint>, (ChartScope, ChartPeriod)>((
+      ref,
+      key,
+    ) async {
+      final (scope, period) = key;
+      final today = ref.watch(todayProvider);
+      final (histories, rates) = await (
+        ref.watch(historiesProvider.future),
+        ref.watch(fxRatesProvider.future),
+      ).wait;
+      final List<StockHolding> holdings;
+      if (scope.isOverview) {
+        holdings = (await ref.watch(portfolioProvider.future)).counted;
+      } else {
+        final holding = _holdingOf(
+          await ref.watch(holdingsProvider.future),
+          scope,
+        );
+        holdings = holding == null ? const [] : [holding];
+      }
+      return valueSeries(
+        holdings: holdings,
+        histories: histories,
+        rates: rates,
+        today: today,
+        from: period.start(today),
+        inEuro: scope.isOverview,
+      );
+    });

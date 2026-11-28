@@ -2,7 +2,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:just_utilities/src/core/local_date.dart';
 import 'package:just_utilities/src/utilities/stocks/data/price_cache.dart';
 import 'package:just_utilities/src/utilities/stocks/data/stocks_repository.dart';
+import 'package:just_utilities/src/utilities/stocks/domain/chart_spec.dart';
 import 'package:just_utilities/src/utilities/stocks/domain/price_history.dart';
+import 'package:just_utilities/src/utilities/stocks/domain/projection.dart';
 import 'package:just_utilities/src/utilities/stocks/domain/purchase.dart';
 import 'package:just_utilities/src/utilities/stocks/domain/quote.dart';
 import 'package:just_utilities/src/utilities/stocks/domain/split.dart';
@@ -124,6 +126,89 @@ void main() {
     expect(await cache.watchQuotes().first, isEmpty);
     expect(await cache.history('VUAA.DE'), isNull);
     expect(await cache.splits('VUAA.DE'), isEmpty);
+  });
+
+  test('charts start with their defaults and keep what is set', () async {
+    expect(
+      await repository.watchCharts(const ChartScope.overview()).first,
+      defaultCharts(const ChartScope.overview()),
+    );
+    expect(await repository.watchCharts(const ChartScope.stock(1)).first, [
+      const ChartSpec(ChartKind.profitPerBuy),
+    ]);
+
+    await repository.saveCharts(const ChartScope.overview(), const [
+      ChartSpec(ChartKind.allocation),
+      ChartSpec(ChartKind.profitOverTime, period: ChartPeriod.ytd),
+    ]);
+
+    expect(await repository.watchCharts(const ChartScope.overview()).first, [
+      const ChartSpec(ChartKind.allocation),
+      const ChartSpec(ChartKind.profitOverTime, period: ChartPeriod.ytd),
+    ]);
+  });
+
+  test('deleting a stock deletes its charts and projections, not the '
+      "overall's", () async {
+    final stock = await repository.addStock(vuaa);
+    final scope = ChartScope.stock(stock.id!);
+    await repository.saveCharts(scope, const [ChartSpec(ChartKind.allocation)]);
+    await repository.saveCharts(const ChartScope.overview(), const []);
+    final target = LocalDate.parse('2040-09-01');
+    await repository.saveProjection(
+      Projection(
+        name: 'VUAA',
+        stockId: stock.id,
+        targetDate: target,
+        method: GrowthMethod.holdingTime,
+      ),
+    );
+    final overall = await repository.saveProjection(
+      Projection(
+        name: 'Overall',
+        targetDate: target,
+        method: GrowthMethod.fixedRate,
+        fixedRate: 0.08,
+      ),
+    );
+
+    await repository.deleteStock(stock.id!);
+
+    expect(await repository.watchProjections().first, [overall]);
+    expect(await repository.watchCharts(scope).first, defaultCharts(scope));
+    expect(
+      await repository.watchCharts(const ChartScope.overview()).first,
+      isEmpty,
+    );
+  });
+
+  test('projections are saved, edited and deleted', () async {
+    final saved = await repository.saveProjection(
+      Projection(
+        name: 'At 50',
+        targetDate: LocalDate.parse('2040-09-01'),
+        method: GrowthMethod.fixedRate,
+        fixedRate: 0.08,
+        monthly: 500,
+      ),
+    );
+    expect(saved.id, isNotNull);
+
+    await repository.saveProjection(
+      Projection(
+        id: saved.id,
+        name: 'At 50 · 7%',
+        targetDate: saved.targetDate,
+        method: GrowthMethod.fixedRate,
+        fixedRate: 0.07,
+      ),
+    );
+    final edited = (await repository.watchProjections().first).single;
+    expect(edited.name, 'At 50 · 7%');
+    expect(edited.monthly, 0);
+
+    await repository.deleteProjection(saved.id!);
+    expect(await repository.watchProjections().first, isEmpty);
   });
 
   test('a purchase without its price stores only what was typed', () {

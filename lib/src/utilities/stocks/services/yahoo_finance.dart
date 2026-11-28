@@ -33,6 +33,7 @@ class SymbolMatch {
     required this.symbol,
     required this.name,
     required this.exchange,
+    required this.kind,
     required this.type,
   });
 
@@ -43,7 +44,11 @@ class SymbolMatch {
   /// e.g. "XETRA".
   final String exchange;
 
-  /// e.g. "ETF", "Equity".
+  /// Yahoo's quote type: `EQUITY`, `ETF`, `MUTUALFUND`, `INDEX`,
+  /// `CRYPTOCURRENCY`, `FUTURE`, `CURRENCY`, …
+  final String kind;
+
+  /// The kind as Yahoo writes it for people, e.g. "ETF", "Equity".
   final String type;
 }
 
@@ -115,7 +120,12 @@ class YahooFinance {
       'newsCount': '0',
       'listsCount': '0',
     });
-    final quotes = json['quotes'] as List<Object?>? ?? const [];
+    final quotes = json['quotes'];
+    if (quotes is! List<Object?>) {
+      throw const YahooException(
+        "Yahoo Finance's search answer was unreadable",
+      );
+    }
     return [
       for (final quote in quotes.whereType<Map<String, Object?>>())
         if (quote['symbol'] case final String symbol)
@@ -127,6 +137,7 @@ class YahooFinance {
                 symbol,
             exchange:
                 _string(quote['exchDisp']) ?? _string(quote['exchange']) ?? '',
+            kind: _string(quote['quoteType']) ?? '',
             type:
                 _string(quote['typeDisp']) ?? _string(quote['quoteType']) ?? '',
           ),
@@ -149,7 +160,14 @@ class YahooFinance {
         'events': 'split',
       },
     );
-    return _parseChart(symbol, json);
+    try {
+      return _parseChart(symbol, json);
+    } on YahooException {
+      rethrow;
+    } on Object {
+      // An answer in a shape this code doesn't know.
+      throw YahooException("Yahoo Finance's answer for $symbol was unreadable");
+    }
   }
 
   void close() => _client.close();
@@ -282,10 +300,11 @@ class YahooFinance {
     );
   }
 
-  /// A trimmed, non-empty string, or null.
+  /// A trimmed, non-empty string with single spaces (Yahoo's short names
+  /// pad with runs of them: "Vanguard S&P 500 UCITS ETF    R"), or null.
   static String? _string(Object? value) {
     if (value is! String) return null;
-    final trimmed = value.trim();
-    return trimmed.isEmpty ? null : trimmed;
+    final cleaned = value.trim().replaceAll(RegExp(r'\s+'), ' ');
+    return cleaned.isEmpty ? null : cleaned;
   }
 }

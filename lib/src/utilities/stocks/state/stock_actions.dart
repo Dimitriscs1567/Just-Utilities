@@ -1,0 +1,105 @@
+import 'dart:async';
+
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../../core/local_date.dart';
+import '../domain/chart_spec.dart';
+import '../domain/price_history.dart';
+import '../domain/projection.dart';
+import '../domain/purchase.dart';
+import '../domain/quote.dart';
+import '../domain/stock.dart';
+import '../services/yahoo_finance.dart';
+import 'price_refresh.dart';
+import 'providers.dart';
+
+/// Kinds of Yahoo results that can be added: what you buy and hold.
+const holdableKinds = {'EQUITY', 'ETF', 'MUTUALFUND'};
+
+final stockActionsProvider = Provider<StockActions>(StockActions.new);
+
+/// What the Stocks screens change: they go through here so the stored
+/// prices follow.
+class StockActions {
+  StockActions(this._ref);
+
+  final Ref _ref;
+
+  /// Adds the stock behind [match] with what [chart] (asked for from
+  /// [chartFrom]) says about it, and keeps the chart's price, so the stock
+  /// shows it straight away. A symbol that's already there isn't added
+  /// twice: its stock is returned.
+  Future<Stock> addStock(
+    SymbolMatch match,
+    YahooChart chart, {
+    required LocalDate chartFrom,
+  }) async {
+    final repository = _ref.read(stocksRepositoryProvider);
+    final existing = await repository.stockWithSymbol(match.symbol);
+    if (existing != null) return existing;
+    final stock = await repository.addStock(
+      Stock(
+        symbol: match.symbol,
+        name: chart.name,
+        exchange: chart.exchange.isEmpty ? match.exchange : chart.exchange,
+        currency: chart.currency,
+      ),
+    );
+    await _ref
+        .read(priceCacheProvider)
+        .savePrices(
+          quote: Quote(
+            symbol: match.symbol,
+            currency: chart.currency,
+            price: chart.price,
+            previousClose: chart.previousClose,
+            marketTime: chart.marketTime,
+            fetchedAt: DateTime.now().toUtc(),
+          ),
+          history: PriceHistory(
+            symbol: match.symbol,
+            currency: chart.currency,
+            from: chartFrom,
+            closes: chart.closes,
+          ),
+          splits: chart.splits,
+        );
+    return stock;
+  }
+
+  /// Deletes the stock, its purchases and its stored prices.
+  Future<void> deleteStock(Stock stock) async {
+    await _ref.read(stocksRepositoryProvider).deleteStock(stock.id!);
+    await _ref.read(priceCacheProvider).forget(stock.symbol);
+  }
+
+  /// Saves a new or edited purchase. One dated before the stored price
+  /// history starts a refresh, which fetches the missing history and any
+  /// split in it.
+  Future<void> savePurchase(Purchase purchase, Stock stock) async {
+    final repository = _ref.read(stocksRepositoryProvider);
+    if (purchase.id == null) {
+      await repository.addPurchase(purchase);
+    } else {
+      await repository.updatePurchase(purchase);
+    }
+    final history = await _ref.read(priceCacheProvider).history(stock.symbol);
+    final needed = purchase.date.addDays(-historyMarginDays);
+    if (history == null || needed.isBefore(history.from)) {
+      unawaited(_ref.read(priceRefreshProvider.notifier).refresh());
+    }
+  }
+
+  Future<void> deletePurchase(Purchase purchase) =>
+      _ref.read(stocksRepositoryProvider).deletePurchase(purchase.id!);
+
+  /// Replaces the charts on [scope]'s screen (their order included).
+  Future<void> saveCharts(ChartScope scope, List<ChartSpec> charts) =>
+      _ref.read(stocksRepositoryProvider).saveCharts(scope, charts);
+
+  Future<Projection> saveProjection(Projection projection) =>
+      _ref.read(stocksRepositoryProvider).saveProjection(projection);
+
+  Future<void> deleteProjection(Projection projection) =>
+      _ref.read(stocksRepositoryProvider).deleteProjection(projection.id!);
+}
