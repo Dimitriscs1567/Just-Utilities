@@ -80,7 +80,7 @@ Versions resolved on 2026-11-28 (Flutter 3.50.1, Dart 3.14.0):
 | fl_chart | 1.3 | `LineChart` for every chart over dates (`ui/widgets/shared/date_line_chart.dart`), `PieChart` for allocation. It imports `package:flutter/material.dart` only in its candlestick chart, which the app doesn't use. `SideTitles(minIncluded: false, maxIncluded: false)` drops the labels at the axis ends, which crowd the regular ones. |
 | share_plus | 13.3 | Backup export: `SharePlus.instance.share(ShareParams(files: [XFile.fromData(bytes, mimeType: …)], fileNameOverrides: [name], sharePositionOrigin: rect))`; iPad and macOS need the origin (the tapped tile). Can't share files on Linux (file_picker's Save dialog there); on web it uses the Web Share API, else downloads. Re-exports `XFile`. |
 | file_picker | 13.4 | Backup import: static `FilePicker.pickFile(type:, allowedExtensions:)` → `PlatformFile.readAsBytes()`; `FilePicker.saveFile(fileName:, bytes:)` for Linux's export. Android filters by MIME type, so phones pick any file and the import checks it. macOS needs `com.apple.security.files.user-selected.read-only` in both entitlements files. |
-| uuid | 4.6 | `newUuid()` (`core/ids.dart`), version 4. |
+| uuid | 4.6 | `newUuid()` (`utils/ids.dart`), version 4. |
 | flutter_launcher_icons | 0.14.4 | Dev dependency; config in `flutter_launcher_icons.yaml`. Doesn't do Linux (see App icon). |
 | flutter_web_plugins | SDK | `usePathUrlStrategy()`; a no-op on other platforms. |
 
@@ -222,7 +222,8 @@ Agreed with the user on 2026-11-28. These are the spec.
   (`ui/screens/`) and widgets (`ui/widgets/shared/` for widgets of more
   than one screen, `ui/widgets/<screen>/` for one screen's), and
   `services/` one subfolder each for the database, the backup, the
-  routing and the price APIs (`prices/`). **Only `services/database/`
+  routing and the price APIs (`prices/`), and small helpers go in
+  `utils/` (the user's name for it). **Only `services/database/`
   changes when the database changes**: it defines the interface
   (`AppDatabase`) that repositories use, and only it knows sembast.
 
@@ -582,7 +583,7 @@ lib/
   src/
     app.dart            MaterialApp.router: themes, theme mode, router;
                         listens to the utilities' startupProviders
-    core/               small helpers: formatting.dart (Formats,
+    utils/              small helpers: formatting.dart (Formats,
                         parseDecimal, joinWithAnd), ids.dart (newUuid),
                         text.dart (singleSpaced)
     models/             every model, one per file: Stock, Purchase, Quote,
@@ -665,7 +666,7 @@ web_dev_config.yaml     dev server proxy for /yahoo/
 ### Where things go
 
 - `models/`: every model (a file per concept), and the calculations that
-  produce models; `core/`: small helpers models and others share.
+  produce models; `utils/`: small helpers models and others share.
 - `repositories/`: every repository; they read and write through the
   models and `AppDatabase`, never sembast.
 - `providers/`: every provider, notifier and action class.
@@ -679,7 +680,7 @@ web_dev_config.yaml     dev server proxy for /yahoo/
 - Imports go one way: `ui` → `providers` and `models` (never repositories
   or services); `providers` → repositories, services, models;
   `repositories` → models and `services/database`; `services` → models
-  (routing → the screens); `models` → `core`.
+  (routing → the screens); `models` → `utils`.
 
 ### Database
 
@@ -1059,10 +1060,10 @@ files.
 - [x] **Step 7 — Folders by kind** (2026-11-29): every file moved into
   the user's layout (`models/`, `repositories/`, `providers/`,
   `services/{database, backup, prices, routing}/`, `ui/{screens,
-  widgets/{shared, <screen>}, theme}/`, `core/`), each folder flat; the
-  database behind an interface (`AppDatabase`, on sembast in
-  `services/database/`), so only that folder imports sembast, tests
-  included; backup files read and written by
+  widgets/{shared, <screen>}, theme}/`, `utils/`, first named `core/`),
+  each folder flat; the database behind an interface (`AppDatabase`, on
+  sembast in `services/database/`), so only that folder imports sembast,
+  tests included; backup files read and written by
   `services/backup/backup_codec.dart`, the model keeping only the
   current format; Yahoo's answer models in `models/`; the providers out
   of the files they lived in. Nothing the app does changed; 132 tests.

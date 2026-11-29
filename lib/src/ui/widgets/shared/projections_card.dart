@@ -2,7 +2,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../../../core/formatting.dart';
 import '../../../models/chart_spec.dart';
 import '../../../models/projection.dart';
 import '../../../models/projection_math.dart';
@@ -10,6 +9,7 @@ import '../../../providers/formats_providers.dart';
 import '../../../providers/stock_actions.dart';
 import '../../../providers/stocks_providers.dart';
 import '../../../providers/today_providers.dart';
+import '../../../utils/formatting.dart';
 import 'confirm_dialog.dart';
 
 enum _ProjectionAction { edit, delete }

@@ -3,8 +3,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../../core/formatting.dart';
-import '../../core/ids.dart';
 import '../../models/chart_spec.dart';
 import '../../models/local_date.dart';
 import '../../models/projection.dart';
@@ -14,6 +12,8 @@ import '../../providers/formats_providers.dart';
 import '../../providers/stock_actions.dart';
 import '../../providers/stocks_providers.dart';
 import '../../providers/today_providers.dart';
+import '../../utils/formatting.dart';
+import '../../utils/ids.dart';
 import '../widgets/shared/centered_list_view.dart';
 import '../widgets/shared/confirm_dialog.dart';
 import '../widgets/shared/empty_state.dart';

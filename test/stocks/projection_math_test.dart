@@ -1,11 +1,11 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:just_utilities/src/core/ids.dart';
 import 'package:just_utilities/src/models/holdings.dart';
 import 'package:just_utilities/src/models/local_date.dart';
 import 'package:just_utilities/src/models/projection.dart';
 import 'package:just_utilities/src/models/projection_math.dart';
 import 'package:just_utilities/src/models/quote.dart';
 import 'package:just_utilities/src/models/stock.dart';
+import 'package:just_utilities/src/utils/ids.dart';
 
 import '../support/sheet_data.dart';
 

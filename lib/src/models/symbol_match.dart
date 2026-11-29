@@ -1,4 +1,4 @@
-import '../core/text.dart';
+import '../utils/text.dart';
 import 'yahoo_exception.dart';
 
 /// One search result.

@@ -4,7 +4,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
-import 'package:just_utilities/src/core/ids.dart';
 import 'package:just_utilities/src/models/local_date.dart';
 import 'package:just_utilities/src/models/purchase.dart';
 import 'package:just_utilities/src/models/split.dart';
@@ -16,6 +15,7 @@ import 'package:just_utilities/src/services/database/app_database.dart';
 import 'package:just_utilities/src/services/database/memory_databases.dart';
 import 'package:just_utilities/src/services/prices/frankfurter.dart';
 import 'package:just_utilities/src/services/prices/yahoo_finance.dart';
+import 'package:just_utilities/src/utils/ids.dart';
 
 import '../support/fake_yahoo.dart';
 import '../support/sheet_data.dart';

@@ -181,7 +181,7 @@ lib/src/ui/screens/              every screen
 lib/src/ui/widgets/shared/       widgets used by more than one screen
 lib/src/ui/widgets/<screen>/     one screen's own widgets
 lib/src/ui/theme/                colors and component styles
-lib/src/core/                    small helpers (formats, ids, text)
+lib/src/utils/                   small helpers (formats, ids, text)
 test/                            tests
 tool/app_icon/                   icon generator
 web_dev_config.yaml              dev server proxy for /yahoo/

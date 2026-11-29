@@ -1,4 +1,4 @@
-import '../core/ids.dart';
+import '../utils/ids.dart';
 import 'local_date.dart';
 
 /// Where charts and projections are shown: the overview or one stock.

@@ -1,4 +1,4 @@
-import '../core/text.dart';
+import '../utils/text.dart';
 import 'local_date.dart';
 import 'split.dart';
 import 'yahoo_exception.dart';

@@ -1,10 +1,10 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../../../core/formatting.dart';
 import '../../../models/holdings.dart';
 import '../../../providers/formats_providers.dart';
 import '../../../providers/price_refresh.dart';
+import '../../../utils/formatting.dart';
 
 /// "Prices updated today 09:14" (or "Updating prices…"), and a banner for
 /// whatever failed in the last refresh of [holdings]' symbols.

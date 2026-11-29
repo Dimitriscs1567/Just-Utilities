@@ -1,11 +1,11 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:just_utilities/src/core/ids.dart';
 import 'package:just_utilities/src/models/chart_spec.dart';
 import 'package:just_utilities/src/models/local_date.dart';
 import 'package:just_utilities/src/models/projection.dart';
 import 'package:just_utilities/src/providers/router_provider.dart';
 import 'package:just_utilities/src/repositories/stocks_repository.dart';
 import 'package:just_utilities/src/services/database/app_database.dart';
+import 'package:just_utilities/src/utils/ids.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../support/fake_yahoo.dart';

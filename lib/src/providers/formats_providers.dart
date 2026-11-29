@@ -2,7 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../core/formatting.dart';
+import '../utils/formatting.dart';
 
 /// The locale whose number formats the app uses: the device's region
 /// (`el_GR` writes 8.955,06 €, `en_US` €8,955.06). Dates are English.

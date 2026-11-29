@@ -1,5 +1,4 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:just_utilities/src/core/ids.dart';
 import 'package:just_utilities/src/models/chart_spec.dart';
 import 'package:just_utilities/src/models/local_date.dart';
 import 'package:just_utilities/src/models/price_history.dart';
@@ -12,6 +11,7 @@ import 'package:just_utilities/src/repositories/price_cache.dart';
 import 'package:just_utilities/src/repositories/stocks_repository.dart';
 import 'package:just_utilities/src/services/database/app_database.dart';
 import 'package:just_utilities/src/services/database/memory_databases.dart';
+import 'package:just_utilities/src/utils/ids.dart';
 
 import '../support/sheet_data.dart';
 

@@ -2,9 +2,9 @@ import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../core/formatting.dart';
 import '../models/stocks_backup.dart';
 import '../services/backup/backup_section.dart';
+import '../utils/formatting.dart';
 import 'formats_providers.dart';
 import 'price_refresh.dart';
 import 'stocks_providers.dart';

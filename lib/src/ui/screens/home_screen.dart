@@ -2,9 +2,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../../core/formatting.dart';
 import '../../models/utility.dart';
 import '../../providers/home_providers.dart';
+import '../../utils/formatting.dart';
 import '../widgets/shared/confirm_dialog.dart';
 import '../widgets/shared/utility_icon.dart';
 

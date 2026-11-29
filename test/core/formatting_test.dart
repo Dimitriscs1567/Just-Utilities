@@ -1,6 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:just_utilities/src/core/formatting.dart';
 import 'package:just_utilities/src/models/local_date.dart';
+import 'package:just_utilities/src/utils/formatting.dart';
 
 const nbsp = ' ';
 

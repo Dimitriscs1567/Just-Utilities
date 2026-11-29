@@ -1,7 +1,6 @@
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:just_utilities/src/core/ids.dart';
 import 'package:just_utilities/src/models/backup_file.dart';
 import 'package:just_utilities/src/models/chart_spec.dart';
 import 'package:just_utilities/src/models/local_date.dart';
@@ -10,6 +9,7 @@ import 'package:just_utilities/src/models/purchase.dart';
 import 'package:just_utilities/src/models/stocks_backup.dart';
 import 'package:just_utilities/src/repositories/stocks_repository.dart';
 import 'package:just_utilities/src/services/database/memory_databases.dart';
+import 'package:just_utilities/src/utils/ids.dart';
 
 import '../support/sheet_data.dart';
 import '../support/stocks_seed.dart';
