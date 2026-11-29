@@ -20,13 +20,17 @@ import '../support/test_app.dart';
 
 final yahoo = FakeYahoo(prices: {'VUAA.DE': 129.28});
 
-/// VUAA with the sheet's first 16 purchases.
+/// VUAA with the sheet's first 16 purchases, and value vs invested on the
+/// overview.
 Future<void> seedSixteen(Database db) async {
   await seedVuaa(purchases: false)(db);
   final repository = StocksRepository(db);
   for (final purchase in sheetPurchases(1).take(16)) {
     await repository.addPurchase(purchase);
   }
+  await repository.saveCharts(const ChartScope.overview(), [
+    newChart(ChartKind.valueVsInvested),
+  ]);
 }
 
 /// A backup from another device: VUAA with all 18 purchases, a projection,
@@ -78,12 +82,17 @@ void main() {
     await pumpApp(
       tester,
       yahoo: yahoo.client,
-      seed: seedVuaa(),
+      seed: (db) async {
+        await seedVuaa()(db);
+        await StocksRepository(db).saveCharts(const ChartScope.overview(), [
+          newChart(ChartKind.valueVsInvested),
+        ]);
+      },
       backupFiles: files,
       location: '/settings',
     );
     expect(find.text('Backup'), findsOneWidget);
-    expect(find.text('1 stock, 18 purchases, 3 charts'), findsOneWidget);
+    expect(find.text('1 stock, 18 purchases, 1 chart'), findsOneWidget);
 
     await tester.tap(find.text('Export backup'));
     await tester.pumpAndSettle();
@@ -134,7 +143,7 @@ void main() {
       findsOneWidget,
     );
     expect(
-      find.text('1 stock, 18 purchases, 1 projection, 4 charts'),
+      find.text('1 stock, 18 purchases, 1 projection, 2 charts'),
       findsOneWidget,
     );
     final data = (await tester.runAsync(
@@ -142,6 +151,30 @@ void main() {
     ))!;
     expect(data.purchases, hasLength(18));
     expect(data.projections.single.name, 'Projected 50 · 8%');
+  });
+
+  testWidgets('an import puts on home a utility it adds to', (tester) async {
+    final app = await pumpApp(
+      tester,
+      home: null,
+      yahoo: yahoo.client,
+      backupFiles: FakeBackupFiles(toPick: otherDevice()),
+      location: '/settings',
+    );
+    expect(app.preferences.home, isEmpty);
+
+    await tapImport(tester);
+    await tester.tap(find.text('Import'));
+    await tester.pumpAndSettle();
+    expect(
+      find.text('Imported 1 stock, 18 purchases, 1 projection and 2 charts'),
+      findsOneWidget,
+    );
+    expect(app.preferences.home, ['stocks']);
+
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    expect(find.text('Stocks'), findsOneWidget);
   });
 
   testWidgets('an import can be cancelled, and adds nothing then', (

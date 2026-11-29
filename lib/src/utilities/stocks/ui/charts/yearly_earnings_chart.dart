@@ -12,8 +12,9 @@ import 'date_line_chart.dart';
 import 'empty_chart_message.dart';
 import 'value_charts.dart';
 
-/// One bar per calendar year with what was earned in it; the current year
-/// is outlined, as it's "so far".
+/// One bar per calendar year with what was earned in it, and under the
+/// amount the investment's own return in the year; the current year is
+/// outlined, as it's "so far".
 class YearlyEarningsChart extends ConsumerWidget {
   const YearlyEarningsChart({
     required this.scope,
@@ -94,10 +95,23 @@ class _YearRow extends ConsumerWidget {
           const SizedBox(width: 8),
           SizedBox(
             width: 104,
-            child: Text(
-              formats.signedMoney(year.earned, currency),
-              textAlign: TextAlign.end,
-              style: theme.textTheme.bodyMedium,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                Text(
+                  formats.signedMoney(year.earned, currency),
+                  textAlign: TextAlign.end,
+                  style: theme.textTheme.bodyMedium,
+                ),
+                if (year.growth case final growth?)
+                  Text(
+                    formats.signedPercent(growth),
+                    textAlign: TextAlign.end,
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: theme.colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+              ],
             ),
           ),
         ],

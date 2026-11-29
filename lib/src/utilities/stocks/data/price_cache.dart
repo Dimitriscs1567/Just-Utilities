@@ -77,6 +77,14 @@ class PriceCache {
     });
   });
 
+  /// Drops everything fetched: quotes, histories, splits and rates.
+  Future<void> deleteAll() => _db.transaction((txn) async {
+    await _quotes.delete(txn);
+    await _history.delete(txn);
+    await _splits.delete(txn);
+    await _fxRates.delete(txn);
+  });
+
   /// Removes everything kept for [symbol] (when no stock uses it anymore).
   Future<void> forget(String symbol) => _db.transaction((txn) async {
     await _quotes.record(symbol).delete(txn);

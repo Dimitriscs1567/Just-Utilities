@@ -22,20 +22,28 @@ final aapl = vuaa.copyWith(
 );
 final target = LocalDate.parse('2040-09-01');
 
-/// A device: its own in-memory database, prepared as when the app opens.
+/// A device: its own in-memory database, prepared as when the app opens,
+/// with value vs invested and yearly earnings on its overview.
 Future<StocksRepository> device() async {
   final db = await newDatabaseFactoryMemory().openDatabase('device.db');
   addTearDown(db.close);
   final repository = StocksRepository(db);
   await repository.prepare();
+  await repository.saveCharts(const ChartScope.overview(), [
+    newChart(ChartKind.valueVsInvested),
+    newChart(ChartKind.yearlyEarnings),
+  ]);
   return repository;
 }
 
-/// The phone: VUAA with the sheet's purchases, a projection of it and one
-/// of the overall, and the default charts.
+/// The phone: a [device] with VUAA, the sheet's purchases, profit per buy
+/// on VUAA's page, a projection of VUAA and one of the overall.
 Future<StocksRepository> phone() async {
   final phone = await device();
   final stock = await phone.addStock(vuaa);
+  await phone.saveCharts(ChartScope.stock(stock.id!), [
+    newChart(ChartKind.profitPerBuy),
+  ]);
   for (final purchase in sheetPurchases(stock.id!)) {
     await phone.addPurchase(purchase);
   }
@@ -210,6 +218,9 @@ void main() {
     final into = await device();
     await into.addStock(aapl);
     final mine = await into.addStock(vuaa);
+    await into.saveCharts(ChartScope.stock(mine.id!), [
+      newChart(ChartKind.profitPerBuy),
+    ]);
     await into.addPurchase(
       Purchase(
         uuid: newUuid(),
@@ -308,7 +319,7 @@ void main() {
     expect(empty.purchases, isEmpty);
   });
 
-  test('prepare gives data from before uuids its uuids, and every screen its '
+  test('prepare gives data from before uuids its uuids, and makes no '
       'charts', () async {
     final db = await newDatabaseFactoryMemory().openDatabase('old.db');
     addTearDown(db.close);
@@ -322,16 +333,14 @@ void main() {
     expect(kinds(data.charts[const ChartScope.overview()]), [
       ChartKind.allocation,
     ]);
-    expect(kinds(data.charts[const ChartScope.stock(1)]), [
-      ChartKind.profitPerBuy,
-    ]);
+    expect(data.charts[const ChartScope.stock(1)], isNull);
     final uuids = {
       data.purchases.single.uuid,
       data.projections.single.uuid,
       for (final charts in data.charts.values)
         for (final chart in charts) chart.uuid,
     };
-    expect(uuids, hasLength(4));
+    expect(uuids, hasLength(3));
 
     await repository.prepare();
     final again = await repository.data();

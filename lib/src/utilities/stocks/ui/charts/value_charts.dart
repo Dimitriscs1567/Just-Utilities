@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../core/formatting.dart';
+import '../../../../theme/app_theme.dart';
 import '../../domain/chart_spec.dart';
 import '../../state/providers.dart';
 import 'date_line_chart.dart';
@@ -71,16 +72,22 @@ class ValueVsInvestedChart extends ConsumerWidget {
   }
 }
 
-/// The profit as a % of what had been put in, day by day.
+/// The profit as a % of what had been put in, day by day; above it, what
+/// the period earned and the investment's own return in it ("Past 6
+/// months +€192.47 · +3.09%").
 class ProfitOverTimeChart extends ConsumerWidget {
   const ProfitOverTimeChart({
     required this.scope,
     required this.period,
+    required this.currency,
     super.key,
   });
 
   final ChartScope scope;
   final ChartPeriod period;
+
+  /// € for the overview, the stock's currency on its page.
+  final String currency;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -92,10 +99,49 @@ class ProfitOverTimeChart extends ConsumerWidget {
     ];
     if (profits.isEmpty) return EmptyChartMessage(scope: scope);
     final formats = ref.watch(formatsProvider);
-    final scheme = Theme.of(context).colorScheme;
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final finance = FinanceColors.of(context);
+    final earnings = ref.watch(periodEarningsProvider((scope, period))).value;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
+        if (earnings != null)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 4),
+            child: Text.rich(
+              TextSpan(
+                children: [
+                  TextSpan(
+                    text: '${period.span}  ',
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: scheme.onSurfaceVariant,
+                      fontWeight: FontWeight.w400,
+                    ),
+                  ),
+                  TextSpan(
+                    text: formats.signedMoney(earnings.earned, currency),
+                    style: TextStyle(color: finance.forValue(earnings.earned)),
+                  ),
+                  if (earnings.growth case final growth?) ...[
+                    TextSpan(
+                      text: ' · ',
+                      style: TextStyle(
+                        color: finance.forValue(earnings.earned),
+                      ),
+                    ),
+                    TextSpan(
+                      text: formats.signedPercent(growth),
+                      style: TextStyle(color: finance.forValue(growth)),
+                    ),
+                  ],
+                ],
+              ),
+              style: theme.textTheme.bodyMedium?.copyWith(
+                fontWeight: FontWeight.w500,
+              ),
+            ),
+          ),
         DateLineChart(
           lines: [
             DateLine(label: 'Profit', points: profits, color: scheme.primary),

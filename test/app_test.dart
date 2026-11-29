@@ -1,24 +1,93 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:just_utilities/src/core/preferences.dart';
 import 'package:just_utilities/src/routing/app_router.dart';
+import 'package:just_utilities/src/utilities/stocks/data/price_cache.dart';
+import 'package:just_utilities/src/utilities/stocks/data/stocks_repository.dart';
+import 'package:just_utilities/src/utilities/utility.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'support/fake_yahoo.dart';
+import 'support/stocks_seed.dart';
 import 'support/test_app.dart';
 
+/// A made-up second utility, so home has tiles to move.
+final notes = Utility(
+  id: 'notes',
+  name: 'Notes',
+  description: 'Quick notes',
+  icon: Icons.notes,
+  path: '/notes',
+  hasData: (db) async => false,
+  summary: (ref) async => const [],
+  deleteData: (ref) async {},
+);
+
+final yahoo = FakeYahoo(prices: {'VUAA.DE': 129.28});
+
+const emptyHome = 'Add the utilities you use.';
+
+Future<void> tapAndSettle(WidgetTester tester, Finder finder) async {
+  await tester.tap(finder);
+  await tester.pumpAndSettle();
+}
+
 void main() {
-  testWidgets('home lists the utilities; a tile opens it and back returns', (
-    tester,
-  ) async {
-    await pumpApp(tester);
+  testWidgets('a new install starts with only Add; ticked utilities are put '
+      'on home in their order', (tester) async {
+    final app = await pumpApp(
+      tester,
+      home: null,
+      utilities: [...utilities, notes],
+    );
+    expect(find.text(emptyHome), findsOneWidget);
+    expect(find.text('Stocks'), findsNothing);
+
+    await tapAndSettle(tester, find.text('Add'));
+    expect(find.text('Add utilities'), findsOneWidget);
+    expect(find.text('Purchases, prices and profit'), findsOneWidget);
+    expect(find.text('Add 1'), findsNothing);
+    await tapAndSettle(tester, find.text('Notes'));
+    await tapAndSettle(tester, find.text('Stocks'));
+    await tapAndSettle(tester, find.text('Add 2'));
 
     expect(find.text('Just Utilities'), findsOneWidget);
-    await tester.tap(find.text('Stocks'));
-    await tester.pumpAndSettle();
+    expect(find.text(emptyHome), findsNothing);
+    expect(
+      tester.getTopLeft(find.text('Stocks')).dx,
+      lessThan(tester.getTopLeft(find.text('Notes')).dx),
+    );
+    expect(app.preferences.home, ['stocks', 'notes']);
+    expect(
+      (await AppPreferences.load(
+        utilitiesWithData: () async => fail('not version 1'),
+      )).home,
+      ['stocks', 'notes'],
+    );
+  });
+
+  testWidgets('a tile opens its utility and back returns home', (tester) async {
+    await pumpApp(tester);
+
+    await tapAndSettle(tester, find.text('Stocks'));
     expect(find.text('Add your first stock'), findsOneWidget);
 
     await tester.pageBack();
     await tester.pumpAndSettle();
     expect(find.text('Just Utilities'), findsOneWidget);
+  });
+
+  testWidgets("what is on home can't be ticked again, and Add stays", (
+    tester,
+  ) async {
+    await pumpApp(tester);
+    expect(find.text('Add'), findsOneWidget);
+
+    await tapAndSettle(tester, find.text('Add'));
+    expect(find.text('On home'), findsOneWidget);
+    expect(find.text('Every utility is on home.'), findsOneWidget);
+    await tapAndSettle(tester, find.text('Stocks'));
+    expect(find.text('Add 1'), findsNothing);
+    expect(find.text('Add utilities'), findsOneWidget);
   });
 
   testWidgets('a path opened directly has home underneath it', (tester) async {
@@ -31,6 +100,114 @@ void main() {
     await tester.pageBack();
     await tester.pumpAndSettle();
     expect(find.text('Just Utilities'), findsOneWidget);
+  });
+
+  testWidgets("a utility's pages lead home while it isn't on home", (
+    tester,
+  ) async {
+    await pumpApp(tester, home: null);
+
+    appContainer(tester).read(routerProvider).go('/stocks/1');
+    await tester.pumpAndSettle();
+    expect(find.text(emptyHome), findsOneWidget);
+    expect(find.text('Add your first stock'), findsNothing);
+  });
+
+  testWidgets('tiles move left and right from their menu', (tester) async {
+    final app = await pumpApp(
+      tester,
+      home: ['stocks', 'notes'],
+      utilities: [...utilities, notes],
+    );
+
+    await tapAndSettle(tester, find.byTooltip('Notes options'));
+    expect(find.text('Move right'), findsNothing);
+    await tapAndSettle(tester, find.text('Move left'));
+
+    expect(
+      tester.getTopLeft(find.text('Notes')).dx,
+      lessThan(tester.getTopLeft(find.text('Stocks')).dx),
+    );
+    expect(app.preferences.home, ['notes', 'stocks']);
+
+    await tapAndSettle(tester, find.byTooltip('Notes options'));
+    expect(find.text('Move left'), findsNothing);
+    await tapAndSettle(tester, find.text('Move right'));
+    expect(app.preferences.home, ['stocks', 'notes']);
+  });
+
+  testWidgets('removing a utility asks, then deletes what it keeps', (
+    tester,
+  ) async {
+    final app = await pumpApp(tester, yahoo: yahoo.client, seed: seedVuaa());
+    Future<void> openRemove() async {
+      await tapAndSettle(tester, find.byTooltip('Stocks options'));
+      expect(find.text('Move left'), findsNothing);
+      await tapAndSettle(tester, find.text('Remove from home'));
+    }
+
+    await openRemove();
+    expect(find.text('Remove Stocks?'), findsOneWidget);
+    expect(
+      find.text(
+        'This deletes 1 stock and 18 purchases from this device. '
+        "It can't be undone; export a backup first to keep them.",
+      ),
+      findsOneWidget,
+    );
+    await tapAndSettle(tester, find.text('Cancel'));
+    expect(find.text('Stocks'), findsOneWidget);
+
+    await openRemove();
+    await tapAndSettle(tester, find.widgetWithText(TextButton, 'Remove'));
+
+    expect(find.text('Stocks'), findsNothing);
+    expect(find.text(emptyHome), findsOneWidget);
+    expect(app.preferences.home, isEmpty);
+    final (data, quotes) = (await tester.runAsync(
+      () async => (
+        await StocksRepository(app.database).data(),
+        await PriceCache(app.database).watchQuotes().first,
+      ),
+    ))!;
+    expect(data.stocks, isEmpty);
+    expect(data.purchases, isEmpty);
+    expect(quotes, isEmpty);
+  });
+
+  testWidgets('a utility with nothing saved is removed after the same '
+      'question', (tester) async {
+    await pumpApp(tester);
+
+    await tapAndSettle(tester, find.byTooltip('Stocks options'));
+    await tapAndSettle(tester, find.text('Remove from home'));
+    expect(find.text('It has nothing saved on this device.'), findsOneWidget);
+    await tapAndSettle(tester, find.widgetWithText(TextButton, 'Remove'));
+
+    expect(find.text(emptyHome), findsOneWidget);
+  });
+
+  testWidgets('after the update, a utility that has data is on home', (
+    tester,
+  ) async {
+    final app = await pumpApp(
+      tester,
+      home: null,
+      preferences: {'version': 1},
+      yahoo: yahoo.client,
+      seed: seedVuaa(),
+    );
+
+    expect(find.text('Stocks'), findsOneWidget);
+    expect(app.preferences.home, ['stocks']);
+    expect(app.preferences.savedVersion, 2);
+  });
+
+  testWidgets('after the update, a device without data starts with an empty '
+      'home', (tester) async {
+    await pumpApp(tester, home: null, preferences: {'version': 1});
+
+    expect(find.text(emptyHome), findsOneWidget);
   });
 
   testWidgets('an unknown path shows "Page not found" with a way home', (
@@ -60,7 +237,12 @@ void main() {
 
     expect(appThemeMode(), ThemeMode.dark);
     expect(preferences.themeMode, ThemeMode.dark);
-    expect((await AppPreferences.load()).themeMode, ThemeMode.dark);
+    expect(
+      (await AppPreferences.load(
+        utilitiesWithData: () async => fail('not version 1'),
+      )).themeMode,
+      ThemeMode.dark,
+    );
   });
 
   testWidgets('the app starts with the saved theme', (tester) async {

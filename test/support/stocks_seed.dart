@@ -1,6 +1,7 @@
 import 'package:just_utilities/src/core/local_date.dart';
 import 'package:just_utilities/src/utilities/stocks/data/price_cache.dart';
 import 'package:just_utilities/src/utilities/stocks/data/stocks_repository.dart';
+import 'package:just_utilities/src/utilities/stocks/domain/chart_spec.dart';
 import 'package:just_utilities/src/utilities/stocks/domain/price_history.dart';
 import 'package:just_utilities/src/utilities/stocks/domain/quote.dart';
 import 'package:just_utilities/src/utilities/stocks/domain/stock.dart';
@@ -14,6 +15,17 @@ const vuaa = Stock(
   exchange: 'XETRA',
   currency: 'EUR',
 );
+
+/// Puts charts of [kinds] on [scope]'s screen, with [period] (screens start
+/// with none).
+Future<void> seedCharts(
+  Database db,
+  ChartScope scope,
+  List<ChartKind> kinds, {
+  ChartPeriod period = ChartPeriod.all,
+}) => StocksRepository(db).saveCharts(scope, [
+  for (final kind in kinds) newChart(kind).withPeriod(period),
+]);
 
 /// VUAA (stock 1) with the sheet's purchases and a stored price.
 Future<void> Function(Database) seedVuaa({bool purchases = true}) =>

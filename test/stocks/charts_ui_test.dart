@@ -6,6 +6,7 @@ import 'package:just_utilities/src/utilities/stocks/data/stocks_repository.dart'
 import 'package:just_utilities/src/utilities/stocks/domain/chart_spec.dart';
 import 'package:just_utilities/src/utilities/stocks/domain/projection.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:sembast/sembast.dart' show Database;
 
 import '../support/fake_yahoo.dart';
 import '../support/sheet_data.dart';
@@ -16,9 +17,23 @@ final yahoo = FakeYahoo(prices: {'VUAA.DE': 129.28});
 
 Finder field(String label) => find.widgetWithText(TextFormField, label);
 
+/// VUAA as [seedVuaa] stores it, with [kinds] on the overview.
+Future<void> Function(Database) vuaaWithOverview(
+  List<ChartKind> kinds, {
+  ChartPeriod period = ChartPeriod.all,
+}) => (db) async {
+  await seedVuaa()(db);
+  await seedCharts(db, const ChartScope.overview(), kinds, period: period);
+};
+
+Future<void> tapAndSettle(WidgetTester tester, Finder finder) async {
+  await tester.tap(finder);
+  await tester.pumpAndSettle();
+}
+
 void main() {
-  testWidgets("the overview starts with its default charts, and the year's "
-      'earnings add up', (tester) async {
+  testWidgets('the overview starts without charts or projections: their Add '
+      'buttons stand in their place', (tester) async {
     await pumpApp(
       tester,
       yahoo: yahoo.client,
@@ -27,12 +42,80 @@ void main() {
       tall: true,
     );
 
-    expect(find.text('Value vs invested'), findsOneWidget);
-    expect(find.text('Yearly earnings'), findsOneWidget);
+    expect(find.widgetWithText(OutlinedButton, 'Add chart'), findsOneWidget);
+    expect(
+      find.widgetWithText(OutlinedButton, 'Add projection'),
+      findsOneWidget,
+    );
+    expect(find.text('Charts'), findsNothing);
+    expect(find.text('Projections'), findsNothing);
+  });
+
+  testWidgets('Add chart adds the picked chart; yearly earnings show each '
+      "year's own return under its amount", (tester) async {
+    final app = await pumpApp(
+      tester,
+      yahoo: yahoo.client,
+      seed: seedVuaa(),
+      location: '/stocks',
+      tall: true,
+    );
+
+    await tapAndSettle(tester, find.text('Add chart'));
+    expect(find.text('Price with your buys'), findsNothing);
+    await tapAndSettle(tester, find.text('Yearly earnings'));
+
+    expect(find.text('Charts'), findsOneWidget);
+    expect(find.widgetWithText(OutlinedButton, 'Add chart'), findsNothing);
+    expect(
+      find.widgetWithText(OutlinedButton, 'Add projection'),
+      findsOneWidget,
+    );
     expect(find.text('2025'), findsOneWidget);
     expect(find.text('+€82.55'), findsOneWidget);
+    // VUAA from the first buy (100 € for 0.98775187) to 2025's last close.
+    expect(find.text('+11.41%'), findsOneWidget);
     expect(find.text('2026 so far'), findsOneWidget);
     expect(find.text('+€700.77'), findsOneWidget);
+    // From 112.79 to 129.28.
+    expect(find.text('+14.62%'), findsOneWidget);
+    final charts = await tester.runAsync(
+      () =>
+          StocksRepository(app.database)
+              .watchCharts(const ChartScope.overview())
+              .first,
+    );
+    expect(
+      [for (final chart in charts!) chart.kind],
+      [ChartKind.yearlyEarnings],
+    );
+  });
+
+  testWidgets('Profit % over time says what the period earned and its own '
+      'return', (tester) async {
+    await pumpApp(
+      tester,
+      yahoo: yahoo.client,
+      seed: vuaaWithOverview([
+        ChartKind.profitOverTime,
+      ], period: ChartPeriod.ytd),
+      location: '/stocks',
+      tall: true,
+    );
+
+    // As "2026 so far" in the yearly earnings.
+    expect(
+      find.text('This year  +€700.77 · +14.62%', findRichText: true),
+      findsOneWidget,
+    );
+
+    await tapAndSettle(tester, find.byTooltip('Period of Profit % over time'));
+    await tapAndSettle(tester, find.text('All').last);
+    // The whole profit, and VUAA from the first buy to 129.28.
+    expect(
+      find.text('Since your first buy  +€783.32 · +27.70%', findRichText: true),
+      findsOneWidget,
+    );
   });
 
   testWidgets('charts with purchases but no prices yet say that the prices '
@@ -46,6 +129,13 @@ void main() {
         for (final purchase in sheetPurchases(stock.id!)) {
           await repository.addPurchase(purchase);
         }
+        await seedCharts(db, const ChartScope.overview(), [
+          ChartKind.valueVsInvested,
+          ChartKind.yearlyEarnings,
+        ]);
+        await seedCharts(db, ChartScope.stock(stock.id!), [
+          ChartKind.profitPerBuy,
+        ]);
       },
       location: '/stocks',
       tall: true,
@@ -65,7 +155,10 @@ void main() {
     final app = await pumpApp(
       tester,
       yahoo: yahoo.client,
-      seed: seedVuaa(),
+      seed: vuaaWithOverview([
+        ChartKind.valueVsInvested,
+        ChartKind.yearlyEarnings,
+      ]),
       location: '/stocks',
       tall: true,
     );
@@ -108,11 +201,27 @@ void main() {
     );
   });
 
+  testWidgets('removing the last chart brings back Add chart', (tester) async {
+    await pumpApp(
+      tester,
+      yahoo: yahoo.client,
+      seed: vuaaWithOverview([ChartKind.allocation]),
+      location: '/stocks',
+      tall: true,
+    );
+
+    await tapAndSettle(tester, find.text('Edit'));
+    await tapAndSettle(tester, find.byTooltip('Remove Allocation'));
+
+    expect(find.text('Charts'), findsNothing);
+    expect(find.widgetWithText(OutlinedButton, 'Add chart'), findsOneWidget);
+  });
+
   testWidgets("a chart's period is kept", (tester) async {
     final app = await pumpApp(
       tester,
       yahoo: yahoo.client,
-      seed: seedVuaa(),
+      seed: vuaaWithOverview([ChartKind.valueVsInvested]),
       location: '/stocks',
       tall: true,
     );
@@ -142,10 +251,8 @@ void main() {
       location: '/stocks',
       tall: true,
     );
-    expect(find.text('No projections yet.'), findsOneWidget);
 
-    await tester.tap(find.widgetWithText(TextButton, 'Add'));
-    await tester.pumpAndSettle();
+    await tapAndSettle(tester, find.text('Add projection'));
     expect(find.text('New projection'), findsOneWidget);
     expect(find.text('15.7% a year now'), findsOneWidget);
     await tester.enterText(field('Name'), 'Projected 50 · 8%');
@@ -161,8 +268,10 @@ void main() {
 
     await tester.tap(find.text('Save'));
     await tester.pumpAndSettle();
+    expect(find.text('Projections'), findsOneWidget);
     expect(find.text('Projected 50 · 8%'), findsOneWidget);
     expect(find.text('Fixed 8% a year · +€500.00 a month'), findsOneWidget);
+    expect(find.text('Add projection'), findsNothing);
     final saved = await tester.runAsync(
       () => StocksRepository(app.database).watchProjections().first,
     );
@@ -197,6 +306,8 @@ void main() {
       find.textContaining('Total return as yearly · 9.56%'),
       findsOneWidget,
     );
+    expect(find.text('Add projection'), findsNothing);
+    expect(find.widgetWithText(OutlinedButton, 'Add chart'), findsOneWidget);
 
     await tester.tap(find.byTooltip('Projection options'));
     await tester.pumpAndSettle();
@@ -216,7 +327,8 @@ void main() {
     await tester.tap(find.widgetWithText(TextButton, 'Delete'));
     await tester.pumpAndSettle();
     expect(find.text('At 50'), findsNothing);
-    expect(find.text('No projections yet.'), findsOneWidget);
+    expect(find.text('Projections'), findsNothing);
+    expect(find.text('Add projection'), findsOneWidget);
   });
 
   testWidgets('a projection page for a stock or projection that is not there '
@@ -234,8 +346,8 @@ void main() {
     expect(find.text('Page not found'), findsOneWidget);
   });
 
-  testWidgets("a stock's page has profit per buy, and a projection added there "
-      'is for that stock', (tester) async {
+  testWidgets("a stock's page starts empty; a chart and a projection added "
+      'there are its own', (tester) async {
     final app = await pumpApp(
       tester,
       yahoo: yahoo.client,
@@ -243,21 +355,31 @@ void main() {
       location: '/stocks/1',
       tall: true,
     );
-    expect(find.text('Profit per buy'), findsOneWidget);
-    expect(find.text('No projections for VUAA yet.'), findsOneWidget);
+    expect(find.text('Add chart'), findsOneWidget);
+    expect(find.text('Add projection'), findsOneWidget);
 
-    await tester.tap(find.widgetWithText(TextButton, 'Add'));
-    await tester.pumpAndSettle();
+    await tapAndSettle(tester, find.text('Add chart'));
+    expect(find.text('Price with your buys'), findsOneWidget);
+    expect(find.text('Allocation'), findsNothing);
+    await tapAndSettle(tester, find.text('Profit per buy'));
+    expect(find.text('Profit per buy'), findsOneWidget);
+
+    await tapAndSettle(tester, find.text('Add projection'));
     await tester.enterText(field('Name'), 'VUAA at 50');
     await tester.tap(find.text('Save'));
     await tester.pumpAndSettle();
 
     expect(find.widgetWithText(AppBar, 'VUAA'), findsOneWidget);
     expect(find.text('VUAA at 50'), findsOneWidget);
-    final saved = await tester.runAsync(
-      () => StocksRepository(app.database).watchProjections().first,
-    );
-    expect(saved!.single.stockId, 1);
+    final (saved, charts) = (await tester.runAsync(() async {
+      final repository = StocksRepository(app.database);
+      return (
+        await repository.watchProjections().first,
+        await repository.watchCharts(const ChartScope.stock(1)).first,
+      );
+    }))!;
+    expect(saved.single.stockId, 1);
     expect(saved.single.method, GrowthMethod.holdingTime);
+    expect([for (final chart in charts) chart.kind], [ChartKind.profitPerBuy]);
   });
 }

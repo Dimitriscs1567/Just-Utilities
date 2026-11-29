@@ -6,6 +6,7 @@ import '../data/price_cache.dart';
 import '../data/stocks_repository.dart';
 import '../domain/chart_series.dart';
 import '../domain/chart_spec.dart';
+import '../domain/earnings.dart';
 import '../domain/fx_rates.dart';
 import '../domain/holdings.dart';
 import '../domain/price_history.dart';
@@ -168,6 +169,43 @@ final yearlyEarningsProvider =
       );
       if (holding == null) return null;
       return holdingYears(holding, histories[holding.stock.symbol], today);
+    });
+
+/// What a screen's holdings earned over a period (to today), and their own
+/// return in it: the overall's in euros, or the stock's in its currency.
+/// Null without purchases, or when a price it needs is missing.
+final periodEarningsProvider =
+    FutureProvider.family<Earnings?, (ChartScope, ChartPeriod)>((
+      ref,
+      key,
+    ) async {
+      final (scope, period) = key;
+      final today = ref.watch(todayProvider);
+      final (histories, rates) = await (
+        ref.watch(historiesProvider.future),
+        ref.watch(fxRatesProvider.future),
+      ).wait;
+      final List<StockHolding> holdings;
+      if (scope.isOverview) {
+        holdings = (await ref.watch(portfolioProvider.future)).counted;
+      } else {
+        final holding = _holdingOf(
+          await ref.watch(holdingsProvider.future),
+          scope,
+        );
+        if (holding == null) return null;
+        holdings = [holding];
+      }
+      if (holdings.every((holding) => holding.purchases.isEmpty)) return null;
+      return earningsBetween(
+        holdings: holdings,
+        histories: histories,
+        from: period.start(today),
+        to: today,
+        today: today,
+        rates: rates,
+        inEuro: scope.isOverview,
+      );
     });
 
 /// A screen's value and invested day by day over a period.

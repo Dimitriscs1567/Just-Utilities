@@ -58,6 +58,10 @@ void main() {
     expect(years[0].complete, isTrue);
     expect(years[1].earned, closeTo(679.9429421647, 1e-8));
     expect(years[1].complete, isFalse);
+    // VUAA's own return: 2025 from the first buy (100 € for 0.98775187
+    // shares), 2026 from 2025's last close.
+    expect(years[0].growth, closeTo(112.79 / (100 / 0.98775187) - 1, 1e-12));
+    expect(years[1].growth, closeTo(128.98 / 112.79 - 1, 1e-12));
     expect(
       years[0].earned + years[1].earned,
       closeTo(holding.profit!, 1e-8),
@@ -84,9 +88,11 @@ void main() {
     final years = holdingYears(later, history, today)!;
 
     // Bought at the year-end close: 2025 doesn't change; 2026 gains its
-    // rise to today's price.
+    // rise to today's price. Money added doesn't move the returns.
     expect(years[0].earned, closeTo(82.5516452923, 1e-8));
     expect(years[1].earned, closeTo(679.9429421647 + 128.98 - 112.79, 1e-8));
+    expect(years[0].growth, closeTo(112.79 / (100 / 0.98775187) - 1, 1e-12));
+    expect(years[1].growth, closeTo(128.98 / 112.79 - 1, 1e-12));
   });
 
   test('splits count from both sides: shares up, earlier closes down', () {
@@ -122,6 +128,8 @@ void main() {
 
     expect(withSplit[0].earned, closeTo(withoutSplit[0].earned, 1e-8));
     expect(withSplit[1].earned, closeTo(withoutSplit[1].earned, 1e-8));
+    expect(withSplit[0].growth, closeTo(withoutSplit[0].growth!, 1e-12));
+    expect(withSplit[1].growth, closeTo(withoutSplit[1].growth!, 1e-12));
   });
 
   test("a year end the history doesn't reach can't be worked out", () {
@@ -171,5 +179,8 @@ void main() {
     expect(years[0].earned, closeTo(82.5516452923, 1e-8));
     expect(years[1].earned, closeTo(679.9429421647 + 100 / 1.1, 1e-8));
     expect(years[0].earned + years[1].earned, closeTo(portfolio.profit, 1e-8));
+    // 2025 only had VUAA.
+    expect(years[0].growth, closeTo(112.79 / (100 / 0.98775187) - 1, 1e-12));
+    expect(years[1].growth, isNotNull);
   });
 }

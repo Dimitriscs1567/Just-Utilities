@@ -133,18 +133,17 @@ void main() {
     expect(await cache.splits('VUAA.DE'), isEmpty);
   });
 
-  test('a stock gets its default charts when added, and charts keep what is '
-      'set', () async {
-    // A screen without a list shows its defaults.
+  test('a screen has no charts until some are saved, and charts keep what '
+      'is set', () async {
     expect(
-      kinds(await repository.watchCharts(const ChartScope.overview()).first),
-      [ChartKind.valueVsInvested, ChartKind.yearlyEarnings],
+      await repository.watchCharts(const ChartScope.overview()).first,
+      isEmpty,
     );
     final stock = await repository.addStock(vuaa);
-    final scope = ChartScope.stock(stock.id!);
-    final stored = await repository.watchCharts(scope).first;
-    expect(kinds(stored), [ChartKind.profitPerBuy]);
-    expect(await repository.watchCharts(scope).first, stored);
+    expect(
+      await repository.watchCharts(ChartScope.stock(stock.id!)).first,
+      isEmpty,
+    );
 
     final charts = [
       newChart(ChartKind.allocation),
@@ -156,6 +155,58 @@ void main() {
       await repository.watchCharts(const ChartScope.overview()).first,
       charts,
     );
+  });
+
+  test('Stocks has data once it has a stock or a projection (charts alone '
+      "don't count), and deleting all of it leaves nothing", () async {
+    expect(await repository.hasData(), isFalse);
+    await repository.saveCharts(const ChartScope.overview(), [
+      newChart(ChartKind.allocation),
+    ]);
+    expect(await repository.hasData(), isFalse);
+    await repository.saveProjection(
+      Projection(
+        uuid: newUuid(),
+        name: 'Overall',
+        targetDate: LocalDate.parse('2040-09-01'),
+        method: GrowthMethod.holdingTime,
+      ),
+    );
+    expect(await repository.hasData(), isTrue);
+    final stock = await repository.addStock(vuaa);
+    for (final purchase in sheetPurchases(stock.id!)) {
+      await repository.addPurchase(purchase);
+    }
+    final cache = PriceCache(db);
+    await cache.savePrices(
+      quote: Quote(
+        symbol: 'VUAA.DE',
+        currency: 'EUR',
+        price: 129.28,
+        previousClose: 128.28,
+        marketTime: DateTime.utc(2026, 11, 27, 16, 36),
+        fetchedAt: DateTime.utc(2026, 11, 28, 9),
+      ),
+      history: PriceHistory(
+        symbol: 'VUAA.DE',
+        currency: 'EUR',
+        from: LocalDate.parse('2025-06-23'),
+        closes: {LocalDate.parse('2025-12-30'): 112.79},
+      ),
+      splits: const [],
+    );
+
+    await repository.deleteAll();
+    await cache.deleteAll();
+
+    expect(await repository.hasData(), isFalse);
+    final data = await repository.data();
+    expect(data.stocks, isEmpty);
+    expect(data.purchases, isEmpty);
+    expect(data.charts, isEmpty);
+    expect(data.projections, isEmpty);
+    expect(await cache.watchQuotes().first, isEmpty);
+    expect(await cache.history('VUAA.DE'), isNull);
   });
 
   test('deleting a stock deletes its charts and projections, not the '
@@ -187,9 +238,7 @@ void main() {
     await repository.deleteStock(stock.id!);
 
     expect(await repository.watchProjections().first, [overall]);
-    expect(kinds(await repository.watchCharts(scope).first), [
-      ChartKind.profitPerBuy,
-    ]);
+    expect(await repository.watchCharts(scope).first, isEmpty);
     expect(
       await repository.watchCharts(const ChartScope.overview()).first,
       isEmpty,

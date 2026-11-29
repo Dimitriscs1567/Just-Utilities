@@ -11,6 +11,48 @@ import '../charts/purchase_charts.dart';
 import '../charts/value_charts.dart';
 import '../charts/yearly_earnings_chart.dart';
 
+/// Lets the user pick a kind of chart that [scope]'s screen doesn't show
+/// yet, and adds it after [charts].
+Future<void> addChart(
+  BuildContext context,
+  WidgetRef ref,
+  ChartScope scope,
+  List<ChartSpec> charts,
+) async {
+  final actions = ref.read(stockActionsProvider);
+  final present = {for (final chart in charts) chart.kind};
+  final kinds = [
+    for (final kind in ChartKind.values)
+      if (kind.availableFor(scope) && !present.contains(kind)) kind,
+  ];
+  final picked = await showModalBottomSheet<ChartKind>(
+    context: context,
+    showDragHandle: true,
+    builder: (context) => SafeArea(
+      child: ListView(
+        shrinkWrap: true,
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(24, 0, 24, 8),
+            child: Text(
+              'Add a chart',
+              style: Theme.of(context).textTheme.titleMedium,
+            ),
+          ),
+          for (final kind in kinds)
+            ListTile(
+              title: Text(kind.title),
+              subtitle: Text(kind.description),
+              onTap: () => Navigator.pop(context, kind),
+            ),
+        ],
+      ),
+    ),
+  );
+  if (picked == null) return;
+  await actions.saveCharts(scope, [...charts, newChart(picked)]);
+}
+
 /// A screen's charts under a "Charts" heading. Edit turns them into a list
 /// to drag, remove from and add to, until Done.
 class ChartsSection extends ConsumerStatefulWidget {
@@ -41,44 +83,11 @@ class _ChartsSectionState extends ConsumerState<ChartsSection> {
   void _save(List<ChartSpec> charts) =>
       ref.read(stockActionsProvider).saveCharts(_scope, charts);
 
-  Future<void> _add(List<ChartSpec> charts) async {
-    final present = {for (final chart in charts) chart.kind};
-    final kinds = [
-      for (final kind in ChartKind.values)
-        if (kind.availableFor(_scope) && !present.contains(kind)) kind,
-    ];
-    final picked = await showModalBottomSheet<ChartKind>(
-      context: context,
-      showDragHandle: true,
-      builder: (context) => SafeArea(
-        child: ListView(
-          shrinkWrap: true,
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(24, 0, 24, 8),
-              child: Text(
-                'Add a chart',
-                style: Theme.of(context).textTheme.titleMedium,
-              ),
-            ),
-            for (final kind in kinds)
-              ListTile(
-                title: Text(kind.title),
-                subtitle: Text(kind.description),
-                onTap: () => Navigator.pop(context, kind),
-              ),
-          ],
-        ),
-      ),
-    );
-    if (picked != null && mounted) _save([...charts, newChart(picked)]);
-  }
-
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final charts =
-        ref.watch(chartSpecsProvider(_scope)).value ?? defaultCharts(_scope);
+        ref.watch(chartSpecsProvider(_scope)).value ?? const <ChartSpec>[];
     final canAdd = ChartKind.values.any(
       (kind) => kind.availableFor(_scope) && !charts.any((c) => c.kind == kind),
     );
@@ -135,18 +144,11 @@ class _ChartsSectionState extends ConsumerState<ChartsSection> {
           ),
           if (canAdd)
             OutlinedButton.icon(
-              onPressed: () => _add(charts),
+              onPressed: () => addChart(context, ref, _scope, charts),
               icon: const Icon(Icons.add),
               label: const Text('Add chart'),
             ),
-        ] else if (charts.isEmpty)
-          Text(
-            'No charts. Tap Edit to add one.',
-            style: theme.textTheme.bodyMedium?.copyWith(
-              color: theme.colorScheme.onSurfaceVariant,
-            ),
-          )
-        else
+        ] else
           for (final (index, chart) in charts.indexed) ...[
             if (index > 0) const SizedBox(height: 12),
             _ChartCard(
@@ -174,6 +176,7 @@ class _ChartsSectionState extends ConsumerState<ChartsSection> {
       ChartKind.profitOverTime => ProfitOverTimeChart(
         scope: _scope,
         period: period,
+        currency: widget.currency,
       ),
       ChartKind.priceWithBuys => switch (widget.holding) {
         final holding? => PriceWithBuysChart(holding: holding, period: period),

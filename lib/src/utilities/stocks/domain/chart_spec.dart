@@ -75,16 +75,20 @@ enum ChartKind {
 
 /// How far back a chart reaches.
 enum ChartPeriod {
-  month1('1M'),
-  month3('3M'),
-  month6('6M'),
-  ytd('YTD'),
-  year1('1Y'),
-  all('All');
+  month1('1M', 'Past month'),
+  month3('3M', 'Past 3 months'),
+  month6('6M', 'Past 6 months'),
+  ytd('YTD', 'This year'),
+  year1('1Y', 'Past year'),
+  all('All', 'Since your first buy');
 
-  const ChartPeriod(this.label);
+  const ChartPeriod(this.label, this.span);
 
+  /// Its name in the chart's period menu: 6M.
   final String label;
+
+  /// The days it covers, in words: "Past 6 months".
+  final String span;
 
   /// The first day it shows; null for everything.
   LocalDate? start(LocalDate today) {
@@ -148,15 +152,5 @@ class ChartSpec {
   String toString() => 'ChartSpec(${kind.name}, ${period.name})';
 }
 
-/// A new chart of [kind], with a uuid of its own.
+/// A new chart of [kind], with a uuid of its own. Screens start with none.
 ChartSpec newChart(ChartKind kind) => ChartSpec(kind, uuid: newUuid());
-
-/// The charts a screen starts with: value vs invested and yearly earnings on
-/// the overview, profit per buy on a stock. Each call makes new ones.
-List<ChartSpec> defaultCharts(ChartScope scope) => [
-  for (final kind
-      in scope.isOverview
-          ? const [ChartKind.valueVsInvested, ChartKind.yearlyEarnings]
-          : const [ChartKind.profitPerBuy])
-    newChart(kind),
-];

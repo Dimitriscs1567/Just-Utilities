@@ -164,20 +164,42 @@ final stocksBackupSummaryProvider = Provider<List<String>?>((ref) {
       charts == null) {
     return null;
   }
-  final ids = {for (final stock in stocks) stock.id};
-  var chartCount = 0;
-  for (final MapEntry(key: scope, value: list) in charts.entries) {
+  return stocksDataSummary(
+    StocksData(
+      stocks: stocks,
+      purchases: purchases,
+      charts: charts,
+      projections: projections,
+    ),
+    ref.watch(formatsProvider),
+  );
+});
+
+/// What Stocks keeps on this device now, for the dialog that removes it
+/// from home (see [stocksDataSummary]).
+Future<List<String>> stocksSummary(Ref ref) async => stocksDataSummary(
+  await ref.read(stocksRepositoryProvider).data(),
+  ref.read(formatsProvider),
+);
+
+/// What [data] holds: "1 stock", "18 purchases", "1 projection", "3 charts",
+/// leaving out what there's none of. Charts count on the overview and on
+/// the stocks that are there.
+List<String> stocksDataSummary(StocksData data, Formats formats) {
+  final ids = {for (final stock in data.stocks) stock.id};
+  var charts = 0;
+  for (final MapEntry(key: scope, value: list) in data.charts.entries) {
     if (scope.isOverview || ids.contains(scope.stockId)) {
-      chartCount += list.length;
+      charts += list.length;
     }
   }
-  final formats = ref.watch(formatsProvider);
   return [
-    if (stocks.isNotEmpty) formats.count(stocks.length, 'stock', 'stocks'),
-    if (purchases.isNotEmpty)
-      formats.count(purchases.length, 'purchase', 'purchases'),
-    if (projections.isNotEmpty)
-      formats.count(projections.length, 'projection', 'projections'),
-    if (chartCount > 0) formats.count(chartCount, 'chart', 'charts'),
+    if (data.stocks.isNotEmpty)
+      formats.count(data.stocks.length, 'stock', 'stocks'),
+    if (data.purchases.isNotEmpty)
+      formats.count(data.purchases.length, 'purchase', 'purchases'),
+    if (data.projections.isNotEmpty)
+      formats.count(data.projections.length, 'projection', 'projections'),
+    if (charts > 0) formats.count(charts, 'chart', 'charts'),
   ];
-});
+}

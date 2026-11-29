@@ -7,9 +7,8 @@ import '../../../ui/components/empty_state.dart';
 import '../domain/chart_spec.dart';
 import '../state/price_refresh.dart';
 import '../state/providers.dart';
-import 'widgets/charts_section.dart';
+import 'widgets/charts_and_projections.dart';
 import 'widgets/overall_card.dart';
-import 'widgets/projections_card.dart';
 import 'widgets/refresh_status.dart';
 import 'widgets/stock_card.dart';
 
@@ -89,12 +88,7 @@ class StocksScreen extends ConsumerWidget {
                       const SizedBox(height: 8),
                     ],
                     const SizedBox(height: 16),
-                    const ChartsSection(
-                      scope: ChartScope.overview(),
-                      currency: 'EUR',
-                    ),
-                    const SizedBox(height: 16),
-                    const ProjectionsCard(
+                    const ChartsAndProjections(
                       scope: ChartScope.overview(),
                       currency: 'EUR',
                     ),

@@ -13,26 +13,26 @@ import '../../state/stock_actions.dart';
 
 enum _ProjectionAction { edit, delete }
 
+/// Where the projection pages of [scope]'s screen are: `…/new` adds one,
+/// `…/<id>` edits one.
+String projectionsPath(ChartScope scope) => scope.isOverview
+    ? '/stocks/projections'
+    : '/stocks/${scope.stockId}/projections';
+
 /// The projections of a screen (the overall's on the overview, a stock's on
-/// its page) with where each gets to, and Add.
+/// its page) with where each gets to, and Add. The screen shows it once it
+/// has a projection.
 class ProjectionsCard extends ConsumerWidget {
   const ProjectionsCard({
     required this.scope,
     required this.currency,
-    this.ticker,
     super.key,
   });
 
   final ChartScope scope;
   final String currency;
 
-  /// The stock's ticker on its page.
-  final String? ticker;
-
-  /// Where the projection routes of this screen start.
-  String get _base => scope.isOverview
-      ? '/stocks/projections'
-      : '/stocks/${scope.stockId}/projections';
+  String get _base => projectionsPath(scope);
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -66,18 +66,6 @@ class ProjectionsCard extends ConsumerWidget {
               ],
             ),
           ),
-          if (projections.isEmpty)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-              child: Text(
-                ticker == null
-                    ? 'No projections yet.'
-                    : 'No projections for $ticker yet.',
-                style: theme.textTheme.bodyMedium?.copyWith(
-                  color: theme.colorScheme.onSurfaceVariant,
-                ),
-              ),
-            ),
           for (final (index, projection) in projections.indexed) ...[
             if (index > 0) const Divider(height: 1, indent: 16, endIndent: 16),
             _ProjectionRow(

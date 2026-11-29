@@ -25,10 +25,9 @@ class StocksRepository {
   );
   static final _projectionOrder = Finder(sortOrders: [SortOrder(Field.key)]);
 
-  /// Brings the stored data to the current format when the app opens. Data
-  /// made during development, before uuids, gets them, and every screen
-  /// (the overview and each stock) has its list of charts, so every chart
-  /// has a uuid.
+  /// Brings the stored data to the current format when the app opens: data
+  /// made during development, before uuids, gets them. (Screens have no
+  /// charts until the user adds some.)
   Future<void> prepare() => _db.transaction((txn) async {
     for (final store in [_purchases, _projections]) {
       final keys = await store.findKeys(
@@ -39,29 +38,33 @@ class StocksRepository {
         await store.record(key).update(txn, {'uuid': newUuid()});
       }
     }
-    final scopes = [
-      const ChartScope.overview(),
-      for (final id in await _stocks.findKeys(txn)) ChartScope.stock(id),
-    ];
-    for (final scope in scopes) {
-      final record = _charts.record(scope.key);
-      final json = await record.get(txn);
-      if (json == null) {
-        await record.put(txn, _chartsJson(defaultCharts(scope)));
-        continue;
-      }
+    for (final record in await _charts.find(txn)) {
       final charts = [
-        for (final chart in json['charts']! as List<Object?>)
+        for (final chart in record.value['charts']! as List<Object?>)
           chart! as Map<String, Object?>,
       ];
       if (charts.every((chart) => chart['uuid'] != null)) continue;
-      await record.put(txn, {
+      await _charts.record(record.key).put(txn, {
         'charts': [
           for (final chart in charts)
             {...chart, 'uuid': chart['uuid'] ?? newUuid()},
         ],
       });
     }
+  });
+
+  /// Whether Stocks keeps anything the user made: a stock or a projection
+  /// (charts alone don't count; earlier versions made some by themselves).
+  Future<bool> hasData() async =>
+      await _stocks.count(_db) > 0 || await _projections.count(_db) > 0;
+
+  /// Deletes everything the user made: stocks, purchases, charts and
+  /// projections.
+  Future<void> deleteAll() => _db.transaction((txn) async {
+    await _stocks.delete(txn);
+    await _purchases.delete(txn);
+    await _charts.delete(txn);
+    await _projections.delete(txn);
   });
 
   /// Everything at one moment: what a backup holds.
@@ -195,14 +198,12 @@ class StocksRepository {
     return record == null ? null : Stock.fromJson(record.key, record.value);
   }
 
-  /// Saves a new stock, with its page's default charts, and returns it with
-  /// its id.
-  Future<Stock> addStock(Stock stock) => _db.transaction((txn) async {
-    final id = await _stocks.add(txn, stock.toJson());
-    final scope = ChartScope.stock(id);
-    await _charts.record(scope.key).put(txn, _chartsJson(defaultCharts(scope)));
+  /// Saves a new stock (its page has no charts yet) and returns it with its
+  /// id.
+  Future<Stock> addStock(Stock stock) async {
+    final id = await _stocks.add(_db, stock.toJson());
     return stock.copyWith(id: id);
-  });
+  }
 
   Future<void> updateStock(Stock stock) =>
       _stocks.record(stock.id!).put(_db, stock.toJson());
@@ -244,16 +245,12 @@ class StocksRepository {
 
   Future<void> deletePurchase(int id) => _purchases.record(id).delete(_db);
 
-  /// The charts on [scope]'s screen, in order. A screen gets its default
-  /// charts when it's made ([prepare], [addStock]); one without a list
-  /// shows them too.
+  /// The charts on [scope]'s screen, in order; none until the user adds
+  /// some.
   Stream<List<ChartSpec>> watchCharts(ChartScope scope) => _charts
       .record(scope.key)
       .onSnapshot(_db)
-      .map(
-        (record) =>
-            record == null ? defaultCharts(scope) : _specs(record.value),
-      );
+      .map((record) => record == null ? const [] : _specs(record.value));
 
   /// Every screen's charts.
   Stream<Map<ChartScope, List<ChartSpec>>> watchAllCharts() =>

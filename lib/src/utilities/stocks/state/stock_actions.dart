@@ -73,6 +73,16 @@ class StockActions {
     await _ref.read(priceCacheProvider).forget(stock.symbol);
   }
 
+  /// Deletes everything Stocks keeps on this device (when it's removed
+  /// from home): the user's stocks, purchases, charts and projections, the
+  /// fetched prices, and what the last refresh said failed.
+  Future<void> deleteEverything() async {
+    final refresher = _ref.read(priceRefreshProvider.notifier);
+    await _ref.read(stocksRepositoryProvider).deleteAll();
+    await _ref.read(priceCacheProvider).deleteAll();
+    refresher.forgetFailures();
+  }
+
   /// Saves a new or edited purchase. One dated before the stored price
   /// history starts a refresh, which fetches the missing history and any
   /// split in it.

@@ -139,6 +139,13 @@ Widget test gotchas:
 - Backups go through `pumpApp(backupFiles: FakeBackupFiles(toPick: …))`
   (`test/support/fake_backup_files.dart`), which keeps what's exported
   and gives an import its file.
+- `pumpApp` puts Stocks on home (preferences version 2 with `home:
+  ['stocks']`), as a utility's pages lead home while it isn't there.
+  `home: null` gives a new install's empty preferences (with
+  `preferences: {'version': 1}`, an update); `utilities:` replaces the
+  list of utilities (a made-up second one makes moving tiles testable).
+- Screens start with no charts: seed them with `seedCharts(db, scope,
+  kinds)` (`test/support/stocks_seed.dart`).
 
 Yahoo Finance (`services/yahoo_finance.dart`):
 - `GET /v8/finance/chart/{symbol}?period1&period2&interval=1d&events=split`
@@ -170,6 +177,24 @@ Agreed with the user on 2026-11-28. These are the spec.
   platform. English UI.
 - Home: a **launcher grid** (one tile per utility; a utility opens full
   screen, back leads home) with a settings button (concept A of three).
+- **Home starts empty** (asked 2026-11-29; concept A, "Plus tile", of
+  three): only a dashed **"+ Add"** tile, always the last one, and "Add
+  the utilities you use."; the "+" stays even when every utility is on
+  home. It opens **"Add utilities"**, a checklist of every utility (icon,
+  name, one line: Stocks is "Purchases, prices and profit"): tick any,
+  then "Add n" puts them at the end of home and goes back home. A utility
+  already on home is greyed, ticked and "On home", and can't be ticked;
+  "Every utility is on home." when all are.
+- Each tile has a **⋮ menu**: **Move left / Move right** (the user asked
+  to reorder from the ⋮; each shows only when there's a tile on that
+  side) and **Remove from home**, which asks ("Remove Stocks? This deletes
+  1 stock, 18 purchases and 2 charts from this device. It can't be undone;
+  export a backup first to keep them.") and then **deletes everything the
+  utility keeps on the device** (chosen over keeping it, or no removing).
+- **No device has data without its tile**: the first open after this
+  update puts on home every utility that already has data (new installs
+  start empty), and a backup import puts on home each utility it adds
+  something to.
 - Theme: **indigo `#4F46E5` with amber `#D97706` accents** (palette 2 of
   three), light and dark; gains green, losses red. **No** wallpaper colors
   (Material You): always the palette.
@@ -212,7 +237,22 @@ with 18 monthly VUAA purchases from 2025-06-30 was the model)
   - Each stock's figure is in its own currency; the overall converts a
     non-€ stock's year at **today's rate**, like the overall itself, so the
     years add up to the overall profit (and move a little with the rate).
-- **Projections** the user adds: a name, **one stock or overall**, a
+  - Each year also shows **the investment's own return** in it (asked
+    2026-11-29, after the difference was explained with the user's
+    numbers): time-weighted, as funds report a year, so money added
+    doesn't move it. For one stock it's the price change from the year's
+    start (or its first buy in the year) to its end: VUAA 2025 +11.41%,
+    2026 so far +14.35%. Not chosen: "% of the money in it" (earned ÷
+    (value on 1 Jan + money added): +3.3%, +8.2%). Shown **under the
+    amount, smaller and grey** (variant 2 of two).
+- **Profit % over time** also says what the chosen period earned (asked
+  2026-11-29): a line above the chart, "Past 6 months +€192.47 · +3.09%"
+  (the label grey, the figures green or red; variant 2 of two): the value
+  now − the value at the period's start − the money added in it, and the
+  investment's own return in it, as in the yearly earnings (YTD equals
+  "2026 so far"; All is the whole profit, with the return since the first
+  buy). Not chosen: only the %, or the line's change in points (it drops
+  when you buy, even in a period that earned money).- **Projections** the user adds: a name, **one stock or overall**, a
   **target date**, a growth method, and optional **monthly contributions**
   until the target date. They start from **today's value** (the sheet
   started from the amount invested; the user chose today's value). Methods,
@@ -233,8 +273,13 @@ with 18 monthly VUAA purchases from 2025-06-30 was the model)
   reorders charts picked from a list — value vs invested over time, profit %
   over time, price with your buys, profit per buy (as in the sheet: each
   purchase's profit % and the total), yearly earnings, projections,
-  allocation — each with its own period. Defaults: overview = value vs
-  invested and yearly earnings; each stock = profit per buy.
+  allocation — each with its own period. **No defaults** (changed
+  2026-11-29; at first the overview had value vs invested and yearly
+  earnings, each stock profit per buy): a screen has no charts and no
+  projections until the user adds them. Until then **"Add chart" stands
+  where its charts go and "Add projection" where its projections go**,
+  side by side when both are missing (concept B of three); a section
+  appears with its first item.
 - **Charts are arranged with Edit** (concept B of three): Edit turns a
   screen's charts into a list to drag, remove from (✕) and add to ("Add
   chart" lists the kinds not there yet: each kind once per screen), until
@@ -297,9 +342,10 @@ with 18 monthly VUAA purchases from 2025-06-30 was the model)
   prices are fetched for what was added. "Nothing to import" when there's
   nothing new; "Can't import this file" for a file that isn't a backup (or
   is damaged) or comes from a newer version.
-- **Versions**: everything saved carries an int version, **1 for now**:
-  the database (sembast stores it), the preferences (a `version` key) and
-  every backup file (`"version": 1`). When the way data is saved changes,
+- **Versions**: everything saved carries an int version: the database
+  (sembast stores it) and every backup file (`"version": 1`) are at 1, the
+  preferences (a `version` key) at **2** since the home list (2026-11-29;
+  version 1 preferences get on home the utilities that have data). When the way data is saved changes,
   the version goes up and a migration from every older version is added,
   for the stored data and for older backup files. The uuid format counts
   as version 1: a database made during development gets its uuids when the
@@ -411,8 +457,33 @@ Named to the user; ask before changing the *behavior* they describe.
   order); its uuid names it across devices. The uuid is a required
   constructor argument, never a default, so an edit (the forms build a new
   object) can't give an item a new identity; the forms hold it in state.
-- Default charts are stored when a screen is made (the overview at the
-  first open, a stock when it's added), so every chart has a uuid.
+- Charts already stored on a device (the earlier defaults) stay; Edit
+  removes them. `prepare` no longer makes chart lists.
+- The home list is in the preferences (`home`: the utilities' ids, in
+  order). A utility has an `id` (also its backup part's key) and a
+  one-line `description`, and says whether it has data, what it keeps
+  (the remove dialog's counts, as in Settings → Backup) and how to delete
+  it.
+- Stocks "has data" (for the update) when it has a stock or a projection;
+  charts alone don't count, as earlier versions made the overview's by
+  themselves. Removing Stocks deletes its stocks, purchases, charts and
+  projections, the fetched prices and rates, and the last refresh's
+  failures.
+- A utility's pages open only while it's on home: its URLs (a bookmark,
+  the browser's history) otherwise lead home.
+- The tile's ⋮ shows only the moves possible (with one tile, only Remove
+  from home). The Add tile's tooltip is "Add utilities"; "Add n" is a
+  floating button shown while something is ticked.
+- The investment's own return chains the stretches between purchases: at
+  each purchase the holdings are valued with the bought stock at its buy
+  price and the others at their last close before that day (in € at
+  today's rates for the overall). With one stock that's exactly its price
+  change; for the overall it's an approximation, as the other stocks'
+  prices at the moment of a purchase aren't known.
+- A period's start value is at the last close before its first day (as a
+  year starts at the previous year's last close). The periods in words:
+  Past month, Past 3 months, Past 6 months, This year, Past year, Since
+  your first buy.
 - The backup file is indented JSON (readable in a text editor): stocks by
   symbol, the other items with their uuids and their stock's symbol (null:
   the overview or overall). Prices aren't in it: an import starts a
@@ -456,7 +527,9 @@ Named to the user; ask before changing the *behavior* they describe.
 ```text
 lib/
   main.dart             path URLs, loads preferences and opens the
-                        database (together), prepareUtilities,
+                        database (together; preferences from before the
+                        home list wait for the database to say which
+                        utilities have data), prepareUtilities,
                         ProviderScope
   src/
     app.dart            MaterialApp.router: themes, theme mode, router;
@@ -468,30 +541,43 @@ lib/
                         dialog on Linux, file picker); backup_actions.dart:
                         BackupActions, PendingImport
     core/               preferences.dart: AppPreferences
-                        (SharedPreferencesWithCache, version 1),
-                        themeModeProvider; local_date.dart: LocalDate;
+                        (SharedPreferencesWithCache, version 2: theme
+                        mode, home list), themeModeProvider; local_date.dart: LocalDate;
                         today.dart: todayProvider, clockProvider; ids.dart:
                         newUuid; database/: the sembast database (io / web
                         opener), databaseProvider; formatting.dart:
                         Formats, formatsProvider, numberLocaleProvider,
                         parseDecimal, joinWithAnd
-    routing/            app_router.dart: routerProvider (GoRouter)
+    routing/            app_router.dart: routerProvider (GoRouter; a
+                        utility's pages redirect home while it isn't on
+                        home)
     theme/              app_theme.dart: buildAppTheme, AppPalette,
                         FinanceColors (gain / loss ThemeExtension)
-    ui/                 home_screen (launcher grid), settings_screen,
+    ui/                 home_screen (launcher grid: the utilities on
+                        home, ⋮ Move left / Move right / Remove from
+                        home, and the dashed Add tile; UtilityIcon),
+                        add_utilities_screen (checklist), settings_screen,
                         backup_card (Settings → Backup), not_found_screen;
                         components/: CenteredListView, EmptyState,
-                        confirmDelete / confirmDiscard
+                        confirmDelete (its action label too) /
+                        confirmDiscard
     utilities/
-      utility.dart      Utility (name, icon, path), the `utilities` list
-                        shown on home, startupProviders, prepareUtilities,
-                        backupSectionsProvider, backupSummaryProvider
+      utility.dart      Utility (id, name, description, icon, path;
+                        hasData, summary, deleteData), the `utilities`
+                        list (utilitiesProvider, so tests can add some),
+                        utilitiesWithData, startupProviders,
+                        prepareUtilities, backupSectionsProvider,
+                        backupSummaryProvider
+      home_utilities.dart  homeUtilitiesProvider (HomeUtilities: the
+                        utilities on home, saved in the preferences; add,
+                        addIds, move, summaryOf, remove)
       stocks/
         domain/         pure Dart: Stock, Purchase, Quote, Split,
                         PriceHistory, FxRates + toEuro, holdings.dart
                         (adjustedShares, PurchaseResult, StockHolding,
                         Portfolio), Projection + GrowthMethod,
-                        projection_math.dart, yearly_earnings.dart,
+                        projection_math.dart, earnings.dart (Earnings,
+                        earningsBetween), yearly_earnings.dart,
                         chart_spec.dart (ChartScope, ChartKind,
                         ChartPeriod, ChartSpec), chart_series.dart,
                         stocks_backup.dart (StocksData, StocksBackup,
@@ -505,7 +591,8 @@ lib/
                         add_stock_screen, purchase_form_screen,
                         projection_form_screen; widgets/: RefreshStatus +
                         ProblemBanner, OverallCard, StockCard, PurchaseRow,
-                        ChartsSection, ProjectionsCard; charts/:
+                        ChartsAndProjections (ChartsSection and
+                        ProjectionsCard, or their Add buttons); charts/:
                         DateLineChart (+ ChartLegend, ChartMessage) and the
                         chart widgets (value, purchase, yearly earnings,
                         allocation, projections)
@@ -523,7 +610,9 @@ web), version 1 (`databaseVersion`; sembast stores it). The stored JSON is
 the on-device format; changing it means a new version and an
 `onVersionChanged` migration from every older one. `prepareUtilities`
 (`StocksRepository.prepare`) runs at every open: it gives uuids to records
-made before them (development databases) and makes missing chart lists.
+made before them (development databases). `hasData` (a stock or a
+projection) and `deleteAll` serve home: the update and Remove from home
+(with `PriceCache.deleteAll`).
 
 - `stocks` (int key): `{symbol, name, exchange, currency}`; no uuid (a
   stock is the same everywhere by its symbol).
@@ -533,8 +622,8 @@ made before them (development databases) and makes missing chart lists.
   chart list in the same transaction.
 - `charts` (string key `overview` or `stock:<id>`): `{charts: [{uuid,
   kind, period}]}` (`ChartKind` / `ChartPeriod` names), a screen's charts
-  in order. Made with the defaults with the screen (`prepare`,
-  `addStock`); a kind this version doesn't know is skipped.
+  in order; no record is no charts, as every screen starts. A kind this
+  version doesn't know is skipped.
 - `projections` (int key): `{uuid, name, stockId (null: the overall),
   targetDate, method: 'holdingTime' | 'totalReturn' | 'fixedRate',
   fixedRate (a fraction: 0.08 is 8 %), monthly}`.
@@ -618,10 +707,19 @@ from); ids that aren't numbers show "Page not found", ids that aren't there
   `valueSeriesProvider((scope, period))`. The overview's figures are in €
   (the stocks the overall counts, at today's rates), a stock's in its
   currency.
-- `ChartsSection(scope, currency, holding)` builds each `ChartKind`'s
-  widget (`ui/charts/`) and has the Edit mode; `ProjectionsCard(scope)`
-  lists the projections whose `stockId` matches the scope and opens
-  `ProjectionFormScreen`.
+- `ChartsAndProjections(scope, currency, holding)` shows a screen's
+  `ChartsSection` and `ProjectionsCard`, or "Add chart" (`addChart`, the
+  sheet Edit uses too) / "Add projection" (`projectionsPath(scope)/new`)
+  in place of the one that has nothing yet. `ChartsSection` builds each
+  `ChartKind`'s widget (`ui/charts/`) and has the Edit mode;
+  `ProjectionsCard(scope)` lists the projections whose `stockId` matches
+  the scope and opens `ProjectionFormScreen`.
+- `domain/earnings.dart`: `earningsBetween` (holdings, from, to) gives
+  `Earnings`: what was earned (value at the end − value at the start −
+  money added) and the investment's own, time-weighted `growth`. Yearly
+  earnings use it per year; `periodEarningsProvider((scope, period))`
+  per chart period (the line above Profit % over time). Checked against
+  hand-worked figures in `test/stocks/earnings_test.dart`.
 - `domain/projection_math.dart`: `ProjectionBase` (value, invested,
   amount-weighted average days held) gives each method's yearly rate;
   `project` returns a `ProjectionOutcome` (the rate and the target date's
@@ -630,7 +728,7 @@ from); ids that aren't numbers show "Page not found", ids that aren't there
   `test/stocks/projection_math_test.dart`.
 - `domain/yearly_earnings.dart`: `holdingYears` (one stock, its currency;
   null when a needed close is missing) and `portfolioYears` (€ at today's
-  rates).
+  rates), each year with its `growth`.
 - `domain/chart_series.dart`: `valueSeries`, `priceWithBuys`,
   `profitPerBuy`, `allocation`, and `thin` (at most `maxChartPoints`).
 - Date-dependent code reads `todayProvider`, never `LocalDate.today()`, so
@@ -664,27 +762,32 @@ The file (`BackupFile`, `backupVersion` 1):
   to `BackupFiles` (`backupFilesProvider`: share_plus, or file_picker's
   Save dialog on Linux). `pickImport` → `read(bytes)` decodes the file
   (`BackupException` for anything that can't be imported) and asks every
-  section for its plan: a `PendingImport` whose `adds` / `alreadyHere` /
-  `leftOut` are the dialog's lines and whose `apply()` imports and returns
-  "Imported …"'s parts. `BackupCard` (Settings) runs it all.
+  section for its plan: a `PendingImport` (the parts by key, which is
+  their utility's id) whose `adds` / `alreadyHere` / `leftOut` are the
+  dialog's lines and whose `apply()` imports, returns "Imported …"'s
+  parts, and puts on home (`onImported`) each utility whose part added
+  something. `BackupCard` (Settings) runs it all.
 - Versions: the file's `version` (`backupVersion`), the database's
   (`databaseVersion`) and the preferences' (`AppPreferences.version`) are
-  separate ints, all 1. A format change bumps its own number and adds a
+  separate ints: 1, 1 and 2. A format change bumps its own number and adds a
   migration from every older version: `backupMigrations[n]` turns a file
   of version n into n + 1 before it's read; the database gets an
   `onVersionChanged`; the preferences migrate in `AppPreferences.load()`.
   A file newer than the app is refused, asking for an update.
 - A new utility that keeps data adds its section to
-  `backupSectionsProvider`, its counts to `backupSummaryProvider`, and its
-  prepare step to `prepareUtilities`.
+  `backupSectionsProvider` (keyed by its id), its counts to
+  `backupSummaryProvider`, its prepare step to `prepareUtilities`, and
+  `hasData` / `summary` / `deleteData` to its `Utility`.
 
 ### Routing
 
 `routerProvider` makes one `GoRouter` per ProviderScope. Every screen is a
-route nested under `/` (`/settings`, `/stocks`, …), so `context.go(path)`
-builds the pages above it: back (Android button, browser, app bar arrow)
-leads up the path, and a web URL opened directly gives the same stack.
-Unknown paths show `NotFoundScreen` with "Go home". A new utility adds its
+route nested under `/` (`/add`, `/settings`, `/stocks`, …), so
+`context.go(path)` builds the pages above it: back (Android button,
+browser, app bar arrow) leads up the path, and a web URL opened directly
+gives the same stack. A utility's routes redirect to `/` while it isn't on
+home (`redirect` reads `homeUtilitiesProvider`). Unknown paths show
+`NotFoundScreen` with "Go home". A new utility adds its
 `GoRoute` (nested under `/`) in `app_router.dart` and a `Utility` entry in
 `utility.dart` (and its backup part: see Backup).
 
@@ -792,3 +895,22 @@ files.
   shows white) and its share and file dialogs, prices on Android (the
   emulator had no network), iOS / macOS / Linux (can't be built here),
   the nginx rule.
+- [x] **Step 6 — Home you fill, Stocks you set up** (2026-11-29): home
+  starts empty with "+ Add" and the "Add utilities" checklist; each
+  tile's ⋮ moves it or removes it (deleting what the utility keeps);
+  preferences version 2 with the home list (the update puts utilities
+  with data on home, an import puts on home what it adds to); a utility's
+  pages only while it's on home; Stocks screens start without charts or
+  projections ("Add chart" / "Add projection" in their place); yearly
+  earnings with the investment's own (time-weighted) return; Profit %
+  over time with what the period earned; 128 tests. Checked on web in
+  the browser pane with real Yahoo prices: the empty home, the checklist
+  in both states, an import of the sheet's purchases (Stocks on home, no
+  charts made), the overview and VUAA's page with their Add buttons,
+  yearly earnings (2025 +€82.55 / +11.41%, 2026 so far +€679.94 /
+  +14.35%), Profit % over time for All (+€762.49 · +27.40%), 6M
+  (+€192.47 · +3.09%) and 1M (−€341.47 · −4.02%, in red), the update
+  from version 1 preferences, Remove from home with its dialog and the
+  data gone after it, and /stocks leading home while Stocks isn't there.
+  Built: web (release). Not checked: Windows and Android (no platform
+  code changed; not rebuilt), iOS / macOS / Linux (can't be built here).

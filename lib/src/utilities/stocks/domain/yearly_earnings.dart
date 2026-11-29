@@ -1,26 +1,33 @@
 import '../../../core/local_date.dart';
+import 'earnings.dart';
 import 'fx_rates.dart';
 import 'holdings.dart';
 import 'price_history.dart';
 
 /// What was earned in one calendar year: the value at its end − the value
-/// at its start − the money added during it.
+/// at its start − the money added during it; and the investment's own
+/// return in it.
 class YearEarnings {
   const YearEarnings({
     required this.year,
     required this.earned,
+    required this.growth,
     required this.complete,
   });
 
   final int year;
   final double earned;
 
+  /// The investment's own return in the year: time-weighted, so money added
+  /// doesn't move it (see [earningsBetween]). Null when nothing was held.
+  final double? growth;
+
   /// False for the current year, whose figure runs to today's price.
   final bool complete;
 
   @override
   String toString() =>
-      'YearEarnings($year, $earned${complete ? '' : ' so far'})';
+      'YearEarnings($year, $earned, $growth${complete ? '' : ' so far'})';
 }
 
 /// [holding]'s earnings per year, from its first purchase's year to
@@ -33,67 +40,61 @@ List<YearEarnings>? holdingYears(
   StockHolding holding,
   PriceHistory? history,
   LocalDate today,
-) {
-  final purchases = holding.purchases;
-  if (purchases.isEmpty) return const [];
-  final years = <YearEarnings>[];
-  var startValue = 0.0;
-  for (
-    var year = purchases.first.purchase.date.year;
-    year <= today.year;
-    year++
-  ) {
-    final current = year == today.year;
-    final end = current ? today : LocalDate(year, 12, 31);
-    final price = current ? holding.price : history?.closeOn(end);
-    if (price == null) return null;
-    var shares = 0.0;
-    var added = 0.0;
-    for (final result in purchases) {
-      final date = result.purchase.date;
-      if (date.isAfter(end)) break;
-      shares += result.shares;
-      if (date.year == year) added += result.purchase.amount;
-    }
-    final endValue = shares * price;
-    years.add(
-      YearEarnings(
-        year: year,
-        earned: endValue - startValue - added,
-        complete: !current,
-      ),
-    );
-    startValue = endValue;
-  }
-  return years;
-}
+) => _years([holding], {holding.stock.symbol: ?history}, today);
 
-/// The overall's earnings per year in euros: each counted stock's years
+/// The overall's earnings per year in euros: the counted stocks' amounts
 /// converted at today's rate (like the overall), so the years add up to the
-/// overall profit. Stocks whose years can't be worked out are left out.
+/// overall profit, and their return together. Stocks whose years can't be
+/// worked out are left out.
 List<YearEarnings> portfolioYears(
   Portfolio portfolio,
   Map<String, PriceHistory> histories,
   FxRates? rates,
   LocalDate today,
 ) {
-  final earned = <int, double>{};
-  for (final holding in portfolio.counted) {
-    final years = holdingYears(holding, histories[holding.stock.symbol], today);
-    if (years == null) continue;
-    for (final year in years) {
-      final euros = toEuro(year.earned, holding.stock.currency, rates);
-      if (euros == null) continue;
-      earned[year.year] = (earned[year.year] ?? 0) + euros;
-    }
-  }
-  final keys = earned.keys.toList()..sort();
-  return [
-    for (final year in keys)
+  final workable = [
+    for (final holding in portfolio.counted)
+      if (holdingYears(holding, histories[holding.stock.symbol], today) != null)
+        holding,
+  ];
+  return _years(workable, histories, today, rates: rates, inEuro: true) ??
+      const [];
+}
+
+List<YearEarnings>? _years(
+  List<StockHolding> holdings,
+  Map<String, PriceHistory> histories,
+  LocalDate today, {
+  FxRates? rates,
+  bool inEuro = false,
+}) {
+  final starts = [
+    for (final holding in holdings)
+      if (holding.purchases.isNotEmpty) holding.purchases.first.purchase.date,
+  ];
+  if (starts.isEmpty) return const [];
+  final first = starts.reduce((a, b) => a.isBefore(b) ? a : b).year;
+  final years = <YearEarnings>[];
+  for (var year = first; year <= today.year; year++) {
+    final current = year == today.year;
+    final earnings = earningsBetween(
+      holdings: holdings,
+      histories: histories,
+      from: LocalDate(year, 1, 1),
+      to: current ? today : LocalDate(year, 12, 31),
+      today: today,
+      rates: rates,
+      inEuro: inEuro,
+    );
+    if (earnings == null) return null;
+    years.add(
       YearEarnings(
         year: year,
-        earned: earned[year]!,
-        complete: year < today.year,
+        earned: earnings.earned,
+        growth: earnings.growth,
+        complete: !current,
       ),
-  ];
+    );
+  }
+  return years;
 }

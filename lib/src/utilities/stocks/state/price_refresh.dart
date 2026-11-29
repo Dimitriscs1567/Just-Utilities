@@ -60,6 +60,12 @@ class PriceRefresher extends Notifier<PriceRefreshState> {
   Future<void> refresh() =>
       _running ??= _refresh().whenComplete(() => _running = null);
 
+  /// Drops what the last refresh said failed (its stocks are gone).
+  void forgetFailures() => state = PriceRefreshState(
+    running: state.running,
+    finishedAt: state.finishedAt,
+  );
+
   Future<void> _refresh() async {
     state = PriceRefreshState(
       running: true,

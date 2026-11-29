@@ -1,10 +1,12 @@
 import 'package:material_ui/material_ui.dart';
 
-/// Asks before deleting something; true when the user chose Delete.
+/// Asks before deleting something; true when the user chose [action]
+/// (Delete, or e.g. Remove).
 Future<bool> confirmDelete(
   BuildContext context, {
   required String title,
   required String message,
+  String action = 'Delete',
 }) async {
   final confirmed = await showDialog<bool>(
     context: context,
@@ -21,7 +23,7 @@ Future<bool> confirmDelete(
             foregroundColor: Theme.of(context).colorScheme.error,
           ),
           onPressed: () => Navigator.pop(context, true),
-          child: const Text('Delete'),
+          child: Text(action),
         ),
       ],
     ),

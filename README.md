@@ -3,8 +3,13 @@
 Everyday utilities in one Flutter app, for Android, iOS, web, Windows, macOS
 and Linux.
 
-The home screen is a grid of utilities; each opens full screen and back leads
-home. Settings has the theme (System, Light or Dark).
+The home screen starts empty, with only an **Add** tile: it opens a list of
+every utility, where you tick the ones you use and add them (those already
+on home are greyed out). Each tile opens its utility full screen, and back
+leads home. A tile's ⋮ menu moves it left or right, or removes it from home,
+which deletes everything that utility keeps on the device (it asks first;
+export a backup before if you want to keep it). Settings has the theme
+(System, Light or Dark) and the backup.
 
 ## Utilities
 
@@ -26,15 +31,20 @@ Tracks stock purchases and how they're doing, per stock and overall:
   return, or a fixed yearly rate you choose, with optional monthly
   contributions),
 - charts you pick, arrange and give a period, on the overview and on each
-  stock: value vs invested, profit % over time, price with your buys,
-  profit per buy, yearly earnings, allocation, projections,
-- what you earned in each calendar year, per stock and overall,
+  stock: value vs invested, profit % over time (with what the period
+  earned, in money and as the investment's own return), price with your
+  buys, profit per buy, yearly earnings, allocation, projections,
+- what you earned in each calendar year, per stock and overall, with the
+  investment's own return in it (time-weighted, as funds report a year: for
+  one stock, its price change over the year, or from your first buy),
 - backup export/import to move data between devices (see [Backup](#backup)).
 
 The overview shows every stock together and each stock, with its charts and
 projections; each stock's page has its own charts, projections and
-purchases. Prices refresh at every start, with the refresh button or by
-pulling down. Tap Edit above the charts to add, remove or reorder them.
+purchases. A screen starts with no charts and no projections: **Add chart**
+and **Add projection** stand in their place until you add one. Prices
+refresh at every start, with the refresh button or by pulling down. Tap
+Edit above the charts to add, remove or reorder them.
 Numbers are written the way the device's region writes them; dates in
 English.
 
@@ -53,12 +63,14 @@ Settings → Backup has two rows:
   this device doesn't have (stocks are matched by their symbol) and never
   removes or changes anything here: something edited here keeps its edit,
   and something deleted here comes back if the backup still has it. A
-  chart is left out when its screen already shows that kind.
+  chart is left out when its screen already shows that kind. A utility the
+  import adds something to is put on home.
 
-Backup files, the database and the preferences each carry a format version
-(1 for now). When a format changes, its version goes up and the app
-migrates the older ones; an app older than a backup refuses it and asks to
-be updated.
+Backup files, the database and the preferences each carry a format version:
+backups and the database are at 1, the preferences at 2 (which added the
+home list; preferences from before it put on home every utility that has
+data). When a format changes, its version goes up and the app migrates the
+older ones; an app older than a backup refuses it and asks to be updated.
 
 ## Getting started
 
@@ -153,8 +165,9 @@ lib/src/backup/          the backup file, export and import
 lib/src/core/            preferences, database, dates, formats, ids
 lib/src/routing/         go_router routes
 lib/src/theme/           colors and component styles
-lib/src/ui/              home, settings
-lib/src/utilities/       one folder per utility (stocks/)
+lib/src/ui/              home, add utilities, settings
+lib/src/utilities/       the list of utilities, the home list, and one
+                         folder per utility (stocks/)
 test/                    tests
 tool/app_icon/           icon generator
 web_dev_config.yaml      dev server proxy for /yahoo/

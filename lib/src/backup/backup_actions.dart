@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/local_date.dart';
 import '../core/today.dart';
+import '../utilities/home_utilities.dart';
 import '../utilities/utility.dart';
 import 'backup_file.dart';
 import 'backup_files.dart';
@@ -53,42 +54,65 @@ class BackupActions {
     return bytes == null ? null : read(bytes);
   }
 
-  /// What importing the backup in [bytes] would do.
+  /// What importing the backup in [bytes] would do. Once imported, each
+  /// utility it added something to is put on home, so no data is on the
+  /// device without its tile.
   Future<PendingImport> read(List<int> bytes) async {
     final backup = BackupFile.decode(bytes);
     final sections = _ref.read(backupSectionsProvider);
+    final home = _ref.read(homeUtilitiesProvider.notifier);
     return PendingImport(
       madeAt: backup.exportedAt,
-      sections: [
+      sections: {
         for (final section in sections)
-          await section.plan(backup.parts[section.key]),
-      ],
+          section.key: await section.plan(backup.parts[section.key]),
+      },
+      onImported: home.addIds,
     );
   }
 }
 
 /// A backup that has been read and waits for the user's go-ahead.
 class PendingImport {
-  const PendingImport({required this.madeAt, required this.sections});
+  const PendingImport({
+    required this.madeAt,
+    required this.sections,
+    this.onImported,
+  });
 
   /// When it was exported; null if the file doesn't say.
   final DateTime? madeAt;
-  final List<SectionImport> sections;
 
-  bool get isEmpty => sections.every((section) => section.isEmpty);
+  /// Each utility's part, by its key (the utility's id).
+  final Map<String, SectionImport> sections;
 
-  List<String> get adds => [for (final section in sections) ...section.adds];
+  /// Told, after [apply], the keys of the parts that added something.
+  final Future<void> Function(Set<String> keys)? onImported;
+
+  bool get isEmpty => sections.values.every((section) => section.isEmpty);
+
+  List<String> get adds => [
+    for (final section in sections.values) ...section.adds,
+  ];
 
   List<String> get alreadyHere => [
-    for (final section in sections) ...section.alreadyHere,
+    for (final section in sections.values) ...section.alreadyHere,
   ];
 
   List<String> get leftOut => [
-    for (final section in sections) ...section.leftOut,
+    for (final section in sections.values) ...section.leftOut,
   ];
 
   /// Imports it, and says what it added: "2 purchases", "1 chart".
-  Future<List<String>> apply() async => [
-    for (final section in sections) ...await section.apply(),
-  ];
+  Future<List<String>> apply() async {
+    final added = <String>[];
+    final keys = <String>{};
+    for (final MapEntry(:key, value: section) in sections.entries) {
+      final parts = await section.apply();
+      if (parts.isNotEmpty) keys.add(key);
+      added.addAll(parts);
+    }
+    if (keys.isNotEmpty) await onImported?.call(keys);
+    return added;
+  }
 }

@@ -34,16 +34,21 @@ class TestApp {
   final Database database;
 }
 
-/// Starts the real app on in-memory preferences (holding [preferences]) and
-/// an in-memory database filled by [seed] (and prepared as `main()` does),
-/// with numbers written the
-/// `en_US` way. Yahoo and the ECB rates go to [yahoo] and [fx]; without
-/// them, any request fails the test. Backups are shared to and picked from
-/// [backupFiles]. [location] is where it opens; [tall]
-/// makes the window 800 × 2400, so long pages are built all the way down.
+/// Starts the real app on in-memory preferences and an in-memory database
+/// filled by [seed], both loaded and prepared as `main()` does, with numbers
+/// written the `en_US` way. The preferences are current ones with [home]
+/// (ids) on home, Stocks by default, overlaid with [preferences]; with
+/// [home] null they're only [preferences] (none: a new install). Yahoo and
+/// the ECB rates go to [yahoo] and [fx]; without them, any request fails
+/// the test. Backups are shared to and picked from [backupFiles].
+/// [utilities] replaces the app's list of utilities on its screens.
+/// [location] is where it opens; [tall] makes the window 800 × 2400, so
+/// long pages are built all the way down.
 Future<TestApp> pumpApp(
   WidgetTester tester, {
   Map<String, Object> preferences = const {},
+  List<String>? home = const ['stocks'],
+  List<Utility>? utilities,
   Future<void> Function(Database db)? seed,
   http.Client? yahoo,
   http.Client? fx,
@@ -57,13 +62,18 @@ Future<TestApp> pumpApp(
     addTearDown(tester.view.reset);
   }
   SharedPreferencesAsyncPlatform.instance =
-      InMemorySharedPreferencesAsync.withData(preferences);
-  final appPreferences = await AppPreferences.load();
-  final database = (await tester.runAsync(() async {
+      InMemorySharedPreferencesAsync.withData({
+        if (home != null) ...{'version': AppPreferences.version, 'home': home},
+        ...preferences,
+      });
+  final (appPreferences, database) = (await tester.runAsync(() async {
     final db = await newDatabaseFactoryMemory().openDatabase('test.db');
     await seed?.call(db);
+    final loaded = await AppPreferences.load(
+      utilitiesWithData: () => utilitiesWithData(db),
+    );
     await prepareUtilities(db);
-    return db;
+    return (loaded, db);
   }))!;
   addTearDown(database.close);
   await tester.pumpWidget(
@@ -83,6 +93,7 @@ Future<TestApp> pumpApp(
           Frankfurter(client: fx ?? offlineClient),
         ),
         backupFilesProvider.overrideWithValue(backupFiles ?? FakeBackupFiles()),
+        if (utilities != null) utilitiesProvider.overrideWithValue(utilities),
       ],
       child: const JustUtilitiesApp(),
     ),

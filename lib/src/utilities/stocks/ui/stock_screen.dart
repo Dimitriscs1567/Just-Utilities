@@ -14,8 +14,7 @@ import '../domain/stock.dart';
 import '../state/price_refresh.dart';
 import '../state/providers.dart';
 import '../state/stock_actions.dart';
-import 'widgets/charts_section.dart';
-import 'widgets/projections_card.dart';
+import 'widgets/charts_and_projections.dart';
 import 'widgets/purchase_row.dart';
 import 'widgets/refresh_status.dart';
 
@@ -117,16 +116,10 @@ class _StockScreenState extends ConsumerState<StockScreen> {
               const SizedBox(height: 16),
               _Stats(holding: holding),
               const SizedBox(height: 16),
-              ChartsSection(
+              ChartsAndProjections(
                 scope: ChartScope.stock(stockId),
                 currency: stock.currency,
                 holding: holding,
-              ),
-              const SizedBox(height: 16),
-              ProjectionsCard(
-                scope: ChartScope.stock(stockId),
-                currency: stock.currency,
-                ticker: stock.ticker,
               ),
               const SizedBox(height: 16),
               _Purchases(holding: holding),
