@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../models/local_date.dart';
+import '../../../models/year_month.dart';
 import '../../../providers/formats_providers.dart';
 
 /// One line of a [DateLineChart].
@@ -54,6 +55,7 @@ class DateLineChart extends ConsumerWidget {
     required this.value,
     this.horizontalLines = const [],
     this.height = 180,
+    this.monthly = false,
     super.key,
   });
 
@@ -63,6 +65,10 @@ class DateLineChart extends ConsumerWidget {
   final String Function(double value, {required bool axis}) value;
   final List<HorizontalLine> horizontalLines;
   final double height;
+
+  /// Whether the points are months (each on its first day): the dates
+  /// below are months, and a touched point says its month (Oct 2026).
+  final bool monthly;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -92,7 +98,7 @@ class DateLineChart extends ConsumerWidget {
     final pad = maxY == minY ? (maxY.abs() * 0.05 + 1) : (maxY - minY) * 0.08;
     minY -= pad;
     maxY += pad;
-    final short = maxX - minX <= 120;
+    final short = !monthly && maxX - minX <= 120;
     final small = theme.textTheme.bodySmall?.copyWith(
       color: theme.colorScheme.onSurfaceVariant,
       fontSize: 11,
@@ -159,7 +165,10 @@ class DateLineChart extends ConsumerWidget {
                 for (final (index, spot) in spots.indexed)
                   LineTooltipItem(
                     [
-                      if (index == 0) formats.date(_date(spot.x)),
+                      if (index == 0)
+                        monthly
+                            ? formats.month(YearMonth.of(_date(spot.x)))
+                            : formats.date(_date(spot.x)),
                       '${lines[spot.barIndex].label}: '
                           '${value(spot.y, axis: false)}',
                     ].join('\n'),

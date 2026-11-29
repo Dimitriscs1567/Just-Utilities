@@ -63,3 +63,14 @@ double? toEuro(double amount, String currency, FxRates? rates) {
   if (perEuro == null || perEuro == 0) return null;
   return amount / perEuro;
 }
+
+/// [amount] in [from] converted to [to] with [rates], through the euro; a
+/// currency needs no rate to itself. Null when a rate is missing.
+double? convertMoney(double amount, String from, String to, FxRates? rates) {
+  if (from == to) return amount;
+  final euros = toEuro(amount, from, rates);
+  if (euros == null || to == 'EUR') return euros;
+  final perEuro = rates?.perEuro[to];
+  if (perEuro == null || perEuro == 0) return null;
+  return euros * perEuro;
+}

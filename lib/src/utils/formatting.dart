@@ -1,6 +1,7 @@
 import 'package:intl/intl.dart';
 
 import '../models/local_date.dart';
+import '../models/year_month.dart';
 
 /// How amounts, percentages, shares and dates are written: numbers in
 /// [locale]'s format, dates in English.
@@ -23,6 +24,7 @@ class Formats {
   final NumberFormat _shares;
   final NumberFormat _input;
   final _currencies = <String, NumberFormat>{};
+  final _wholeCurrencies = <String, NumberFormat>{};
 
   static final _date = DateFormat('d MMM y', 'en_US');
   static final _dayMonth = DateFormat('d MMM', 'en_US');
@@ -35,6 +37,26 @@ class Formats {
   /// [money] with + or − in front.
   String signedMoney(double value, String currency) =>
       _sign(value) + money(value.abs(), currency);
+
+  /// An amount in whole units of [currency], the region's way: 454 000 kr,
+  /// €3,000.
+  String wholeMoney(double value, String currency) =>
+      _minus(_wholeCurrency(currency).format(value.roundToDouble() + 0.0));
+
+  /// [wholeMoney] with + or − in front (none for what rounds to 0).
+  String signedWholeMoney(double value, String currency) {
+    final rounded = value.roundToDouble() + 0.0;
+    return _sign(rounded) + wholeMoney(rounded.abs(), currency);
+  }
+
+  NumberFormat _wholeCurrency(String currency) => _wholeCurrencies.putIfAbsent(
+    currency,
+    () => NumberFormat.simpleCurrency(
+      locale: locale,
+      name: currency,
+      decimalDigits: 0,
+    ),
+  );
 
   /// The currency's symbol in this region (€, $, £; the code when it has
   /// none).
@@ -51,6 +73,15 @@ class Formats {
   /// [percent] with + or − in front.
   String signedPercent(double fraction) =>
       _sign(fraction) + percent(fraction.abs());
+
+  /// A fraction as a percentage with one decimal: 0.2807 is 28.1%.
+  String shortPercent(double fraction) =>
+      _minus(_shortPercent.format(fraction));
+
+  late final _shortPercent = NumberFormat.decimalPercentPattern(
+    locale: locale,
+    decimalDigits: 1,
+  );
 
   /// A yearly rate with only the decimals it needs: 8%, 7.5%, 15.28%.
   String rate(double fraction) => _minus(_rate.format(fraction));
@@ -91,6 +122,17 @@ class Formats {
   /// Nov 2026.
   String monthYear(LocalDate date) => _monthYearLong.format(date.startUtc);
 
+  /// Oct 2026.
+  String month(YearMonth month) => monthYear(month.firstDay);
+
+  /// October 2026.
+  String longMonth(YearMonth month) =>
+      _longMonthYear.format(month.firstDay.startUtc);
+
+  /// Oct.
+  String monthName(YearMonth month) =>
+      _monthName.format(month.firstDay.startUtc);
+
   late final _whole = NumberFormat.decimalPatternDigits(
     locale: locale,
     decimalDigits: 0,
@@ -98,6 +140,8 @@ class Formats {
   late final _wholePercent = NumberFormat.percentPattern(locale);
   static final _monthYear = DateFormat('MMM yy', 'en_US');
   static final _monthYearLong = DateFormat('MMM y', 'en_US');
+  static final _longMonthYear = DateFormat('MMMM y', 'en_US');
+  static final _monthName = DateFormat('MMM', 'en_US');
 
   /// A time in the device's 12- or 24-hour style: 09:14 or 9:14 AM.
   String time(DateTime time, {required bool use24h}) =>

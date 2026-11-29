@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../models/chart_period.dart';
 import '../../../models/chart_spec.dart';
 import '../../../models/projection_math.dart';
 import '../../../providers/formats_providers.dart';

@@ -1,12 +1,12 @@
-import '../models/fx_rates.dart';
 import '../models/price_history.dart';
 import '../models/quote.dart';
 import '../models/split.dart';
 import '../services/database/app_database.dart';
 
-/// What the refreshes fetched, kept so the app shows the last prices
-/// offline: quotes, daily closes and splits per symbol, and the ECB rates.
-/// All of it can be fetched again, so it isn't part of a backup.
+/// What Stocks' refreshes fetched, kept so the app shows the last prices
+/// offline: quotes, daily closes and splits per symbol (the ECB rates are
+/// shared: `ExchangeRates`). All of it can be fetched again, so it isn't
+/// part of a backup.
 class PriceCache {
   PriceCache(this._db);
 
@@ -15,8 +15,6 @@ class PriceCache {
   static const _quotes = Collection<String>('quotes');
   static const _history = Collection<String>('priceHistory');
   static const _splits = Collection<String>('splits');
-  static const _fxRates = Collection<String>('fxRates');
-  static const _latestRates = 'latest';
 
   /// The latest quote of every symbol, by symbol.
   Stream<Map<String, Quote>> watchQuotes() => _db
@@ -69,12 +67,11 @@ class PriceCache {
     await session.put(_splits, quote.symbol, Split.listToJson(splits));
   });
 
-  /// Drops everything fetched: quotes, histories, splits and rates.
+  /// Drops everything fetched for Stocks: quotes, histories and splits.
   Future<void> deleteAll() => _db.transaction((session) async {
     await session.deleteWhere(_quotes);
     await session.deleteWhere(_history);
     await session.deleteWhere(_splits);
-    await session.deleteWhere(_fxRates);
   });
 
   /// Removes everything kept for [symbol] (when no stock uses it anymore).
@@ -83,11 +80,4 @@ class PriceCache {
     await session.delete(_history, symbol);
     await session.delete(_splits, symbol);
   });
-
-  Stream<FxRates?> watchFxRates() => _db
-      .watchRecord(_fxRates, _latestRates)
-      .map((json) => json == null ? null : FxRates.fromJson(json));
-
-  Future<void> saveFxRates(FxRates rates) =>
-      _db.put(_fxRates, _latestRates, rates.toJson());
 }

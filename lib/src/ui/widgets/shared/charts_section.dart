@@ -1,15 +1,28 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../models/chart_period.dart';
 import '../../../models/chart_spec.dart';
 import '../../../models/holdings.dart';
 import '../../../providers/stock_actions.dart';
 import '../../../providers/stocks_providers.dart';
 import 'allocation_chart.dart';
+import 'charts_editor.dart';
 import 'projections_chart.dart';
 import 'purchase_charts.dart';
 import 'value_charts.dart';
 import 'yearly_earnings_chart.dart';
+
+/// The kinds of chart [scope]'s screen can still add: available there and
+/// not on it yet (one of each kind).
+List<ChartChoice<ChartKind>> _choices(
+  ChartScope scope,
+  List<ChartSpec> charts,
+) => [
+  for (final kind in ChartKind.values)
+    if (kind.availableFor(scope) && !charts.any((chart) => chart.kind == kind))
+      ChartChoice(kind: kind, title: kind.title, description: kind.description),
+];
 
 /// Lets the user pick a kind of chart that [scope]'s screen doesn't show
 /// yet, and adds it after [charts].
@@ -20,42 +33,14 @@ Future<void> addChart(
   List<ChartSpec> charts,
 ) async {
   final actions = ref.read(stockActionsProvider);
-  final present = {for (final chart in charts) chart.kind};
-  final kinds = [
-    for (final kind in ChartKind.values)
-      if (kind.availableFor(scope) && !present.contains(kind)) kind,
-  ];
-  final picked = await showModalBottomSheet<ChartKind>(
-    context: context,
-    showDragHandle: true,
-    builder: (context) => SafeArea(
-      child: ListView(
-        shrinkWrap: true,
-        children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(24, 0, 24, 8),
-            child: Text(
-              'Add a chart',
-              style: Theme.of(context).textTheme.titleMedium,
-            ),
-          ),
-          for (final kind in kinds)
-            ListTile(
-              title: Text(kind.title),
-              subtitle: Text(kind.description),
-              onTap: () => Navigator.pop(context, kind),
-            ),
-        ],
-      ),
-    ),
-  );
+  final picked = await pickChart(context, _choices(scope, charts));
   if (picked == null) return;
   await actions.saveCharts(scope, [...charts, newChart(picked)]);
 }
 
-/// A screen's charts under a "Charts" heading. Edit turns them into a list
-/// to drag, remove from and add to, until Done.
-class ChartsSection extends ConsumerStatefulWidget {
+/// A Stocks screen's charts (the overview's, or a stock's), in the shared
+/// [ChartsEditor].
+class ChartsSection extends ConsumerWidget {
   const ChartsSection({
     required this.scope,
     required this.currency,
@@ -72,96 +57,22 @@ class ChartsSection extends ConsumerStatefulWidget {
   final StockHolding? holding;
 
   @override
-  ConsumerState<ChartsSection> createState() => _ChartsSectionState();
-}
-
-class _ChartsSectionState extends ConsumerState<ChartsSection> {
-  bool _editing = false;
-
-  ChartScope get _scope => widget.scope;
-
-  void _save(List<ChartSpec> charts) =>
-      ref.read(stockActionsProvider).saveCharts(_scope, charts);
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
+  Widget build(BuildContext context, WidgetRef ref) {
     final charts =
-        ref.watch(chartSpecsProvider(_scope)).value ?? const <ChartSpec>[];
-    final canAdd = ChartKind.values.any(
-      (kind) => kind.availableFor(_scope) && !charts.any((c) => c.kind == kind),
-    );
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Row(
-          children: [
-            Expanded(child: Text('Charts', style: theme.textTheme.titleMedium)),
-            TextButton(
-              onPressed: () => setState(() => _editing = !_editing),
-              child: Text(_editing ? 'Done' : 'Edit'),
-            ),
-          ],
-        ),
-        if (_editing) ...[
-          ReorderableListView(
-            shrinkWrap: true,
-            physics: const NeverScrollableScrollPhysics(),
-            buildDefaultDragHandles: false,
-            // [to] is already the index after removing the moved chart.
-            onReorderItem: (from, to) {
-              final reordered = [...charts];
-              final moved = reordered.removeAt(from);
-              reordered.insert(to, moved);
-              _save(reordered);
-            },
-            children: [
-              for (final (index, chart) in charts.indexed)
-                Padding(
-                  key: ValueKey(chart.uuid),
-                  padding: const EdgeInsets.only(bottom: 8),
-                  child: Card(
-                    child: ListTile(
-                      leading: ReorderableDragStartListener(
-                        index: index,
-                        child: const Icon(Icons.drag_indicator),
-                      ),
-                      title: Text(
-                        chart.kind.hasPeriod
-                            ? '${chart.kind.title} · ${chart.period.label}'
-                            : chart.kind.title,
-                      ),
-                      trailing: IconButton(
-                        tooltip: 'Remove ${chart.kind.title}',
-                        icon: Icon(Icons.close, color: theme.colorScheme.error),
-                        onPressed: () => _save([...charts]..removeAt(index)),
-                      ),
-                    ),
-                  ),
-                ),
-            ],
-          ),
-          if (canAdd)
-            OutlinedButton.icon(
-              onPressed: () => addChart(context, ref, _scope, charts),
-              icon: const Icon(Icons.add),
-              label: const Text('Add chart'),
-            ),
-        ] else
-          for (final (index, chart) in charts.indexed) ...[
-            if (index > 0) const SizedBox(height: 12),
-            _ChartCard(
-              chart: chart,
-              body: _body(chart),
-              onPeriod: (period) {
-                final changed = [...charts];
-                changed[index] = chart.withPeriod(period);
-                _save(changed);
-              },
-            ),
-          ],
-      ],
+        ref.watch(chartSpecsProvider(scope)).value ?? const <ChartSpec>[];
+    return ChartsEditor<ChartSpec, ChartKind>(
+      charts: charts,
+      describe: (chart) => EditableChart(
+        id: chart.uuid,
+        title: chart.kind.title,
+        period: chart.kind.hasPeriod ? chart.period : null,
+        body: _body(chart),
+      ),
+      choices: _choices(scope, charts),
+      create: newChart,
+      withPeriod: (chart, period) => chart.withPeriod(period),
+      onSave: (charts) =>
+          ref.read(stockActionsProvider).saveCharts(scope, charts),
     );
   }
 
@@ -169,32 +80,32 @@ class _ChartsSectionState extends ConsumerState<ChartsSection> {
     final period = chart.period;
     return switch (chart.kind) {
       ChartKind.valueVsInvested => ValueVsInvestedChart(
-        scope: _scope,
+        scope: scope,
         period: period,
-        currency: widget.currency,
+        currency: currency,
       ),
       ChartKind.profitOverTime => ProfitOverTimeChart(
-        scope: _scope,
+        scope: scope,
         period: period,
-        currency: widget.currency,
+        currency: currency,
       ),
-      ChartKind.priceWithBuys => switch (widget.holding) {
+      ChartKind.priceWithBuys => switch (holding) {
         final holding? => PriceWithBuysChart(holding: holding, period: period),
         null => const SizedBox.shrink(),
       },
       ChartKind.profitPerBuy => _ProfitPerBuy(
-        scope: _scope,
-        holding: widget.holding,
+        scope: scope,
+        holding: holding,
         period: period,
       ),
       ChartKind.yearlyEarnings => YearlyEarningsChart(
-        scope: _scope,
-        currency: widget.currency,
+        scope: scope,
+        currency: currency,
       ),
       ChartKind.allocation => const AllocationChart(),
       ChartKind.projections => ProjectionsChart(
-        scope: _scope,
-        currency: widget.currency,
+        scope: scope,
+        currency: currency,
       ),
     };
   }
@@ -230,77 +141,6 @@ class _ProfitPerBuy extends ConsumerWidget {
       holdings: portfolio.counted,
       total: portfolio.profitFraction,
       period: period,
-    );
-  }
-}
-
-/// A chart in a card: its title, its period (when it has one) and the
-/// chart.
-class _ChartCard extends StatelessWidget {
-  const _ChartCard({
-    required this.chart,
-    required this.body,
-    required this.onPeriod,
-  });
-
-  final ChartSpec chart;
-  final Widget body;
-  final ValueChanged<ChartPeriod> onPeriod;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 8, 12, 16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    chart.kind.title,
-                    style: theme.textTheme.titleSmall,
-                  ),
-                ),
-                if (chart.kind.hasPeriod)
-                  PopupMenuButton<ChartPeriod>(
-                    tooltip: 'Period of ${chart.kind.title}',
-                    initialValue: chart.period,
-                    onSelected: onPeriod,
-                    itemBuilder: (context) => [
-                      for (final period in ChartPeriod.values)
-                        PopupMenuItem(value: period, child: Text(period.label)),
-                    ],
-                    child: Padding(
-                      padding: const EdgeInsets.all(8),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Text(
-                            chart.period.label,
-                            style: theme.textTheme.bodyMedium?.copyWith(
-                              color: theme.colorScheme.onSurfaceVariant,
-                            ),
-                          ),
-                          Icon(
-                            Icons.arrow_drop_down,
-                            color: theme.colorScheme.onSurfaceVariant,
-                          ),
-                        ],
-                      ),
-                    ),
-                  )
-                else
-                  const SizedBox(height: 40),
-              ],
-            ),
-            const SizedBox(height: 4),
-            body,
-          ],
-        ),
-      ),
     );
   }
 }

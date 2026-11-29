@@ -1,9 +1,9 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../models/chart_period.dart';
 import '../models/chart_series.dart';
 import '../models/chart_spec.dart';
 import '../models/earnings.dart';
-import '../models/fx_rates.dart';
 import '../models/holdings.dart';
 import '../models/price_history.dart';
 import '../models/projection.dart';
@@ -15,9 +15,9 @@ import '../models/stock.dart';
 import '../models/yearly_earnings.dart';
 import '../repositories/price_cache.dart';
 import '../repositories/stocks_repository.dart';
-import '../services/prices/frankfurter.dart';
 import '../services/prices/yahoo_finance.dart';
 import 'database_provider.dart';
+import 'exchange_rates_providers.dart';
 import 'today_providers.dart';
 
 final stocksRepositoryProvider = Provider<StocksRepository>(
@@ -32,12 +32,6 @@ final yahooFinanceProvider = Provider<YahooFinance>((ref) {
   final yahoo = YahooFinance();
   ref.onDispose(yahoo.close);
   return yahoo;
-});
-
-final frankfurterProvider = Provider<Frankfurter>((ref) {
-  final frankfurter = Frankfurter();
-  ref.onDispose(frankfurter.close);
-  return frankfurter;
 });
 
 /// Stocks in the order they were added.
@@ -58,12 +52,6 @@ final quotesProvider = StreamProvider<Map<String, Quote>>(
 /// Every symbol's splits, by symbol.
 final splitsProvider = StreamProvider<Map<String, List<Split>>>(
   (ref) => ref.watch(priceCacheProvider).watchSplits(),
-);
-
-/// The latest ECB rates; null until first fetched (only needed for stocks
-/// that aren't in euros).
-final fxRatesProvider = StreamProvider<FxRates?>(
-  (ref) => ref.watch(priceCacheProvider).watchFxRates(),
 );
 
 /// A symbol's daily closes.

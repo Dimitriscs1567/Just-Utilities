@@ -9,6 +9,7 @@ import 'package:just_utilities/src/models/purchase.dart';
 import 'package:just_utilities/src/models/split.dart';
 import 'package:just_utilities/src/models/stock.dart';
 import 'package:just_utilities/src/providers/database_provider.dart';
+import 'package:just_utilities/src/providers/exchange_rates_providers.dart';
 import 'package:just_utilities/src/providers/price_refresh.dart';
 import 'package:just_utilities/src/providers/stocks_providers.dart';
 import 'package:just_utilities/src/services/database/app_database.dart';

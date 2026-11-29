@@ -48,23 +48,54 @@ Edit above the charts to add, remove or reorder them.
 Numbers are written the way the device's region writes them; dates in
 English.
 
+### Finances
+
+Month by month: what's in the bank at the end of each month, and the
+salary.
+
+- **Savings** tab: add your balance at the end of each month (one a
+  month); what changed since the balance before is what the month saved. A
+  month can be marked a **one-off** (with an optional note, like buying a
+  flat): it's left out of the savings figures (savings per month and per
+  year, averages, the share of net pay), while the balance line keeps it.
+  The card shows the latest balance and what its month added, this year's
+  savings (a month on average, and as a share of net pay), and a month on
+  average since the first balance.
+- **Salary** tab: add each month's net and gross pay (one a month); the tax
+  is gross − net. The card shows the latest month, this year and everything
+  since the first salary; a total's tax % is its tax over its gross.
+- Every amount is in **SEK or EUR**, picked in its form (the last one used
+  comes first). The chip on the app bar sets the currency of the totals,
+  changes and charts; amounts in the other currency are converted at
+  today's ECB rate, fetched when needed. The lists show each amount as it
+  was typed.
+- Charts you pick, arrange and give a period, on each tab: balance over
+  time, savings per month, savings per year, share of net pay saved; salary
+  over time (net and gross), tax % over time, salary per year. Like in
+  Stocks, a tab starts with none: **Add chart** stands in their place.
+- Edit or delete a balance or salary from its ⋮ menu.
+
 ## Backup
 
 Settings → Backup has two rows:
 
 - **Export backup** shares one JSON file with everything
-  (`just_utilities_backup_<date>.json`): stocks, purchases, charts and
-  projections. It opens the share sheet (Drive, mail, Quick Share or
+  (`just_utilities_backup_<date>.json`): Stocks' stocks, purchases, charts
+  and projections, and Finances' balances, salaries, charts and currency of
+  the totals. It opens the share sheet (Drive, mail, Quick Share or
   AirDrop, Files, …); Linux, whose share sheet can't take files, opens a
   Save dialog, and a browser that can't share files downloads it. Prices
   aren't in the file: they're fetched again.
 - **Import backup** picks such a file and, before changing anything, says
-  what it will add. It adds every purchase, chart and projection whose id
-  this device doesn't have (stocks are matched by their symbol) and never
-  removes or changes anything here: something edited here keeps its edit,
-  and something deleted here comes back if the backup still has it. A
-  chart is left out when its screen already shows that kind. A utility the
-  import adds something to is put on home.
+  what it will add. It adds every purchase, chart, projection, balance and
+  salary whose id this device doesn't have (stocks are matched by their
+  symbol) and never removes or changes anything here: something edited
+  here keeps its edit, and something deleted here comes back if the backup
+  still has it. A chart is left out when its screen or tab already shows
+  that kind, and a balance or salary when this device has another one for
+  its month. The backup's currency of the totals is taken only when this
+  device hasn't picked one. A utility the import adds something to is put
+  on home.
 
 Backup files and the database each carry a format version: backups are at
 1, the database at 2 (which added the home list; a database from before it
@@ -88,8 +119,8 @@ flutter test
 ```
 
 Data is stored on each device (sembast: a file in the app support directory,
-IndexedDB on web), the home list included; only the theme is kept with
-shared_preferences.
+IndexedDB on web), the home list and the latest ECB rates included; only the
+theme is kept with shared_preferences.
 
 ### Android release APKs
 
@@ -175,7 +206,8 @@ lib/src/services/database/       the database: the only folder that knows
                                  which engine it is (sembast), and its
                                  migrations
 lib/src/services/backup/         backup files: format, migrations, sharing
-lib/src/services/prices/         Yahoo Finance and the ECB rates
+lib/src/services/prices/         Yahoo Finance and the ECB rates (Stocks'
+                                 overall, Finances' totals)
 lib/src/services/routing/        go_router routes
 lib/src/ui/screens/              every screen
 lib/src/ui/widgets/shared/       widgets used by more than one screen

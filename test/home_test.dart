@@ -17,7 +17,7 @@ final notes = Utility(
   deleteData: (ref) async {},
 );
 
-final stocks = utilities.single;
+final stocks = utilities.firstWhere((utility) => utility.id == 'stocks');
 
 void main() {
   test('a utility on home is the record {"order": n} under its id', () {

@@ -1,4 +1,5 @@
-import 'backup_file.dart';
+import 'backup_json.dart';
+import 'chart_period.dart';
 import 'chart_spec.dart';
 import 'local_date.dart';
 import 'projection.dart';
@@ -138,81 +139,81 @@ class StocksBackup {
   /// isn't what a backup holds. A uuid (or a symbol) that comes twice is
   /// taken once.
   factory StocksBackup.fromJson(Object? json) {
-    final part = _map(json);
+    final part = readMap(json);
     final stocks = <String, Stock>{};
-    for (final item in _list(part, 'stocks')) {
-      final stock = _map(item);
-      final symbol = _string(stock, 'symbol');
+    for (final item in readList(part, 'stocks')) {
+      final stock = readMap(item);
+      final symbol = readString(stock, 'symbol');
       stocks.putIfAbsent(
         symbol,
         () => Stock(
           symbol: symbol,
-          name: _text(stock, 'name'),
-          exchange: _text(stock, 'exchange'),
-          currency: _string(stock, 'currency'),
+          name: readText(stock, 'name'),
+          exchange: readText(stock, 'exchange'),
+          currency: readString(stock, 'currency'),
         ),
       );
     }
     String? symbolIn(Map<String, Object?> item) {
-      final symbol = _optionalString(item, 'stock');
-      if (symbol != null && !stocks.containsKey(symbol)) _damaged();
+      final symbol = readOptionalString(item, 'stock');
+      if (symbol != null && !stocks.containsKey(symbol)) damaged();
       return symbol;
     }
 
     final purchases = <String, BackupPurchase>{};
-    for (final element in _list(part, 'purchases')) {
-      final item = _map(element);
-      final uuid = _string(item, 'uuid');
+    for (final element in readList(part, 'purchases')) {
+      final item = readMap(element);
+      final uuid = readString(item, 'uuid');
       purchases.putIfAbsent(
         uuid,
         () => BackupPurchase(
           uuid: uuid,
-          symbol: symbolIn(item) ?? _damaged(),
-          date: _date(item, 'date'),
-          amount: _positive(item, 'amount'),
-          shares: _positive(item, 'shares'),
+          symbol: symbolIn(item) ?? damaged(),
+          date: readDate(item, 'date'),
+          amount: readPositive(item, 'amount'),
+          shares: readPositive(item, 'shares'),
         ),
       );
     }
     final charts = <String, BackupChart>{};
-    for (final element in _list(part, 'charts')) {
-      final item = _map(element);
-      final uuid = _string(item, 'uuid');
+    for (final element in readList(part, 'charts')) {
+      final item = readMap(element);
+      final uuid = readString(item, 'uuid');
       charts.putIfAbsent(
         uuid,
         () => BackupChart(
           symbol: symbolIn(item),
           chart: ChartSpec(
-            _named(ChartKind.values, item['kind']),
+            readNamed(ChartKind.values, item['kind']),
             uuid: uuid,
-            period: _named(ChartPeriod.values, item['period']),
+            period: readNamed(ChartPeriod.values, item['period']),
           ),
         ),
       );
     }
     final projections = <String, BackupProjection>{};
-    for (final element in _list(part, 'projections')) {
-      final item = _map(element);
-      final uuid = _string(item, 'uuid');
+    for (final element in readList(part, 'projections')) {
+      final item = readMap(element);
+      final uuid = readString(item, 'uuid');
       projections.putIfAbsent(
         uuid,
         () => BackupProjection(
           symbol: symbolIn(item),
           projection: Projection(
             uuid: uuid,
-            name: _text(item, 'name'),
-            targetDate: _date(item, 'targetDate'),
-            method: _named(GrowthMethod.values, item['method']),
+            name: readText(item, 'name'),
+            targetDate: readDate(item, 'targetDate'),
+            method: readNamed(GrowthMethod.values, item['method']),
             fixedRate: switch (item['fixedRate']) {
               null => null,
               final num rate when rate.isFinite => rate.toDouble(),
-              _ => _damaged(),
+              _ => damaged(),
             },
             monthly: switch (item['monthly']) {
               null => 0,
               final num monthly when monthly.isFinite && monthly >= 0 =>
                 monthly.toDouble(),
-              _ => _damaged(),
+              _ => damaged(),
             },
           ),
         ),
@@ -393,46 +394,3 @@ typedef ImportedStocks = ({
   int projections,
   int charts,
 });
-
-Never _damaged() => throw const BackupException.damaged();
-
-Map<String, Object?> _map(Object? json) =>
-    json is Map<String, Object?> ? json : _damaged();
-
-List<Object?> _list(Map<String, Object?> json, String key) =>
-    switch (json[key]) {
-      null => const [],
-      final List<Object?> list => list,
-      _ => _damaged(),
-    };
-
-/// A string that isn't empty.
-String _string(Map<String, Object?> json, String key) => switch (json[key]) {
-  final String text when text.isNotEmpty => text,
-  _ => _damaged(),
-};
-
-/// A string that may be empty.
-String _text(Map<String, Object?> json, String key) => switch (json[key]) {
-  final String text => text,
-  _ => _damaged(),
-};
-
-String? _optionalString(Map<String, Object?> json, String key) =>
-    json[key] == null ? null : _string(json, key);
-
-double _positive(Map<String, Object?> json, String key) => switch (json[key]) {
-  final num value when value.isFinite && value > 0 => value.toDouble(),
-  _ => _damaged(),
-};
-
-LocalDate _date(Map<String, Object?> json, String key) {
-  try {
-    return LocalDate.parse(_string(json, key));
-  } on FormatException {
-    _damaged();
-  }
-}
-
-T _named<T extends Enum>(List<T> values, Object? name) =>
-    values.asNameMap()[name] ?? _damaged();

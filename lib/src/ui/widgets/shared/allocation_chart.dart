@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../models/chart_series.dart';
 import '../../../models/chart_spec.dart';
+import '../../../providers/exchange_rates_providers.dart';
 import '../../../providers/formats_providers.dart';
 import '../../../providers/stocks_providers.dart';
 import 'empty_chart_message.dart';

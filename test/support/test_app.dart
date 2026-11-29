@@ -8,6 +8,7 @@ import 'package:just_utilities/src/models/local_date.dart';
 import 'package:just_utilities/src/models/utility.dart';
 import 'package:just_utilities/src/providers/backup_providers.dart';
 import 'package:just_utilities/src/providers/database_provider.dart';
+import 'package:just_utilities/src/providers/exchange_rates_providers.dart';
 import 'package:just_utilities/src/providers/formats_providers.dart';
 import 'package:just_utilities/src/providers/preferences_providers.dart';
 import 'package:just_utilities/src/providers/router_provider.dart';

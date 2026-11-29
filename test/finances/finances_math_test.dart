@@ -1,0 +1,242 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:just_utilities/src/models/balance.dart';
+import 'package:just_utilities/src/models/chart_period.dart';
+import 'package:just_utilities/src/models/finance_currency.dart';
+import 'package:just_utilities/src/models/finances_math.dart';
+import 'package:just_utilities/src/models/fx_rates.dart';
+import 'package:just_utilities/src/models/local_date.dart';
+import 'package:just_utilities/src/models/salary.dart';
+import 'package:just_utilities/src/models/year_month.dart';
+
+import '../support/finances_seed.dart';
+
+const inSek = FinanceConverter(FinanceCurrency.sek, null);
+
+final rates = FxRates(
+  date: const LocalDate(2026, 11, 27),
+  perEuro: const {'SEK': 11, 'USD': 1.05},
+  fetchedAt: DateTime.utc(2026, 11, 27, 16),
+);
+
+YearMonth month(String value) => YearMonth.parse(value);
+
+void main() {
+  group('YearMonth', () {
+    test('reads and writes yyyy-MM, and refuses anything else', () {
+      expect(month('2026-01'), const YearMonth(2026, 1));
+      expect(const YearMonth(2026, 1).toString(), '2026-01');
+      for (final bad in ['2026-13', '2026-00', '2026-1', '26-01', '']) {
+        expect(() => month(bad), throwsFormatException, reason: bad);
+      }
+    });
+
+    test('counts months across years', () {
+      expect(month('2025-11').addMonths(3), month('2026-02'));
+      expect(month('2026-02').addMonths(-2), month('2025-12'));
+      expect(month('2025-11').monthsUntil(month('2026-02')), 3);
+      expect(month('2026-02').monthsUntil(month('2025-11')), -3);
+      expect(month('2025-12').isBefore(month('2026-01')), isTrue);
+    });
+
+    test('knows its first and last day', () {
+      expect(month('2024-02').lastDay, const LocalDate(2024, 2, 29));
+      expect(month('2026-02').lastDay, const LocalDate(2026, 2, 28));
+      expect(month('2026-12').lastDay, const LocalDate(2026, 12, 31));
+      expect(month('2026-12').firstDay, const LocalDate(2026, 12, 1));
+      expect(YearMonth.of(const LocalDate(2026, 11, 28)), month('2026-11'));
+    });
+  });
+
+  test('money converts through the euro, and needs no rate to itself', () {
+    expect(convertMoney(1100, 'SEK', 'SEK', null), 1100);
+    expect(convertMoney(1100, 'SEK', 'EUR', rates), closeTo(100, 1e-9));
+    expect(convertMoney(100, 'EUR', 'SEK', rates), closeTo(1100, 1e-9));
+    expect(convertMoney(105, 'USD', 'SEK', rates), closeTo(1100, 1e-9));
+    expect(convertMoney(100, 'EUR', 'SEK', null), isNull);
+    expect(convertMoney(100, 'EUR', 'NOK', rates), isNull);
+  });
+
+  group('savings', () {
+    test('each balance adds what it changed since the one before', () {
+      final months = savingsMonths(sampleBalances().reversed.toList(), inSek)!;
+
+      expect(
+        [for (final m in months) m.month.toString()],
+        ['2025-11', '2025-12', '2026-01', '2026-02', '2026-03', '2026-05'],
+      );
+      expect(
+        [for (final m in months) m.change],
+        [null, 10000, 15000, -85000, 12000, 18000],
+      );
+      // May's change covers April too, which has no balance.
+      expect([for (final m in months) m.months], [1, 1, 1, 1, 1, 2]);
+      expect(
+        [for (final m in months) m.counts],
+        [false, true, true, false, true, true],
+      );
+    });
+
+    test('a balance in another currency is converted, or waits for a rate', () {
+      final balances = [
+        balance('2026-01', 10000),
+        balance('2026-02', 1000, currency: FinanceCurrency.eur),
+      ];
+      expect(savingsMonths(balances, inSek), isNull);
+
+      final months = savingsMonths(
+        balances,
+        FinanceConverter(FinanceCurrency.sek, rates),
+      )!;
+      expect(months.last.amount, closeTo(11000, 1e-9));
+      expect(months.last.change, closeTo(1000, 1e-9));
+    });
+
+    test('one-offs are left out, and gaps count every month', () {
+      final months = savingsMonths(sampleBalances(), inSek)!;
+      final pay = netPayByMonth(salaryMonths(sampleSalaries(), inSek)!);
+      final total = SavingsTotal.of(months, pay);
+
+      // Dec +10 000, Jan +15 000, Mar +12 000, Apr–May +18 000; Feb's
+      // −85 000 is a one-off.
+      expect(total.saved, 55000);
+      expect(total.months, 5);
+      expect(total.perMonth, 11000);
+      // May's change covers April, which has no salary, so the share is
+      // over Dec, Jan and Mar: 37 000 of 92 000.
+      expect(total.savedWithPay, 37000);
+      expect(total.netPay, 92000);
+      expect(total.shareOfNetPay, closeTo(37000 / 92000, 1e-12));
+    });
+
+    test('years are newest first, each with its own months', () {
+      final months = savingsMonths(sampleBalances(), inSek)!;
+      final pay = netPayByMonth(salaryMonths(sampleSalaries(), inSek)!);
+      final years = savingsYears(months, pay);
+
+      expect([for (final y in years) y.year], [2026, 2025]);
+      // January's change (Jan − Dec) is 2026's.
+      expect(years[0].total.saved, 45000);
+      expect(years[0].total.months, 4);
+      expect(years[0].total.perMonth, 11250);
+      expect(years[0].total.shareOfNetPay, closeTo(27000 / 62000, 1e-12));
+      // 2025 starts with the first balance, which has no change.
+      expect(years[1].total.saved, 10000);
+      expect(years[1].total.months, 1);
+      expect(years[1].total.shareOfNetPay, closeTo(10000 / 30000, 1e-12));
+    });
+
+    test('a year with nothing that counts is left out', () {
+      final months = savingsMonths([
+        balance('2025-12', 1000),
+        balance('2026-01', 500, oneOff: true),
+      ], inSek)!;
+      expect(savingsYears(months, const {}), isEmpty);
+    });
+
+    test("the card's figures", () {
+      final months = savingsMonths(sampleBalances(), inSek)!;
+      final pay = netPayByMonth(salaryMonths(sampleSalaries(), inSek)!);
+      final summary = SavingsSummary.of(months, pay)!;
+
+      expect(summary.latest.month, month('2026-05'));
+      expect(summary.latest.amount, 70000);
+      expect(summary.latest.change, 18000);
+      expect(summary.year.year, 2026);
+      expect(summary.year.total.saved, 45000);
+      expect(summary.sinceStart.perMonth, 11000);
+      expect(summary.first, month('2025-11'));
+      expect(summary.hasOneOffs, isTrue);
+      expect(SavingsSummary.of(const [], pay), isNull);
+    });
+
+    test("each month's share of its net pay", () {
+      final months = savingsMonths(sampleBalances(), inSek)!;
+      final pay = netPayByMonth(salaryMonths(sampleSalaries(), inSek)!);
+
+      expect(shareOfNetPayByMonth(months, pay), [
+        (month('2025-12'), 10000 / 30000),
+        (month('2026-01'), 15000 / 31000),
+        (month('2026-03'), 12000 / 31000),
+      ]);
+    });
+  });
+
+  group('salary', () {
+    test('tax is gross − net, as a fraction of gross', () {
+      final salary = sampleSalaries().first;
+      expect(salary.tax, 10000);
+      expect(salary.taxFraction, 0.25);
+    });
+
+    test('a salary in another currency is converted', () {
+      final salaries = [
+        Salary(
+          uuid: 'eur',
+          month: month('2026-01'),
+          net: 3000,
+          gross: 4000,
+          currency: FinanceCurrency.eur,
+        ),
+      ];
+      expect(salaryMonths(salaries, inSek), isNull);
+      final converted = salaryMonths(
+        salaries,
+        FinanceConverter(FinanceCurrency.sek, rates),
+      )!.single;
+      expect(converted.net, closeTo(33000, 1e-9));
+      expect(converted.gross, closeTo(44000, 1e-9));
+      expect(converted.taxFraction, closeTo(0.25, 1e-12));
+    });
+
+    test("a total's tax % weighs each month by its gross", () {
+      final total = SalaryTotal.of(
+        salaryMonths([
+          salary('2026-01', 10000, 20000), // 50%
+          salary('2026-02', 80000, 100000), // 20%
+        ], inSek)!,
+      );
+      expect(total.tax, 30000);
+      // Not (50% + 20%) ÷ 2.
+      expect(total.taxFraction, 0.25);
+      expect(total.netPerMonth, 45000);
+    });
+
+    test('years are newest first; the card has the latest month', () {
+      final months = salaryMonths(sampleSalaries(), inSek)!;
+      final years = salaryYears(months);
+      expect([for (final y in years) y.year], [2026, 2025]);
+      expect(years[0].total.net, 125000);
+      expect(years[0].total.gross, 170000);
+      expect(years[0].total.taxFraction, closeTo(45000 / 170000, 1e-12));
+      expect(years[1].total.taxFraction, 0.25);
+
+      final summary = SalarySummary.of(months)!;
+      expect(summary.latest.month, month('2026-05'));
+      expect(summary.year.total.months, 4);
+      expect(summary.sinceStart.net, 185000);
+      expect(summary.first, month('2025-11'));
+      expect(SalarySummary.of(const []), isNull);
+    });
+  });
+
+  test('a month is in a period when any of its days is', () {
+    const today = LocalDate(2026, 11, 29);
+    final pastMonth = ChartPeriod.month1.start(today);
+    expect(monthInPeriod(month('2026-10'), pastMonth), isTrue);
+    expect(monthInPeriod(month('2026-09'), pastMonth), isFalse);
+    final thisYear = ChartPeriod.ytd.start(today);
+    expect(monthInPeriod(month('2026-01'), thisYear), isTrue);
+    expect(monthInPeriod(month('2025-12'), thisYear), isFalse);
+    expect(
+      monthInPeriod(month('2019-10'), ChartPeriod.all.start(today)),
+      isTrue,
+    );
+  });
+
+  test('balances and salaries read back what they save', () {
+    final one = balance('2026-02', 40000, oneOff: true, note: 'Bought a car');
+    expect(Balance.fromJson(7, one.toJson()), one.copyWith(id: 7));
+    final pay = sampleSalaries().last;
+    expect(Salary.fromJson(3, pay.toJson()), pay.copyWith(id: 3));
+  });
+}

@@ -90,10 +90,17 @@ void main() {
 
     await tapAndSettle(tester, find.text('Add'));
     expect(find.text('On home'), findsOneWidget);
-    expect(find.text('Every utility is on home.'), findsOneWidget);
+    expect(find.text('Every utility is on home.'), findsNothing);
     await tapAndSettle(tester, find.text('Stocks'));
     expect(find.text('Add 1'), findsNothing);
     expect(find.text('Add utilities'), findsOneWidget);
+
+    await tapAndSettle(tester, find.text('Finances'));
+    await tapAndSettle(tester, find.text('Add 1'));
+    expect(find.text('Finances'), findsOneWidget);
+    await tapAndSettle(tester, find.text('Add'));
+    expect(find.text('On home'), findsNWidgets(2));
+    expect(find.text('Every utility is on home.'), findsOneWidget);
   });
 
   testWidgets('a path opened directly has home underneath it', (tester) async {

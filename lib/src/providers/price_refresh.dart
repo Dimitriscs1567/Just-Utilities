@@ -6,6 +6,7 @@ import '../models/price_history.dart';
 import '../models/quote.dart';
 import '../models/yahoo_exception.dart';
 import '../services/prices/frankfurter.dart';
+import 'exchange_rates_providers.dart';
 import 'stocks_providers.dart';
 
 /// History reaches this many days before a stock's first purchase, so the
@@ -184,9 +185,9 @@ class PriceRefresher extends Notifier<PriceRefreshState> {
 
   Future<void> _refreshRates(Map<String, String> failures) async {
     final frankfurter = ref.read(frankfurterProvider);
-    final cache = ref.read(priceCacheProvider);
+    final rates = ref.read(exchangeRatesProvider);
     try {
-      await cache.saveFxRates(await frankfurter.latest());
+      await rates.save(await frankfurter.latest());
     } on FxException catch (e) {
       failures[PriceRefreshState.ratesKey] = e.message;
     } on Object catch (error) {

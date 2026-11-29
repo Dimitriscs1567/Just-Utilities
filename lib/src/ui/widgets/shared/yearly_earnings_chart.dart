@@ -11,6 +11,7 @@ import '../../theme/app_theme.dart';
 import 'date_line_chart.dart';
 import 'empty_chart_message.dart';
 import 'value_charts.dart';
+import 'year_bar.dart';
 
 /// One bar per calendar year with what was earned in it, and under the
 /// amount the investment's own return in the year; the current year is
@@ -82,12 +83,10 @@ class _YearRow extends ConsumerWidget {
             child: LayoutBuilder(
               builder: (context, constraints) => Align(
                 alignment: Alignment.centerLeft,
-                child: SizedBox(
+                child: YearBar(
                   width: math.max(4, constraints.maxWidth * fraction),
-                  height: 14,
-                  child: CustomPaint(
-                    painter: _Bar(color: color, outlined: !year.complete),
-                  ),
+                  color: color,
+                  outlined: !year.complete,
                 ),
               ),
             ),
@@ -118,38 +117,4 @@ class _YearRow extends ConsumerWidget {
       ),
     );
   }
-}
-
-/// A rounded bar, filled, or outlined with dashes.
-class _Bar extends CustomPainter {
-  const _Bar({required this.color, required this.outlined});
-
-  final Color color;
-  final bool outlined;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final rect = RRect.fromRectAndRadius(
-      Offset.zero & size,
-      const Radius.circular(3),
-    );
-    if (!outlined) {
-      canvas.drawRRect(rect, Paint()..color = color);
-      return;
-    }
-    final paint = Paint()
-      ..color = color
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.2;
-    final path = Path()..addRRect(rect.deflate(0.6));
-    for (final metric in path.computeMetrics()) {
-      for (var d = 0.0; d < metric.length; d += 7) {
-        canvas.drawPath(metric.extractPath(d, d + 4), paint);
-      }
-    }
-  }
-
-  @override
-  bool shouldRepaint(_Bar old) =>
-      old.color != color || old.outlined != outlined;
 }

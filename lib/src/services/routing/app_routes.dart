@@ -3,6 +3,7 @@ import 'package:go_router/go_router.dart';
 import '../../ui/screens/add_utilities_screen.dart';
 import '../../ui/screens/home_screen.dart';
 import '../../ui/screens/settings_screen.dart';
+import 'finances_routes.dart';
 import 'stocks_routes.dart';
 
 /// Every screen's route. Every screen is nested under `/`, so going to a
@@ -23,6 +24,7 @@ final appRoutes = <RouteBase>[
         builder: (context, state) => const SettingsScreen(),
       ),
       stocksRoute,
+      financesRoute,
     ],
   ),
 ];

@@ -77,7 +77,7 @@ Versions resolved on 2026-11-28 (Flutter 3.50.1, Dart 3.14.0):
 | path_provider, path | 2.1 / 1.9 | The database file is in the app support directory. |
 | http | 1.6 | Yahoo Finance and Frankfurter. Tests use `MockClient` (`test/support/fake_yahoo.dart`). |
 | intl | 0.20 | Numbers in the device region's format (`NumberFormat.simpleCurrency`, percent, decimal with `turnOffGrouping` for form fields), dates with `'en_US'` (built in, needs no `initializeDateFormatting`). el_GR / sv_SE separate with U+00A0, not a space. |
-| fl_chart | 1.3 | `LineChart` for every chart over dates (`ui/widgets/shared/date_line_chart.dart`), `PieChart` for allocation. It imports `package:flutter/material.dart` only in its candlestick chart, which the app doesn't use. `SideTitles(minIncluded: false, maxIncluded: false)` drops the labels at the axis ends, which crowd the regular ones. |
+| fl_chart | 1.3 | `LineChart` for every chart over dates (`ui/widgets/shared/date_line_chart.dart`), `PieChart` for allocation, `BarChart` for Finances' months (`MonthBarChart`; `SideTitleWidget(fitInside: SideTitleFitInsideData.fromTitleMeta(meta))` keeps the end labels inside). It imports `package:flutter/material.dart` only in its candlestick chart, which the app doesn't use. `SideTitles(minIncluded: false, maxIncluded: false)` drops the labels at the axis ends, which crowd the regular ones. |
 | share_plus | 13.3 | Backup export: `SharePlus.instance.share(ShareParams(files: [XFile.fromData(bytes, mimeType: …)], fileNameOverrides: [name], sharePositionOrigin: rect))`; iPad and macOS need the origin (the tapped tile). Can't share files on Linux (file_picker's Save dialog there); on web it uses the Web Share API, else downloads. Re-exports `XFile`. |
 | file_picker | 13.4 | Backup import: static `FilePicker.pickFile(type:, allowedExtensions:)` → `PlatformFile.readAsBytes()`; `FilePicker.saveFile(fileName:, bytes:)` for Linux's export. Android filters by MIME type, so phones pick any file and the import checks it. macOS needs `com.apple.security.files.user-selected.read-only` in both entitlements files. |
 | uuid | 4.6 | `newUuid()` (`utils/ids.dart`), version 4. |
@@ -146,6 +146,10 @@ Widget test gotchas:
   made-up second one makes moving tiles testable).
 - Screens start with no charts: seed them with `seedCharts(db, scope,
   kinds)` (`test/support/stocks_seed.dart`).
+- Finances' tests open it with `home: ['finances']` and `location:
+  '/finances'`, seeded by `seedFinances()` (`test/support/finances_seed.dart`:
+  made-up months, SEK on the chip, charts per tab when given). Its tabs'
+  lists are long: `tall: true`.
 
 Yahoo Finance (`services/prices/yahoo_finance.dart`):
 - `GET /v8/finance/chart/{symbol}?period1&period2&interval=1d&events=split`
@@ -386,6 +390,61 @@ with 18 monthly VUAA purchases from 2025-06-30 was the model)
   both git-ignored, the passwords kept by the user) and an app id that
   doesn't start with `com.example` (Play refuses those).
 
+**Finances utility** (the second utility; agreed 2026-11-29, from the
+user's sheets `Economics.xlsx`, 82 month-end balances from Jan 2020, and
+`Salary.xlsx`, 85 salaries from Oct 2019, all in SEK)
+- Named **Finances** (the user's pick): month-end balances (savings) and
+  salaries in one utility.
+- **Layout B** of three: **Savings and Salary tabs**, each with its own
+  card, charts, list and form (a floating "Add balance" / "Add salary"),
+  and the totals' currency on a chip in the app bar.
+- **One balance and one salary a month.** A balance is what's in the bank
+  at the end of the month; a month's savings are its balance minus the
+  one before. A salary is net and gross; the tax is gross − net.
+- **Currencies** (the user: every time something is added, its currency
+  is selected too; only EUR and SEK for now): every amount is **SEK or
+  EUR**, picked in its form every time (SEK | EUR, the last one used
+  selected). Totals, changes, averages and charts are in **one currency
+  picked on the chip** ("SEK ▾", "Show totals in"); amounts in the other
+  currency are converted at **today's ECB rate**, like the Stocks
+  overall. Every amount keeps the currency it was typed in, and the lists
+  show it so.
+- **One-off months**: a balance can be marked a one-off with an optional
+  note ("Bought the flat"). It's **left out of the savings figures**
+  (savings per month and per year, the averages, the share of net pay);
+  the balance line keeps it. One-off rows are tagged "one-off", tinted,
+  and show their note. (The sheet left its one-offs out of its chart
+  only.)
+- **Charts like in Stocks**: a tab has none at first ("Add chart" stands
+  where they go), "Add chart" picks a kind, Edit removes and reorders, and
+  each chart has its own period (1M … All). Savings: balance over time,
+  savings per month (bars), savings per year (each year with a month's
+  average and the share of net pay), share of net pay saved. Salary:
+  salary over time (net and gross), tax % over time, salary per year.
+- **Savings card**: the balance at the end of the latest month and what
+  that month added; this year's savings, a month on average and the share
+  of net pay; a month on average since the first balance, one-offs left
+  out. **Salary card**: the latest month's net, gross, tax and tax %; this
+  year's net, gross and tax %; everything since the first salary (net, tax
+  %). A total's tax % is its tax ÷ its gross (the sheet averaged the
+  months' percentages).
+- **Forms**: a balance has Month, Currency, "Balance at the end of the
+  month", the change since the balance before as you type, the one-off
+  switch and its note; a salary has Month, Currency, Net, Gross and
+  "Tax … · …% of gross" as you type. Each row has a ⋮ with Edit and
+  Delete; deleting asks first.
+- **The user's history**: a backup file made from both sheets (every
+  balance and salary in SEK, the one-offs Jun 2021, Oct 2021 and Sep 2023
+  marked, SEK on the chip, no charts), kept next to the sheets in
+  Downloads (`just_utilities_finances_import.json`, **not in the
+  project**) and imported once per device with Settings → Import backup.
+  The user's Finances figures stay out of the repository: tests use
+  made-up ones.
+- Problems found in the sheets (told to the user): Economics' 2025
+  average covers Jan 2025 – Feb 2026 and its 2026 one Mar – Oct, and its
+  first month counts as a change of 0; Salary's tax % average leaves out
+  Jun – Oct 2026 and averages the months' percentages.
+
 **Open points**: none.
 
 ### Implementation choices (made by Claude)
@@ -518,8 +577,8 @@ Named to the user; ask before changing the *behavior* they describe.
 - Stocks "has data" (for the update) when it has a stock or a projection;
   charts alone don't count, as earlier versions made the overview's by
   themselves. Removing Stocks deletes its stocks, purchases, charts and
-  projections, the fetched prices and rates, and the last refresh's
-  failures.
+  projections, the fetched prices (the ECB rates are shared and stay),
+  and the last refresh's failures.
 - A utility's pages open only while it's on home: its URLs (a bookmark,
   the browser's history) otherwise lead home.
 - The tile's ⋮ shows only the moves possible (with one tile, only Remove
@@ -572,6 +631,71 @@ Named to the user; ask before changing the *behavior* they describe.
   "Add purchases to see this chart." only when it has none; profit per buy
   says "No purchases in this period." for a period without any. A stock
   without a price draws no value line (not one at 0).
+- Finances' tile is a piggy bank (`Icons.savings_outlined`), "Savings and
+  salary, month by month".
+- Until the chip is used, Finances' totals are in the latest balance's
+  currency (else the latest salary's, else EUR). The pick is kept in the
+  database (`financesSettings`), as a backup carries it, not in the
+  preferences.
+- A month's change is its balance minus the previous one, both in the
+  totals' currency. After months without a balance it covers all of them
+  (March → May is two months), and averages divide by the months covered.
+  The first balance has no change.
+- The share of net pay compares the same months on both sides: the
+  months that count (a one-off's pay is left out with its savings) and
+  have a salary; a change after a gap counts only when every month it
+  covers has one. So a year with a one-off shows a higher share than the
+  confirmation mockup did, which divided by the whole year's pay.
+- A change belongs to its month's year (January's is January −
+  December). The cards' "This year" is the latest entry's year ("In 2025"
+  once that isn't the current one); the yearly charts call the current
+  year "so far", with an outlined bar, and leave out years where nothing
+  counts.
+- Finances writes amounts in whole kronor or euros in the region's format
+  (`Formats.wholeMoney` / `signedWholeMoney`) and percentages with one
+  decimal (`shortPercent`); the forms keep what was typed exactly.
+- A new balance or salary is for the month after the latest one (this
+  month at most), in that one's currency (else the totals'). The month
+  picker (a year with arrows and its twelve months) stops at this month.
+  A balance is 0 or more; a salary's net is above 0 and not above its
+  gross ("Gross can't be less than net"). A month that has a balance (or
+  salary) already says so under the field ("October 2026 has a balance
+  already; edit that one instead.") and Save waits. Leaving a changed
+  form asks "Discard changes?".
+- The one-off note shows, and is kept, only while the switch is on.
+- A balance row shows the amount as typed and the month's change in the
+  totals' currency (grey for a one-off, which doesn't count); a salary row
+  shows net, gross and tax % as typed.
+- Finances' charts put each month on its first day; `DateLineChart(
+  monthly: true)` names months on the axis and when touched. Savings per
+  month and share of net pay are bars (`MonthBarChart`: amber up, red
+  down, the first, middle and last months named, inside the chart). A
+  month is in a period when any of its days is, and All reads "Since Jan
+  2020". Above the chart, savings per month says what the period saved
+  and a month on average, share of net pay the period's share, tax % over
+  time the period's tax %. Salary per year shows a year's month count only
+  when it isn't 12.
+- The ECB rates are shared (`ExchangeRates`, `fxRatesProvider`): Stocks'
+  refresh saves them when a stock isn't in €, and Finances fetches them
+  (`FinancesRates`, started with the app) once a run, as soon as an amount
+  isn't in the totals' currency, with "Try again" after a failure. While a
+  needed rate is missing the cards wait and the charts say so; with one,
+  a line under the tabs says "Converted at the ECB rate of 27 Nov 2026:
+  1 € = 11.208 kr." Removing a utility keeps the rates.
+- Stocks and Finances share the chart editor (`ChartsEditor<C, K>`,
+  `pickChart`), `ChartPeriod` (a file of its own) and the yearly bars
+  (`YearBar`).
+- No version went up for Finances: its stores are new (the database stays
+  at 2), and so is its part of the backup (files stay at 1; an older file
+  has no `finances` part, which reads as empty, and an older app ignores
+  it). Reading a part strictly is shared (`models/backup_json.dart`).
+- Finances' import dialog names the months it adds ("82 balances, Jan 2020
+  – Oct 2026"), up to three charts ("1 chart: Savings per month on
+  Savings"), and a balance or salary left out because this device has
+  another for its month ("Oct 2026's balance, as this device has another
+  for that month."); more than three are only counted.
+- Finances opens on its Salary tab under a salary's form
+  (`/finances/salaries/…`), so closing the form leads back there.
 
 ## Architecture
 
@@ -587,19 +711,28 @@ lib/
                         parseDecimal, joinWithAnd), ids.dart (newUuid),
                         text.dart (singleSpaced)
     models/             every model, one per file: Stock, Purchase, Quote,
-                        Split, PriceHistory, FxRates (+ toEuro),
-                        Projection (+ GrowthMethod), ChartSpec (+
-                        ChartScope, ChartKind, ChartPeriod), Utility (+
-                        its home order), LocalDate, BackupFile (+
-                        BackupException), StocksBackup (+ StocksData,
-                        StocksImport, …), SymbolMatch, YahooChart,
-                        YahooException; and the calculations with their
-                        results: holdings.dart (StockHolding, Portfolio,
-                        …), projection_math.dart, earnings.dart,
-                        yearly_earnings.dart, chart_series.dart
+                        Split, PriceHistory, FxRates (+ toEuro,
+                        convertMoney), Projection (+ GrowthMethod),
+                        ChartSpec (+ ChartScope, ChartKind), ChartPeriod,
+                        Utility (+ its home order), LocalDate, YearMonth,
+                        BackupFile (+ BackupException), backup_json.dart
+                        (strict reading of a part), StocksBackup (+
+                        StocksData, StocksImport, …), SymbolMatch,
+                        YahooChart, YahooException, FinanceCurrency,
+                        Balance, Salary, FinancesSettings, FinanceChart (+
+                        FinancesTab, FinanceChartKind), FinancesBackup (+
+                        FinancesData, FinancesImport); and the
+                        calculations with their results: holdings.dart
+                        (StockHolding, Portfolio, …), projection_math.dart,
+                        earnings.dart, yearly_earnings.dart,
+                        chart_series.dart, finances_math.dart
+                        (FinanceConverter, SavingsMonth, SavingsTotal,
+                        SalaryTotal, FinancesFigures, …)
     repositories/       every repository: StocksRepository (the user's
-                        Stocks data), PriceCache (what refreshes fetched),
-                        HomeRepository (the home list), all on
+                        Stocks data), PriceCache (what Stocks' refreshes
+                        fetched), ExchangeRates (the latest ECB rates,
+                        shared), FinancesRepository (the user's Finances
+                        data), HomeRepository (the home list), all on
                         AppDatabase; AppPreferences (the theme, on
                         shared_preferences)
     providers/          every provider, notifier and action class:
@@ -611,9 +744,16 @@ lib/
                         backupSummaryProvider), home_providers
                         (HomeUtilities), backup_providers (BackupActions,
                         PendingImport, backupFilesProvider),
+                        exchange_rates_providers (exchangeRatesProvider,
+                        frankfurterProvider, fxRatesProvider),
                         stocks_providers, price_refresh (PriceRefresher),
                         stock_actions (StockActions),
-                        stocks_backup_section (StocksBackupSection)
+                        stocks_backup_section (StocksBackupSection),
+                        finances_providers (balances, salaries, charts,
+                        the totals' currency, financesFiguresProvider),
+                        finances_rates (FinancesRates), finance_actions
+                        (FinanceActions), finances_backup_section
+                        (FinancesBackupSection)
     services/
       database/         all that knows the database engine:
                         app_database.dart (the interface: AppDatabase,
@@ -635,26 +775,35 @@ lib/
       prices/           yahoo_finance.dart (YahooFinance: search, chart),
                         frankfurter.dart (Frankfurter: ECB rates)
       routing/          app_routes.dart (every screen's route),
-                        stocks_routes.dart
+                        stocks_routes.dart, finances_routes.dart
     ui/
       screens/          every screen: home_screen (launcher grid, ⋮ Move
                         left / Move right / Remove from home, the dashed
                         Add tile), add_utilities_screen, settings_screen,
                         not_found_screen, stocks_screen (overview),
                         stock_screen, add_stock_screen,
-                        purchase_form_screen, projection_form_screen
+                        purchase_form_screen, projection_form_screen,
+                        finances_screen (Savings and Salary tabs),
+                        balance_form_screen, salary_form_screen
       widgets/
         shared/         widgets of more than one screen:
                         CenteredListView, EmptyState, confirmDelete /
                         confirmDiscard, UtilityIcon, RefreshStatus +
                         ProblemBanner, ChartsAndProjections,
-                        ChartsSection, ProjectionsCard, DateLineChart (+
-                        ChartLegend, ChartMessage), EmptyChartMessage and
-                        the chart widgets (value, purchase, yearly
-                        earnings, allocation, projections)
+                        ChartsEditor (+ pickChart: the Edit mode),
+                        ChartsSection (Stocks' charts), ProjectionsCard,
+                        DateLineChart (+ ChartLegend, ChartMessage),
+                        EmptyChartMessage, YearBar and the Stocks chart
+                        widgets (value, purchase, yearly earnings,
+                        allocation, projections); MonthField,
+                        CurrencySwitch (the Finances forms)
         settings_screen/  BackupCard
         stocks_screen/  OverallCard, StockCard
         stock_screen/   PurchaseRow
+        finances_screen/  CurrencyChip, SavingsCard, SalaryCard,
+                        BalanceRow / SalaryRow, FinanceChartsSection, the
+                        savings and salary charts, MonthBarChart,
+                        PeriodLine, FinanceYearRow
       theme/            app_theme.dart: buildAppTheme, AppPalette,
                         FinanceColors (gain / loss ThemeExtension)
 tool/app_icon/          icon generator (a test, so dart:ui can draw)
@@ -686,8 +835,9 @@ web_dev_config.yaml     dev server proxy for /yahoo/
 
 One database, `just_utilities.db` (app support directory; IndexedDB on
 web), at `databaseVersion` (stored with it): the newest migration's
-version, now 2. Its collections are `home` (see Home) and Stocks' (see
-Stocks data). The stored JSON is the on-device format, read and written
+version, now 2. Its collections are `home` (see Home), Stocks' (see
+Stocks data), Finances' (see Finances data) and the shared `fxRates` (see
+Exchange rates). The stored JSON is the on-device format, read and written
 only through the models. Repositories see it as `AppDatabase`
 (`services/database/app_database.dart`): named collections
 (`Collection<int>` or `Collection<String>`) of JSON records, with `get`,
@@ -747,12 +897,51 @@ Stocks' stores:
 - `priceHistory` (symbol key): `{currency, from, closes: {'yyyy-MM-dd':
   close}}` (split-adjusted closes).
 - `splits` (symbol key): `{splits: [{date, numerator, denominator}]}`.
-- `fxRates` (key `latest`): `{date, perEuro: {code: rate}, fetchedAt}`.
 
 `StocksRepository` holds the user's data: stocks, purchases, charts and
 projections (what a backup exports);
 `PriceCache` holds what refreshes fetched (`savePrices` writes a symbol's
 quote, history and splits in one transaction; `forget(symbol)` drops them).
+
+### Exchange rates
+
+`fxRates` (key `latest`): `{date, perEuro: {code: rate}, fetchedAt}`, the
+latest ECB rates (`ExchangeRates`, `fxRatesProvider`), shared by Stocks'
+overall and Finances' totals. They can be fetched again, so they aren't in
+a backup, and removing a utility keeps them. `PriceRefresher` saves them
+when a stock isn't in €, `FinancesRates` when an amount isn't in the
+totals' currency.
+
+### Finances data
+
+`FinancesRepository.deleteAll` (Remove from home) empties Finances'
+stores:
+
+- `balances` (int key): `{uuid, month: 'yyyy-MM', amount, currency: 'SEK'
+  | 'EUR', oneOff, note}`, sorted by month, then key; one a month (the
+  forms and the import see to it).
+- `salaries` (int key): `{uuid, month, net, gross, currency}`; the tax is
+  never stored (gross − net). One a month.
+- `financesCharts` (string key `savings` or `salary`): `{charts: [{uuid,
+  kind, period}]}` (`FinanceChartKind` / `ChartPeriod` names), a tab's
+  charts in order; a kind this version doesn't know is skipped.
+- `financesSettings` (key `settings`): `{currency}`, the totals' currency
+  once picked on the chip.
+
+`financesFiguresProvider` gives `FinancesFigures`: the balances and
+salaries as typed, and in the totals' currency (`savings`, `pay`: null
+while a rate is missing). The cards and charts work from it with
+`models/finances_math.dart` (`SavingsTotal`, `savingsYears`,
+`SavingsSummary`, `SalaryTotal`, `salaryYears`, `SalarySummary`,
+`shareOfNetPayByMonth`, `monthInPeriod`), checked in
+`test/finances/finances_math_test.dart` with made-up figures (the user's
+own were checked once against the sheets, with a temporary test reading
+the import file). Changes go through `FinanceActions`
+(`financeActionsProvider`); `FinanceChartsSection` hosts a tab's charts in
+the shared `ChartsEditor`. Routes (nested under `/finances`):
+`balances/new`, `balances/:balanceId`, `salaries/new`,
+`salaries/:salaryId`; ids that aren't numbers show "Page not found", ids
+that aren't there "This balance / salary isn't here".
 
 ### Prices
 
@@ -826,7 +1015,8 @@ from); ids that aren't numbers show "Page not found", ids that aren't there
   `ChartsSection` and `ProjectionsCard`, or "Add chart" (`addChart`, the
   sheet Edit uses too) / "Add projection" (`projectionsPath(scope)/new`)
   in place of the one that has nothing yet. `ChartsSection` builds each
-  `ChartKind`'s widget (`ui/widgets/shared/`) and has the Edit mode;
+  `ChartKind`'s widget (`ui/widgets/shared/`) in the shared
+  `ChartsEditor` (the Edit mode, Finances' too);
   `ProjectionsCard(scope)` lists the projections whose `stockId` matches
   the scope and opens `ProjectionFormScreen`.
 - `models/earnings.dart`: `earningsBetween` (holdings, from, to) gives
@@ -864,6 +1054,12 @@ The file (`BackupFile`, `backupVersion` 1):
     "purchases": [{"uuid": "…", "stock": "VUAA.DE", "date": "2025-06-30", "amount": 100, "shares": 0.98775187}],
     "charts": [{"uuid": "…", "stock": null, "kind": "valueVsInvested", "period": "all"}],
     "projections": [{"uuid": "…", "name": "…", "stock": null, "targetDate": "2040-09-01", "method": "fixedRate", "fixedRate": 0.08, "monthly": 500}]
+  },
+  "finances": {
+    "balances": [{"uuid": "…", "month": "2026-05", "amount": 70000, "currency": "SEK", "oneOff": false, "note": ""}],
+    "salaries": [{"uuid": "…", "month": "2026-05", "net": 32000, "gross": 44000, "currency": "SEK"}],
+    "charts": [{"uuid": "…", "kind": "savingsPerMonth", "period": "year1"}],
+    "settings": {"currency": "SEK"}
   }
 }
 ```
@@ -873,7 +1069,11 @@ The file (`BackupFile`, `backupVersion` 1):
   `StocksBackupSection`, whose pure-Dart side is `models/stocks_backup.dart`
   (`StocksBackup.of` /
   `fromJson` / `toJson`, `StocksImport.plan`) and whose writes are
-  `StocksRepository.data()` / `importBackup(plan)`.
+  `StocksRepository.data()` / `importBackup(plan)`. Finances is
+  `FinancesBackupSection` (`models/finances_backup.dart`: `FinancesBackup`,
+  `FinancesImport.plan`; writes: `FinancesRepository.data()` /
+  `importBackup(plan)`); a chart's tab follows from its kind, and
+  `settings` is null until the chip is used.
 - `BackupActions.export` builds the file from every section and hands it
   to `BackupFiles` (`backupFilesProvider`: share_plus, or file_picker's
   Save dialog on Linux). `pickImport` → `read(bytes)` decodes the file
@@ -962,6 +1162,10 @@ files.
   sheet's purchases, a price (129.28) and two closes (2025-12-30,
   2026-11-28). A seeded stock is refreshed at start, so give such tests a
   `FakeYahoo`.
+- `test/support/finances_seed.dart` has made-up balances and salaries
+  (Nov 2025 – May 2026 in SEK, a one-off in February, no balance in
+  April, no salary in April); the user's own Finances figures stay out of
+  the repository.
 - `test/support/sheet_data.dart` has the user's 18 VUAA purchases;
   `test/support/fake_yahoo.dart` builds Yahoo-shaped chart responses and a
   recording `MockClient`; `test/stocks/fixtures/` has two real Yahoo
@@ -1071,3 +1275,19 @@ files.
   browser pane on the storage the step-5 build had left (home, VUAA's 18
   purchases, adding a chart). Not checked: Windows, Android, iOS / macOS
   / Linux.
+- [x] **Step 8 — Finances** (2026-11-29): the second utility, from the
+  user's Economics and Salary sheets: Savings and Salary tabs with their
+  cards, charts (seven kinds, added and arranged like in Stocks) and
+  lists; balance and salary forms (month picker, SEK | EUR, one a month,
+  one-off months with a note); the totals' currency on a chip at today's
+  ECB rate; its part of the backup. Stocks and Finances now share the
+  chart editor, the chart period and the ECB rates; 167 tests. The import
+  file made from the sheets (in Downloads, not in the project) was
+  checked against the sheets with a temporary test (each year's savings
+  and average, the share of net pay, the tax %). Checked on web (release
+  build in the browser pane, at phone size): the add list, the import
+  (its dialog, Finances put on home), both tabs and cards with the user's
+  history, all seven charts and their periods, the chip in EUR with the
+  live ECB rate, the balance form (month picker, a month that has a
+  balance, the one-off switch, Discard). Not checked: Windows and
+  Android (no platform code changed; not rebuilt), iOS / macOS / Linux.

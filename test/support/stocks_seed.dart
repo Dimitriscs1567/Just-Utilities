@@ -1,3 +1,4 @@
+import 'package:just_utilities/src/models/chart_period.dart';
 import 'package:just_utilities/src/models/chart_spec.dart';
 import 'package:just_utilities/src/models/local_date.dart';
 import 'package:just_utilities/src/models/price_history.dart';
