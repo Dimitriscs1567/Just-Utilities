@@ -66,11 +66,15 @@ Settings → Backup has two rows:
   chart is left out when its screen already shows that kind. A utility the
   import adds something to is put on home.
 
-Backup files, the database and the preferences each carry a format version:
-backups and the database are at 1, the preferences at 2 (which added the
-home list; preferences from before it put on home every utility that has
-data). When a format changes, its version goes up and the app migrates the
-older ones; an app older than a backup refuses it and asks to be updated.
+Backup files and the database each carry a format version: backups are at
+1, the database at 2 (which added the home list; a database from before it
+puts on home every utility that has data). When a format changes, its
+version goes up and the app migrates the older ones; an app older than a
+backup refuses it and asks to be updated. Each change is a migration in a
+file of its own that says what it changes:
+`lib/src/core/database/migrations/` for the database (`v002_home_list.dart`
+so far) and `lib/src/backup/migrations/` for backup files (none yet). The
+preferences keep only the theme, so they have no version.
 
 ## Getting started
 
@@ -83,7 +87,8 @@ flutter test
 ```
 
 Data is stored on each device (sembast: a file in the app support directory,
-IndexedDB on web); preferences use shared_preferences.
+IndexedDB on web), the home list included; only the theme is kept with
+shared_preferences.
 
 ### Android release APKs
 
@@ -161,8 +166,9 @@ cover.
 ```text
 lib/main.dart            start-up
 lib/src/app.dart         MaterialApp, theme, router
-lib/src/backup/          the backup file, export and import
-lib/src/core/            preferences, database, dates, formats, ids
+lib/src/backup/          the backup file (and its migrations), export, import
+lib/src/core/            preferences, database (and its migrations), dates,
+                         formats, ids
 lib/src/routing/         go_router routes
 lib/src/theme/           colors and component styles
 lib/src/ui/              home, add utilities, settings

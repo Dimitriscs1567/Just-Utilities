@@ -1,26 +1,24 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../core/preferences.dart';
+import '../core/database/app_database.dart';
+import 'home_repository.dart';
 import 'utility.dart';
 
-/// The utilities on home, in their order, saved in the preferences. Home
-/// starts empty; the user adds utilities, moves them and removes them
-/// (which deletes what they keep).
+final homeRepositoryProvider = Provider<HomeRepository>(
+  (ref) => HomeRepository(ref.watch(databaseProvider)),
+);
+
+/// The utilities on home, in their order, each with its [Utility.order],
+/// saved in the database. Home starts empty; the user adds utilities, moves
+/// them and removes them (which deletes what they keep).
 final homeUtilitiesProvider = NotifierProvider<HomeUtilities, List<Utility>>(
   HomeUtilities.new,
 );
 
 class HomeUtilities extends Notifier<List<Utility>> {
   @override
-  List<Utility> build() => [
-    for (final id in ref.read(appPreferencesProvider).home) ?_byId(id),
-  ];
-
-  /// The utility named [id]; null for one this version doesn't have.
-  Utility? _byId(String id) => ref
-      .read(utilitiesProvider)
-      .where((utility) => utility.id == id)
-      .firstOrNull;
+  List<Utility> build() =>
+      ref.read(homeRepositoryProvider).loadNow(ref.read(utilitiesProvider));
 
   /// Puts [added] at the end of home, in their order; those already there
   /// stay where they are.
@@ -34,8 +32,10 @@ class HomeUtilities extends Notifier<List<Utility>> {
 
   /// [add]s the utilities named by [ids], skipping ones this version
   /// doesn't have.
-  Future<void> addIds(Iterable<String> ids) =>
-      add([for (final id in ids) ?_byId(id)]);
+  Future<void> addIds(Iterable<String> ids) => add([
+    for (final utility in ref.read(utilitiesProvider))
+      if (ids.contains(utility.id)) utility,
+  ]);
 
   /// Moves [utility] [by] places: −1 left, 1 right.
   Future<void> move(Utility utility, int by) async {
@@ -63,10 +63,12 @@ class HomeUtilities extends Notifier<List<Utility>> {
     ]);
   }
 
+  /// Saves [utilities] as home, each at its place in the list.
   Future<void> _save(List<Utility> utilities) async {
-    state = utilities;
-    await ref.read(appPreferencesProvider).setHome([
-      for (final utility in utilities) utility.id,
-    ]);
+    state = [
+      for (final (order, utility) in utilities.indexed)
+        utility.copyWith(order: order),
+    ];
+    await ref.read(homeRepositoryProvider).save(state);
   }
 }

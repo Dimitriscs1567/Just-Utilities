@@ -55,12 +55,14 @@ class PriceCache {
       .query()
       .onSnapshots(_db)
       .map(
-        (records) => {for (final r in records) r.key: _splitsFromJson(r.value)},
+        (records) => {
+          for (final r in records) r.key: Split.listFromJson(r.value),
+        },
       );
 
   Future<List<Split>> splits(String symbol) async {
     final json = await _splits.record(symbol).get(_db);
-    return json == null ? const [] : _splitsFromJson(json);
+    return json == null ? const [] : Split.listFromJson(json);
   }
 
   /// Saves one refresh of a symbol together, so nobody sees a quote without
@@ -72,9 +74,7 @@ class PriceCache {
   }) => _db.transaction((txn) async {
     await _quotes.record(quote.symbol).put(txn, quote.toJson());
     await _history.record(history.symbol).put(txn, history.toJson());
-    await _splits.record(quote.symbol).put(txn, {
-      'splits': [for (final split in splits) split.toJson()],
-    });
+    await _splits.record(quote.symbol).put(txn, Split.listToJson(splits));
   });
 
   /// Drops everything fetched: quotes, histories, splits and rates.
@@ -99,9 +99,4 @@ class PriceCache {
 
   Future<void> saveFxRates(FxRates rates) =>
       _fxRates.record(_latestRates).put(_db, rates.toJson());
-
-  static List<Split> _splitsFromJson(Map<String, Object?> json) => [
-    for (final split in json['splits']! as List<Object?>)
-      Split.fromJson(split! as Map<String, Object?>),
-  ];
 }

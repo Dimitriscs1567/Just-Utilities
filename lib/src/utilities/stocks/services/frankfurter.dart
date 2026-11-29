@@ -3,7 +3,6 @@ import 'dart:convert';
 
 import 'package:http/http.dart' as http;
 
-import '../../../core/local_date.dart';
 import '../domain/fx_rates.dart';
 
 /// A failed rates request; [message] can be shown to the user.
@@ -42,15 +41,9 @@ class Frankfurter {
       throw FxException('The ECB rates answered ${response.statusCode}');
     }
     try {
-      final json = jsonDecode(response.body) as Map<String, Object?>;
-      final rates = json['rates']! as Map<String, Object?>;
-      return FxRates(
-        date: LocalDate.parse(json['date']! as String),
-        perEuro: {
-          for (final MapEntry(:key, :value) in rates.entries)
-            key: (value! as num).toDouble(),
-        },
-        fetchedAt: (now ?? DateTime.now()).toUtc(),
+      return FxRates.fromFrankfurter(
+        jsonDecode(response.body) as Map<String, Object?>,
+        fetchedAt: now ?? DateTime.now(),
       );
     } on Object {
       throw const FxException('The ECB rates came in an unknown format');

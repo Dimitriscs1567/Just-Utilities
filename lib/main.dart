@@ -5,7 +5,6 @@ import 'package:material_ui/material_ui.dart';
 import 'src/app.dart';
 import 'src/core/database/app_database.dart';
 import 'src/core/preferences.dart';
-import 'src/utilities/utility.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -13,16 +12,11 @@ Future<void> main() async {
   // on other platforms. The web server must answer unknown paths with
   // index.html (see README).
   usePathUrlStrategy();
-  // Both load together; preferences from before the home list wait for the
-  // database to say which utilities have data.
-  final opening = openAppDatabase();
+  // Opening the database migrates one saved by an older version.
   final (preferences, database) = await (
-    AppPreferences.load(
-      utilitiesWithData: () async => utilitiesWithData(await opening),
-    ),
-    opening,
+    AppPreferences.load(),
+    openAppDatabase(),
   ).wait;
-  await prepareUtilities(database);
   runApp(
     ProviderScope(
       overrides: [

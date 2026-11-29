@@ -6,15 +6,20 @@ import 'package:http/http.dart' as http;
 import 'package:just_utilities/src/app.dart';
 import 'package:just_utilities/src/backup/backup_files.dart';
 import 'package:just_utilities/src/core/database/app_database.dart';
+import 'package:just_utilities/src/core/database/migrations/migrations.dart';
 import 'package:just_utilities/src/core/formatting.dart';
 import 'package:just_utilities/src/core/local_date.dart';
 import 'package:just_utilities/src/core/preferences.dart';
 import 'package:just_utilities/src/core/today.dart';
 import 'package:just_utilities/src/routing/app_router.dart';
+import 'package:just_utilities/src/utilities/home_repository.dart';
 import 'package:just_utilities/src/utilities/stocks/services/frankfurter.dart';
 import 'package:just_utilities/src/utilities/stocks/services/yahoo_finance.dart';
 import 'package:just_utilities/src/utilities/stocks/state/providers.dart';
 import 'package:just_utilities/src/utilities/utility.dart';
+import 'package:just_utilities/src/utilities/utility.dart'
+    as app_utilities
+    show utilities;
 import 'package:sembast/sembast_memory.dart';
 import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';
 import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
@@ -34,22 +39,24 @@ class TestApp {
   final Database database;
 }
 
-/// Starts the real app on in-memory preferences and an in-memory database
-/// filled by [seed], both loaded and prepared as `main()` does, with numbers
-/// written the `en_US` way. The preferences are current ones with [home]
-/// (ids) on home, Stocks by default, overlaid with [preferences]; with
-/// [home] null they're only [preferences] (none: a new install). Yahoo and
-/// the ECB rates go to [yahoo] and [fx]; without them, any request fails
-/// the test. Backups are shared to and picked from [backupFiles].
-/// [utilities] replaces the app's list of utilities on its screens.
-/// [location] is where it opens; [tall] makes the window 800 × 2400, so
-/// long pages are built all the way down.
+/// Starts the real app on in-memory preferences (holding [preferences]) and
+/// an in-memory database, both opened and prepared as `main()` does, with
+/// numbers written the `en_US` way. The database is a new one filled by
+/// [seed], then given [home] (ids) as home: Stocks by default; null leaves
+/// home as the database has it. With [seedVersion1], it's first a version 1
+/// database (from before the home list) filled by it, which the app brings
+/// up to date as after an update. Yahoo and the ECB rates go to [yahoo] and
+/// [fx]; without them, any request fails the test. Backups are shared to
+/// and picked from [backupFiles]. [utilities] replaces the app's list of
+/// utilities on its screens. [location] is where it opens; [tall] makes the
+/// window 800 × 2400, so long pages are built all the way down.
 Future<TestApp> pumpApp(
   WidgetTester tester, {
   Map<String, Object> preferences = const {},
   List<String>? home = const ['stocks'],
   List<Utility>? utilities,
   Future<void> Function(Database db)? seed,
+  Future<void> Function(Database db)? seedVersion1,
   http.Client? yahoo,
   http.Client? fx,
   BackupFiles? backupFiles,
@@ -62,18 +69,30 @@ Future<TestApp> pumpApp(
     addTearDown(tester.view.reset);
   }
   SharedPreferencesAsyncPlatform.instance =
-      InMemorySharedPreferencesAsync.withData({
-        if (home != null) ...{'version': AppPreferences.version, 'home': home},
-        ...preferences,
-      });
-  final (appPreferences, database) = (await tester.runAsync(() async {
-    final db = await newDatabaseFactoryMemory().openDatabase('test.db');
-    await seed?.call(db);
-    final loaded = await AppPreferences.load(
-      utilitiesWithData: () => utilitiesWithData(db),
+      InMemorySharedPreferencesAsync.withData(preferences);
+  final appPreferences = await AppPreferences.load();
+  final database = (await tester.runAsync(() async {
+    final factory = newDatabaseFactoryMemory();
+    if (seedVersion1 != null) {
+      final old = await factory.openDatabase('test.db', version: 1);
+      await seedVersion1(old);
+      await old.close();
+    }
+    final db = await factory.openDatabase(
+      'test.db',
+      version: databaseVersion,
+      onVersionChanged: migrateDatabase,
     );
-    await prepareUtilities(db);
-    return (loaded, db);
+    await seed?.call(db);
+    if (home != null) {
+      final all = utilities ?? app_utilities.utilities;
+      await HomeRepository(db).save([
+        for (final (order, id) in home.indexed)
+          for (final utility in all)
+            if (utility.id == id) utility.copyWith(order: order),
+      ]);
+    }
+    return db;
   }))!;
   addTearDown(database.close);
   await tester.pumpWidget(

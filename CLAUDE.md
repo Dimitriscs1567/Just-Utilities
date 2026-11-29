@@ -139,11 +139,12 @@ Widget test gotchas:
 - Backups go through `pumpApp(backupFiles: FakeBackupFiles(toPick: …))`
   (`test/support/fake_backup_files.dart`), which keeps what's exported
   and gives an import its file.
-- `pumpApp` puts Stocks on home (preferences version 2 with `home:
-  ['stocks']`), as a utility's pages lead home while it isn't there.
-  `home: null` gives a new install's empty preferences (with
-  `preferences: {'version': 1}`, an update); `utilities:` replaces the
-  list of utilities (a made-up second one makes moving tiles testable).
+- `pumpApp` puts Stocks on home (`home: ['stocks']`, saved in its
+  database), as a utility's pages lead home while it isn't there; `home:
+  null` leaves home as the database has it (a new one: empty).
+  `seedVersion1:` first fills a version 1 database, which the app then
+  migrates (an update). `utilities:` replaces the list of utilities (a
+  made-up second one makes moving tiles testable).
 - Screens start with no charts: seed them with `seedCharts(db, scope,
   kinds)` (`test/support/stocks_seed.dart`).
 
@@ -200,7 +201,21 @@ Agreed with the user on 2026-11-28. These are the spec.
   (Material You): always the palette.
 - App icon: a white **toolbox** with an amber latch and an indigo rising
   chart line on an indigo `#4338CA` rounded tile (concept B of six).
-- Data stays on each device (sembast); preferences in shared_preferences.
+- Data stays on each device (sembast), **the home list included**: one
+  record per utility on home with an int `order`. The preferences
+  (shared_preferences) hold only what doesn't matter if it's lost (the
+  theme) and have **no version** (the user's correction, 2026-11-29: the
+  home list was first put in the preferences, which had a version).
+- **Models and migrations** (the user's rules, 2026-11-29): everything
+  saved to or read from JSON or the database (records, backup files, the
+  web APIs' answers) goes through a **model** (`fromJson` / `toJson`);
+  repositories and services only carry JSON between the store or the
+  network and the models. A utility's place on home is the **`order` of
+  the `Utility` model** (no separate model). Every change of a stored
+  format is a **migration in a file of its own**, in a folder of
+  migrations (database: `lib/src/core/database/migrations/`; backup
+  files: `lib/src/backup/migrations/`), whose comment says exactly what it
+  changes.
 
 **Stocks utility** (the first utility; the user's Excel sheet `Stocks.xlsx`
 with 18 monthly VUAA purchases from 2025-06-30 was the model)
@@ -252,7 +267,8 @@ with 18 monthly VUAA purchases from 2025-06-30 was the model)
   investment's own return in it, as in the yearly earnings (YTD equals
   "2026 so far"; All is the whole profit, with the return since the first
   buy). Not chosen: only the %, or the line's change in points (it drops
-  when you buy, even in a period that earned money).- **Projections** the user adds: a name, **one stock or overall**, a
+  when you buy, even in a period that earned money).
+- **Projections** the user adds: a name, **one stock or overall**, a
   **target date**, a growth method, and optional **monthly contributions**
   until the target date. They start from **today's value** (the sheet
   started from the amount invested; the user chose today's value). Methods,
@@ -342,14 +358,15 @@ with 18 monthly VUAA purchases from 2025-06-30 was the model)
   prices are fetched for what was added. "Nothing to import" when there's
   nothing new; "Can't import this file" for a file that isn't a backup (or
   is damaged) or comes from a newer version.
-- **Versions**: everything saved carries an int version: the database
-  (sembast stores it) and every backup file (`"version": 1`) are at 1, the
-  preferences (a `version` key) at **2** since the home list (2026-11-29;
-  version 1 preferences get on home the utilities that have data). When the way data is saved changes,
-  the version goes up and a migration from every older version is added,
-  for the stored data and for older backup files. The uuid format counts
-  as version 1: a database made during development gets its uuids when the
-  app opens.
+- **Versions**: the database (sembast stores it) and every backup file
+  (`"version": 1`) carry an int version. The database is at **2** since
+  the home list (2026-11-29; a version 1 database gets on home the
+  utilities that have data), backup files at 1. The preferences have **no
+  version** (2026-11-29): nothing important is kept there. When the way
+  data is saved changes, the version goes up and a migration from every
+  older version is added, for the stored data and for older backup
+  files, each in a file of its own (see Models and migrations). Every
+  record has had its uuid from the start: that's no migration.
 
 **Android release builds** (asked 2026-11-28)
 - Release APKs are built **split per ABI** and **signed with the debug
@@ -458,12 +475,36 @@ Named to the user; ask before changing the *behavior* they describe.
   constructor argument, never a default, so an edit (the forms build a new
   object) can't give an item a new identity; the forms hold it in state.
 - Charts already stored on a device (the earlier defaults) stay; Edit
-  removes them. `prepare` no longer makes chart lists.
-- The home list is in the preferences (`home`: the utilities' ids, in
-  order). A utility has an `id` (also its backup part's key) and a
-  one-line `description`, and says whether it has data, what it keeps
-  (the remove dialog's counts, as in Settings → Backup) and how to delete
-  it.
+  removes them.
+- The home list is the database's `home` store: one record per utility
+  on home, keyed by its id, its value `Utility.toJson()` (`{order: n}`, 0
+  for the first tile), all rewritten in one transaction on every change.
+  `Utility.fromJson(id, json, utilities)` gives the utility of the list
+  at its place (the rest of a utility is defined in code); utilities are
+  equal when their ids are. A utility has an `id` (also its backup part's
+  key) and a one-line `description`, and says what it keeps (the remove
+  dialog's counts, as in Settings → Backup) and how to delete it.
+- A migration works on the raw records of its time, by store and field
+  name, never through today's models (they follow the current format; a
+  migration must keep doing the same thing for every older database), so
+  the migrations are the one place with raw JSON. They run in the
+  transaction that opens the database and saves the new version, so one
+  that fails changes nothing; a new database runs none.
+- The database's version is the newest migration's (`databaseVersion`),
+  and the backup file's likewise (`backupVersion`); a test checks that the
+  migrations go up one version at a time. Files are named
+  `v<version in 3 digits>_<what>.dart`, so they sort by version.
+- `prepare` (which gave uuids to development data at every start),
+  `prepareUtilities` and `Utility.hasData` are gone: every record has had
+  its uuid from the start (the user, 2026-11-29), and migration 2 counts
+  Stocks' stores itself.
+- A list kept in one record (a screen's charts, a symbol's splits) is
+  read and written by `listFromJson` / `listToJson` on its item's model.
+  Yahoo's and Frankfurter's answers are parsed by
+  `SymbolMatch.listFromJson` / `fromJson`, `YahooChart.fromJson`,
+  `YahooException.ofAnswer` and `FxRates.fromFrankfurter`.
+- The keys earlier builds kept in the preferences (`version`, `home`) are
+  removed when the app starts.
 - Stocks "has data" (for the update) when it has a stock or a projection;
   charts alone don't count, as earlier versions made the overview's by
   themselves. Removing Stocks deletes its stocks, purchases, charts and
@@ -527,25 +568,31 @@ Named to the user; ask before changing the *behavior* they describe.
 ```text
 lib/
   main.dart             path URLs, loads preferences and opens the
-                        database (together; preferences from before the
-                        home list wait for the database to say which
-                        utilities have data), prepareUtilities,
-                        ProviderScope
+                        database (together; opening it runs the
+                        migrations an older one needs), ProviderScope
   src/
     app.dart            MaterialApp.router: themes, theme mode, router;
                         listens to the utilities' startupProviders
-    backup/             backup_file.dart: BackupFile (envelope, version,
-                        migrations), BackupException; backup_section.dart:
+    backup/             backup_file.dart: BackupFile (the envelope),
+                        BackupException; migrations/: BackupMigration,
+                        backupMigrations (none yet), backupVersion,
+                        migrateBackup; backup_section.dart:
                         BackupSection / SectionImport (a utility's part);
                         backup_files.dart: BackupFiles (share sheet, Save
                         dialog on Linux, file picker); backup_actions.dart:
                         BackupActions, PendingImport
     core/               preferences.dart: AppPreferences
-                        (SharedPreferencesWithCache, version 2: theme
-                        mode, home list), themeModeProvider; local_date.dart: LocalDate;
-                        today.dart: todayProvider, clockProvider; ids.dart:
-                        newUuid; database/: the sembast database (io / web
-                        opener), databaseProvider; formatting.dart:
+                        (SharedPreferencesWithCache: the theme mode only,
+                        no version), themeModeProvider; local_date.dart:
+                        LocalDate; today.dart: todayProvider,
+                        clockProvider; ids.dart: newUuid; database/: the
+                        sembast database (io / web opener),
+                        openAppDatabase, databaseVersion (the newest
+                        migration's), databaseProvider;
+                        database/migrations/: DatabaseMigration,
+                        databaseMigrations, migrateDatabase, and a file
+                        per migration (v002_home_list.dart);
+                        formatting.dart:
                         Formats, formatsProvider, numberLocaleProvider,
                         parseDecimal, joinWithAnd
     routing/            app_router.dart: routerProvider (GoRouter; a
@@ -563,13 +610,14 @@ lib/
                         confirmDiscard
     utilities/
       utility.dart      Utility (id, name, description, icon, path;
-                        hasData, summary, deleteData), the `utilities`
-                        list (utilitiesProvider, so tests can add some),
-                        utilitiesWithData, startupProviders,
-                        prepareUtilities, backupSectionsProvider,
-                        backupSummaryProvider
+                        summary, deleteData; its home `order`, fromJson /
+                        toJson), the `utilities` list (utilitiesProvider,
+                        so tests can add some), startupProviders,
+                        backupSectionsProvider, backupSummaryProvider
+      home_repository.dart  HomeRepository (the database's `home` store,
+                        through Utility.fromJson / toJson)
       home_utilities.dart  homeUtilitiesProvider (HomeUtilities: the
-                        utilities on home, saved in the preferences; add,
+                        utilities on home, saved in the database; add,
                         addIds, move, summaryOf, remove)
       stocks/
         domain/         pure Dart: Stock, Purchase, Quote, Split,
@@ -603,16 +651,45 @@ assets/icon/            icon sources (generated; inputs of
 web_dev_config.yaml     dev server proxy for /yahoo/
 ```
 
-### Stocks data (sembast)
+### Database
 
-One database, `just_utilities.db` (app support directory; IndexedDB on
-web), version 1 (`databaseVersion`; sembast stores it). The stored JSON is
-the on-device format; changing it means a new version and an
-`onVersionChanged` migration from every older one. `prepareUtilities`
-(`StocksRepository.prepare`) runs at every open: it gives uuids to records
-made before them (development databases). `hasData` (a stock or a
-projection) and `deleteAll` serve home: the update and Remove from home
-(with `PriceCache.deleteAll`).
+One sembast database, `just_utilities.db` (app support directory;
+IndexedDB on web), at `databaseVersion` (sembast stores it): the newest
+migration's version, now 2. Its stores are `home` (see Home) and Stocks'
+(see Stocks data). The stored JSON is the on-device format, read and
+written only through the models.
+
+To change the format, add a migration: a new file in
+`lib/src/core/database/migrations/` named after its version
+(`v003_….dart`), holding a `DatabaseMigration(version: 3, migrate: …)`
+whose comment says exactly what it changes, appended to
+`databaseMigrations`; the database's version follows, and tests go in
+`test/core/database/migrations_test.dart`. `openAppDatabase` gives
+`migrateDatabase` to sembast's `onVersionChanged`: a database saved at an
+older version runs every migration after its version, in order, in the
+transaction that opens it and saves the new version (all or nothing); a
+new database runs none. A migration works on the raw records of its time
+(store and field names), never through today's models, so it keeps doing
+the same thing however the models change.
+
+### Home
+
+The home list is the `home` store of the app's database
+(`HomeRepository`): one record per utility on home, keyed by the
+utility's id, its value `Utility.toJson()`: `{order: n}` (0 for the first
+tile). `homeUtilitiesProvider` (`HomeUtilities`) reads it synchronously
+when it's first read (`findSync`: sembast keeps everything in memory once
+open), so home and the router's redirect have it at the first frame; then
+it keeps the list (each utility with its `order`), adds, moves and
+removes (deleting the utility's data through its `Utility.deleteData`),
+and saves each change. Migration 2 made the store (a version 1 database
+gets Stocks on home when it has data); a new database starts with an
+empty home. The preferences keep only the theme.
+
+### Stocks data
+
+`deleteAll` (Remove from home, with `PriceCache.deleteAll`) empties
+Stocks' stores:
 
 - `stocks` (int key): `{symbol, name, exchange, currency}`; no uuid (a
   stock is the same everywhere by its symbol).
@@ -767,17 +844,18 @@ The file (`BackupFile`, `backupVersion` 1):
   dialog's lines and whose `apply()` imports, returns "Imported …"'s
   parts, and puts on home (`onImported`) each utility whose part added
   something. `BackupCard` (Settings) runs it all.
-- Versions: the file's `version` (`backupVersion`), the database's
-  (`databaseVersion`) and the preferences' (`AppPreferences.version`) are
-  separate ints: 1, 1 and 2. A format change bumps its own number and adds a
-  migration from every older version: `backupMigrations[n]` turns a file
-  of version n into n + 1 before it's read; the database gets an
-  `onVersionChanged`; the preferences migrate in `AppPreferences.load()`.
-  A file newer than the app is refused, asking for an update.
+- Versions: the file's `version` (`backupVersion`, 1) and the database's
+  (`databaseVersion`, 2) are separate ints, each the newest of its
+  migrations; the preferences have none. Backup migrations work like the
+  database's: a file in `lib/src/backup/migrations/` named after its
+  version, appended to `backupMigrations` (none yet), working on the
+  file's raw JSON; `migrateBackup` brings an older file up to
+  `backupVersion` before it's read. A file newer than the app is refused,
+  asking for an update.
 - A new utility that keeps data adds its section to
   `backupSectionsProvider` (keyed by its id), its counts to
-  `backupSummaryProvider`, its prepare step to `prepareUtilities`, and
-  `hasData` / `summary` / `deleteData` to its `Utility`.
+  `backupSummaryProvider`, and `summary` / `deleteData` to its `Utility`;
+  changes to its stores' format are database migrations.
 
 ### Routing
 
@@ -823,7 +901,16 @@ files.
 - Lints: `analysis_options.yaml` (strict casts/inference/raw types, single
   quotes, final locals, ordered directives, constructors first).
 - Immutable models with `copyWith`, `toJson`/`fromJson`; one concept per
-  file. Calculations get unit tests.
+  file. **Everything saved or parsed goes through a model**: database
+  records, backup files and the web APIs' answers (`fromJson` / `toJson`,
+  `listFromJson` / `listToJson` for a record holding a list);
+  repositories and services never read or build JSON fields themselves.
+  Calculations get unit tests.
+- **Every format change is a migration** in a file of its own (database:
+  `lib/src/core/database/migrations/`; backup files:
+  `lib/src/backup/migrations/`), named after its version, whose comment
+  says exactly what it changes; it works on raw records, not models, and
+  is tested from a database (or file) saved at the version before it.
 - Widget tests start the real app with `test/support/test_app.dart`
   (`pumpApp`: in-memory preferences and database filled by `seed`, Yahoo
   and the ECB rates on given clients — by default one that fails the test
@@ -897,20 +984,30 @@ files.
   the nginx rule.
 - [x] **Step 6 — Home you fill, Stocks you set up** (2026-11-29): home
   starts empty with "+ Add" and the "Add utilities" checklist; each
-  tile's ⋮ moves it or removes it (deleting what the utility keeps);
-  preferences version 2 with the home list (the update puts utilities
-  with data on home, an import puts on home what it adds to); a utility's
+  tile's ⋮ moves it or removes it (deleting what the utility keeps); the
+  home list in the database, which went to version 2 (the update puts
+  utilities with data on home; an import puts on home what it adds to);
+  preferences with only the theme and no version (corrected after the
+  first report, where the home list was in the preferences); a utility's
   pages only while it's on home; Stocks screens start without charts or
   projections ("Add chart" / "Add projection" in their place); yearly
   earnings with the investment's own (time-weighted) return; Profit %
-  over time with what the period earned; 128 tests. Checked on web in
+  over time with what the period earned. After the user's review:
+  everything saved or parsed goes through a model (the home order on
+  `Utility`), and every format change is a migration in a file of its
+  own (`core/database/migrations/`, `backup/migrations/`), migration 2
+  being the home list; the uuid backfill at every start is gone (every
+  record has had its uuid from the start); 132 tests. Checked on web in
   the browser pane with real Yahoo prices: the empty home, the checklist
   in both states, an import of the sheet's purchases (Stocks on home, no
   charts made), the overview and VUAA's page with their Add buttons,
   yearly earnings (2025 +€82.55 / +11.41%, 2026 so far +€679.94 /
   +14.35%), Profit % over time for All (+€762.49 · +27.40%), 6M
-  (+€192.47 · +3.09%) and 1M (−€341.47 · −4.02%, in red), the update
-  from version 1 preferences, Remove from home with its dialog and the
-  data gone after it, and /stocks leading home while Stocks isn't there.
+  (+€192.47 · +3.09%) and 1M (−€341.47 · −4.02%, in red), Remove from
+  home with its dialog and the data gone after it, /stocks leading home
+  while Stocks isn't there; after the move to the database: the update of
+  a version 1 IndexedDB database (version 2, the old preference keys
+  gone, nothing on home as it had no data), the `home` record
+  (`stocks → {order: 0}`) and a reload straight onto /stocks.
   Built: web (release). Not checked: Windows and Android (no platform
   code changed; not rebuilt), iOS / macOS / Linux (can't be built here).

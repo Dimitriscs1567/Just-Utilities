@@ -21,6 +21,21 @@ String get defaultYahooBaseUrl {
 class YahooException implements Exception {
   const YahooException(this.message);
 
+  /// What's wrong with an answer of [statusCode] whose body decodes to
+  /// [json] (null when it isn't JSON): null for a good one (200, no
+  /// `chart.error`), Yahoo's own `chart.error.description` when it gives
+  /// one (404 "No data found, symbol may be delisted"), else the status.
+  static YahooException? ofAnswer(Object? json, int statusCode) {
+    if (json is Map<String, Object?>) {
+      final error = (json['chart'] as Map<String, Object?>?)?['error'];
+      if (statusCode == 200 && error == null) return null;
+      if (error is Map<String, Object?> && error['description'] is String) {
+        return YahooException(error['description']! as String);
+      }
+    }
+    return YahooException('Yahoo Finance answered $statusCode');
+  }
+
   final String message;
 
   @override
@@ -50,6 +65,43 @@ class SymbolMatch {
 
   /// The kind as Yahoo writes it for people, e.g. "ETF", "Equity".
   final String type;
+
+  /// The matches in Yahoo's search answer (its `quotes`, each with a
+  /// `symbol`). Throws [YahooException] for an answer without them.
+  static List<SymbolMatch> listFromJson(Map<String, Object?> json) {
+    final quotes = json['quotes'];
+    if (quotes is! List<Object?>) {
+      throw const YahooException(
+        "Yahoo Finance's search answer was unreadable",
+      );
+    }
+    return [
+      for (final quote in quotes.whereType<Map<String, Object?>>())
+        ?SymbolMatch.fromJson(quote),
+    ];
+  }
+
+  /// One quote of Yahoo's search answer; null when it has no symbol.
+  static SymbolMatch? fromJson(Map<String, Object?> json) {
+    final symbol = json['symbol'];
+    if (symbol is! String) return null;
+    return SymbolMatch(
+      symbol: symbol,
+      name:
+          _cleanString(json['longname']) ??
+          _cleanString(json['shortname']) ??
+          symbol,
+      exchange:
+          _cleanString(json['exchDisp']) ??
+          _cleanString(json['exchange']) ??
+          '',
+      kind: _cleanString(json['quoteType']) ?? '',
+      type:
+          _cleanString(json['typeDisp']) ??
+          _cleanString(json['quoteType']) ??
+          '',
+    );
+  }
 }
 
 /// A symbol's latest price and its daily closes since a date, with prices in
@@ -67,141 +119,12 @@ class YahooChart {
     required this.splits,
   });
 
-  final String symbol;
-  final String name;
-  final String exchange;
-
-  /// ISO 4217 code.
-  final String currency;
-
-  final double price;
-
-  /// When [price] was set (UTC).
-  final DateTime marketTime;
-
-  /// The last close before [marketTime]'s trading day, if the chart reaches
-  /// back that far.
-  final double? previousClose;
-
-  /// Daily closes by the exchange's local date.
-  final Map<LocalDate, double> closes;
-
-  /// Splits in the chart's period, by date.
-  final List<Split> splits;
-}
-
-/// Yahoo quotes some markets in a minor unit: London in pence (`GBp` or
-/// `GBX`), Johannesburg in cents (`ZAc`), Tel Aviv in agorot (`ILA`). Returns
-/// the ISO code of the major unit and what to divide prices by.
-(String, int) normalizeCurrency(String currency) => switch (currency) {
-  'GBp' || 'GBX' => ('GBP', 100),
-  'ZAc' => ('ZAR', 100),
-  'ILA' => ('ILS', 100),
-  _ => (currency.toUpperCase(), 1),
-};
-
-/// Yahoo Finance's public (unofficial, keyless) endpoints: symbol search and
-/// daily charts with the latest price.
-class YahooFinance {
-  YahooFinance({http.Client? client, String? baseUrl})
-    : _client = client ?? http.Client(),
-      _baseUrl = baseUrl ?? defaultYahooBaseUrl;
-
-  final http.Client _client;
-  final String _baseUrl;
-
-  static const _timeout = Duration(seconds: 15);
-
-  /// Symbols matching [query] (a name or a ticker) on every exchange.
-  Future<List<SymbolMatch>> search(String query) async {
-    final json = await _get('/v1/finance/search', {
-      'q': query,
-      'quotesCount': '10',
-      'newsCount': '0',
-      'listsCount': '0',
-    });
-    final quotes = json['quotes'];
-    if (quotes is! List<Object?>) {
-      throw const YahooException(
-        "Yahoo Finance's search answer was unreadable",
-      );
-    }
-    return [
-      for (final quote in quotes.whereType<Map<String, Object?>>())
-        if (quote['symbol'] case final String symbol)
-          SymbolMatch(
-            symbol: symbol,
-            name:
-                _string(quote['longname']) ??
-                _string(quote['shortname']) ??
-                symbol,
-            exchange:
-                _string(quote['exchDisp']) ?? _string(quote['exchange']) ?? '',
-            kind: _string(quote['quoteType']) ?? '',
-            type:
-                _string(quote['typeDisp']) ?? _string(quote['quoteType']) ?? '',
-          ),
-    ];
-  }
-
-  /// [symbol]'s latest price and its daily closes from [from] on.
-  Future<YahooChart> chart(
-    String symbol, {
-    required LocalDate from,
-    DateTime? now,
-  }) async {
-    final end = (now ?? DateTime.now()).toUtc().add(const Duration(days: 1));
-    final json = await _get(
-      '/v8/finance/chart/${Uri.encodeComponent(symbol)}',
-      {
-        'period1': '${from.startUtc.millisecondsSinceEpoch ~/ 1000}',
-        'period2': '${end.millisecondsSinceEpoch ~/ 1000}',
-        'interval': '1d',
-        'events': 'split',
-      },
-    );
-    try {
-      return _parseChart(symbol, json);
-    } on YahooException {
-      rethrow;
-    } on Object {
-      // An answer in a shape this code doesn't know.
-      throw YahooException("Yahoo Finance's answer for $symbol was unreadable");
-    }
-  }
-
-  void close() => _client.close();
-
-  Future<Map<String, Object?>> _get(
-    String path,
-    Map<String, String> query,
-  ) async {
-    final uri = Uri.parse('$_baseUrl$path').replace(queryParameters: query);
-    final http.Response response;
-    try {
-      response = await _client.get(uri).timeout(_timeout);
-    } on TimeoutException {
-      throw const YahooException("Yahoo Finance didn't answer");
-    } on Exception {
-      throw const YahooException("Couldn't reach Yahoo Finance");
-    }
-    Object? json;
-    try {
-      json = jsonDecode(response.body);
-    } on FormatException {
-      json = null;
-    }
-    if (json is Map<String, Object?>) {
-      final error = (json['chart'] as Map<String, Object?>?)?['error'];
-      if (response.statusCode == 200 && error == null) return json;
-      if (error is Map<String, Object?> && error['description'] is String) {
-        throw YahooException(error['description']! as String);
-      }
-    }
-    throw YahooException('Yahoo Finance answered ${response.statusCode}');
-  }
-
-  YahooChart _parseChart(String symbol, Map<String, Object?> json) {
+  /// [symbol]'s chart in Yahoo's chart answer (`chart.result[0]`): its
+  /// latest price, the daily closes by the exchange's local date, and the
+  /// splits, in the currency's major unit (pence and cents are converted).
+  /// Throws [YahooException] when it has no price, and other errors for an
+  /// answer of another shape.
+  factory YahooChart.fromJson(String symbol, Map<String, Object?> json) {
     final results = (json['chart'] as Map<String, Object?>?)?['result'];
     final result = results is List<Object?> && results.isNotEmpty
         ? results.first as Map<String, Object?>?
@@ -283,10 +206,13 @@ class YahooFinance {
 
     return YahooChart(
       symbol: meta['symbol'] as String? ?? symbol,
-      name: _string(meta['longName']) ?? _string(meta['shortName']) ?? symbol,
+      name:
+          _cleanString(meta['longName']) ??
+          _cleanString(meta['shortName']) ??
+          symbol,
       exchange:
-          _string(meta['fullExchangeName']) ??
-          _string(meta['exchangeName']) ??
+          _cleanString(meta['fullExchangeName']) ??
+          _cleanString(meta['exchangeName']) ??
           '',
       currency: currency,
       price: major(price),
@@ -300,11 +226,120 @@ class YahooFinance {
     );
   }
 
-  /// A trimmed, non-empty string with single spaces (Yahoo's short names
-  /// pad with runs of them: "Vanguard S&P 500 UCITS ETF    R"), or null.
-  static String? _string(Object? value) {
-    if (value is! String) return null;
-    final cleaned = value.trim().replaceAll(RegExp(r'\s+'), ' ');
-    return cleaned.isEmpty ? null : cleaned;
+  final String symbol;
+  final String name;
+  final String exchange;
+
+  /// ISO 4217 code.
+  final String currency;
+
+  final double price;
+
+  /// When [price] was set (UTC).
+  final DateTime marketTime;
+
+  /// The last close before [marketTime]'s trading day, if the chart reaches
+  /// back that far.
+  final double? previousClose;
+
+  /// Daily closes by the exchange's local date.
+  final Map<LocalDate, double> closes;
+
+  /// Splits in the chart's period, by date.
+  final List<Split> splits;
+}
+
+/// Yahoo quotes some markets in a minor unit: London in pence (`GBp` or
+/// `GBX`), Johannesburg in cents (`ZAc`), Tel Aviv in agorot (`ILA`). Returns
+/// the ISO code of the major unit and what to divide prices by.
+(String, int) normalizeCurrency(String currency) => switch (currency) {
+  'GBp' || 'GBX' => ('GBP', 100),
+  'ZAc' => ('ZAR', 100),
+  'ILA' => ('ILS', 100),
+  _ => (currency.toUpperCase(), 1),
+};
+
+/// Yahoo Finance's public (unofficial, keyless) endpoints: symbol search and
+/// daily charts with the latest price.
+class YahooFinance {
+  YahooFinance({http.Client? client, String? baseUrl})
+    : _client = client ?? http.Client(),
+      _baseUrl = baseUrl ?? defaultYahooBaseUrl;
+
+  final http.Client _client;
+  final String _baseUrl;
+
+  static const _timeout = Duration(seconds: 15);
+
+  /// Symbols matching [query] (a name or a ticker) on every exchange.
+  Future<List<SymbolMatch>> search(String query) async {
+    final json = await _get('/v1/finance/search', {
+      'q': query,
+      'quotesCount': '10',
+      'newsCount': '0',
+      'listsCount': '0',
+    });
+    return SymbolMatch.listFromJson(json);
   }
+
+  /// [symbol]'s latest price and its daily closes from [from] on.
+  Future<YahooChart> chart(
+    String symbol, {
+    required LocalDate from,
+    DateTime? now,
+  }) async {
+    final end = (now ?? DateTime.now()).toUtc().add(const Duration(days: 1));
+    final json = await _get(
+      '/v8/finance/chart/${Uri.encodeComponent(symbol)}',
+      {
+        'period1': '${from.startUtc.millisecondsSinceEpoch ~/ 1000}',
+        'period2': '${end.millisecondsSinceEpoch ~/ 1000}',
+        'interval': '1d',
+        'events': 'split',
+      },
+    );
+    try {
+      return YahooChart.fromJson(symbol, json);
+    } on YahooException {
+      rethrow;
+    } on Object {
+      // An answer in a shape this code doesn't know.
+      throw YahooException("Yahoo Finance's answer for $symbol was unreadable");
+    }
+  }
+
+  void close() => _client.close();
+
+  Future<Map<String, Object?>> _get(
+    String path,
+    Map<String, String> query,
+  ) async {
+    final uri = Uri.parse('$_baseUrl$path').replace(queryParameters: query);
+    final http.Response response;
+    try {
+      response = await _client.get(uri).timeout(_timeout);
+    } on TimeoutException {
+      throw const YahooException("Yahoo Finance didn't answer");
+    } on Exception {
+      throw const YahooException("Couldn't reach Yahoo Finance");
+    }
+    Object? json;
+    try {
+      json = jsonDecode(response.body);
+    } on FormatException {
+      json = null;
+    }
+    if (YahooException.ofAnswer(json, response.statusCode) case final error?) {
+      throw error;
+    }
+    return json! as Map<String, Object?>;
+  }
+}
+
+/// A trimmed, non-empty string with single spaces (Yahoo's short names pad
+/// with runs of them: "Vanguard S&P 500 UCITS ETF    R"), or null.
+String? _cleanString(Object? value) {
+  if (value is! String) return null;
+  final cleaned = value.trim().replaceAll(RegExp(r'\s+'), ' ');
+  return cleaned.isEmpty ? null : cleaned;
 }

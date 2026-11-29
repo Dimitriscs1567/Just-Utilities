@@ -15,6 +15,18 @@ class Split {
     denominator: (json['denominator']! as num).toDouble(),
   );
 
+  /// A symbol's splits from its record in the database's `splits` store
+  /// (`{"splits": [split, …]}`).
+  static List<Split> listFromJson(Map<String, Object?> json) => [
+    for (final split in json['splits']! as List<Object?>)
+      Split.fromJson(split! as Map<String, Object?>),
+  ];
+
+  /// The record of a symbol whose splits are [splits].
+  static Map<String, Object?> listToJson(List<Split> splits) => {
+    'splits': [for (final split in splits) split.toJson()],
+  };
+
   /// The first trading day at the new share count (the ex-date).
   final LocalDate date;
   final double numerator;

@@ -1,18 +1,10 @@
 import 'dart:convert';
 import 'dart:typed_data';
 
+import 'migrations/backup_migrations.dart';
+
 /// Marks a file as a Just Utilities backup.
 const backupApp = 'just_utilities';
-
-/// The backup format this version of the app writes and reads. When the
-/// format changes, bump it and add a migration from the previous version to
-/// [backupMigrations], so older backups keep importing.
-const backupVersion = 1;
-
-/// Turns a backup of version `n` (the key) into one of version `n + 1`.
-/// Empty while version 1 is the only one.
-final backupMigrations =
-    <int, Map<String, Object?> Function(Map<String, Object?> json)>{};
 
 /// Why a file can't be imported, in words for the user.
 class BackupException implements Exception {
@@ -53,9 +45,7 @@ class BackupFile {
         '$version). Update the app, then import it again.',
       );
     }
-    for (var from = version; from < backupVersion; from++) {
-      json = backupMigrations[from]!(json);
-    }
+    json = migrateBackup(json, version);
     final exportedAt = json['exportedAt'];
     return BackupFile(
       exportedAt: exportedAt is String ? DateTime.tryParse(exportedAt) : null,

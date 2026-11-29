@@ -5,10 +5,12 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:just_utilities/src/backup/backup_file.dart';
 import 'package:just_utilities/src/core/ids.dart';
 import 'package:just_utilities/src/core/local_date.dart';
+import 'package:just_utilities/src/utilities/home_repository.dart';
 import 'package:just_utilities/src/utilities/stocks/data/stocks_repository.dart';
 import 'package:just_utilities/src/utilities/stocks/domain/chart_spec.dart';
 import 'package:just_utilities/src/utilities/stocks/domain/projection.dart';
 import 'package:just_utilities/src/utilities/stocks/domain/stocks_backup.dart';
+import 'package:just_utilities/src/utilities/utility.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:sembast/sembast.dart' show Database;
 
@@ -161,7 +163,13 @@ void main() {
       backupFiles: FakeBackupFiles(toPick: otherDevice()),
       location: '/settings',
     );
-    expect(app.preferences.home, isEmpty);
+    Future<List<String>> homeIds() async => [
+      for (final utility in (await tester.runAsync(
+        () => HomeRepository(app.database).load(utilities),
+      ))!)
+        utility.id,
+    ];
+    expect(await homeIds(), isEmpty);
 
     await tapImport(tester);
     await tester.tap(find.text('Import'));
@@ -170,7 +178,7 @@ void main() {
       find.text('Imported 1 stock, 18 purchases, 1 projection and 2 charts'),
       findsOneWidget,
     );
-    expect(app.preferences.home, ['stocks']);
+    expect(await homeIds(), ['stocks']);
 
     await tester.pageBack();
     await tester.pumpAndSettle();

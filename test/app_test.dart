@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:just_utilities/src/core/preferences.dart';
 import 'package:just_utilities/src/routing/app_router.dart';
+import 'package:just_utilities/src/utilities/home_repository.dart';
 import 'package:just_utilities/src/utilities/stocks/data/price_cache.dart';
 import 'package:just_utilities/src/utilities/stocks/data/stocks_repository.dart';
 import 'package:just_utilities/src/utilities/utility.dart';
@@ -10,6 +11,17 @@ import 'support/fake_yahoo.dart';
 import 'support/stocks_seed.dart';
 import 'support/test_app.dart';
 
+/// The ids on home, as the database has them, in order.
+Future<List<String>> homeIds(WidgetTester tester, TestApp app) async {
+  final home = await tester.runAsync(
+    () => HomeRepository(app.database).load([...utilities, notes]),
+  );
+  return [
+    for (final (order, utility) in home!.indexed)
+      if (utility.order == order) utility.id,
+  ];
+}
+
 /// A made-up second utility, so home has tiles to move.
 final notes = Utility(
   id: 'notes',
@@ -17,7 +29,6 @@ final notes = Utility(
   description: 'Quick notes',
   icon: Icons.notes,
   path: '/notes',
-  hasData: (db) async => false,
   summary: (ref) async => const [],
   deleteData: (ref) async {},
 );
@@ -56,13 +67,7 @@ void main() {
       tester.getTopLeft(find.text('Stocks')).dx,
       lessThan(tester.getTopLeft(find.text('Notes')).dx),
     );
-    expect(app.preferences.home, ['stocks', 'notes']);
-    expect(
-      (await AppPreferences.load(
-        utilitiesWithData: () async => fail('not version 1'),
-      )).home,
-      ['stocks', 'notes'],
-    );
+    expect(await homeIds(tester, app), ['stocks', 'notes']);
   });
 
   testWidgets('a tile opens its utility and back returns home', (tester) async {
@@ -128,12 +133,12 @@ void main() {
       tester.getTopLeft(find.text('Notes')).dx,
       lessThan(tester.getTopLeft(find.text('Stocks')).dx),
     );
-    expect(app.preferences.home, ['notes', 'stocks']);
+    expect(await homeIds(tester, app), ['notes', 'stocks']);
 
     await tapAndSettle(tester, find.byTooltip('Notes options'));
     expect(find.text('Move left'), findsNothing);
     await tapAndSettle(tester, find.text('Move right'));
-    expect(app.preferences.home, ['stocks', 'notes']);
+    expect(await homeIds(tester, app), ['stocks', 'notes']);
   });
 
   testWidgets('removing a utility asks, then deletes what it keeps', (
@@ -163,7 +168,7 @@ void main() {
 
     expect(find.text('Stocks'), findsNothing);
     expect(find.text(emptyHome), findsOneWidget);
-    expect(app.preferences.home, isEmpty);
+    expect(await homeIds(tester, app), isEmpty);
     final (data, quotes) = (await tester.runAsync(
       () async => (
         await StocksRepository(app.database).data(),
@@ -193,19 +198,18 @@ void main() {
     final app = await pumpApp(
       tester,
       home: null,
-      preferences: {'version': 1},
+      seedVersion1: seedVuaa(),
       yahoo: yahoo.client,
-      seed: seedVuaa(),
     );
 
     expect(find.text('Stocks'), findsOneWidget);
-    expect(app.preferences.home, ['stocks']);
-    expect(app.preferences.savedVersion, 2);
+    expect(await homeIds(tester, app), ['stocks']);
+    expect(app.database.version, 2);
   });
 
   testWidgets('after the update, a device without data starts with an empty '
       'home', (tester) async {
-    await pumpApp(tester, home: null, preferences: {'version': 1});
+    await pumpApp(tester, home: null, seedVersion1: (db) async {});
 
     expect(find.text(emptyHome), findsOneWidget);
   });
@@ -237,12 +241,7 @@ void main() {
 
     expect(appThemeMode(), ThemeMode.dark);
     expect(preferences.themeMode, ThemeMode.dark);
-    expect(
-      (await AppPreferences.load(
-        utilitiesWithData: () async => fail('not version 1'),
-      )).themeMode,
-      ThemeMode.dark,
-    );
+    expect((await AppPreferences.load()).themeMode, ThemeMode.dark);
   });
 
   testWidgets('the app starts with the saved theme', (tester) async {

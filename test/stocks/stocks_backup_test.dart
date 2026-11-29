@@ -9,7 +9,6 @@ import 'package:just_utilities/src/utilities/stocks/domain/chart_spec.dart';
 import 'package:just_utilities/src/utilities/stocks/domain/projection.dart';
 import 'package:just_utilities/src/utilities/stocks/domain/purchase.dart';
 import 'package:just_utilities/src/utilities/stocks/domain/stocks_backup.dart';
-import 'package:sembast/sembast.dart' hide Finder;
 import 'package:sembast/sembast_memory.dart' show newDatabaseFactoryMemory;
 
 import '../support/sheet_data.dart';
@@ -22,13 +21,12 @@ final aapl = vuaa.copyWith(
 );
 final target = LocalDate.parse('2040-09-01');
 
-/// A device: its own in-memory database, prepared as when the app opens,
-/// with value vs invested and yearly earnings on its overview.
+/// A device: its own in-memory database, with value vs invested and yearly
+/// earnings on its overview.
 Future<StocksRepository> device() async {
   final db = await newDatabaseFactoryMemory().openDatabase('device.db');
   addTearDown(db.close);
   final repository = StocksRepository(db);
-  await repository.prepare();
   await repository.saveCharts(const ChartScope.overview(), [
     newChart(ChartKind.valueVsInvested),
     newChart(ChartKind.yearlyEarnings),
@@ -317,63 +315,5 @@ void main() {
     final empty = StocksBackup.fromJson(<String, Object?>{});
     expect(empty.stocks, isEmpty);
     expect(empty.purchases, isEmpty);
-  });
-
-  test('prepare gives data from before uuids its uuids, and makes no '
-      'charts', () async {
-    final db = await newDatabaseFactoryMemory().openDatabase('old.db');
-    addTearDown(db.close);
-    await _oldFormat(db);
-    final repository = StocksRepository(db);
-
-    await repository.prepare();
-    final data = await repository.data();
-    expect(data.purchases.single.uuid, isNotEmpty);
-    expect(data.projections.single.uuid, isNotEmpty);
-    expect(kinds(data.charts[const ChartScope.overview()]), [
-      ChartKind.allocation,
-    ]);
-    expect(data.charts[const ChartScope.stock(1)], isNull);
-    final uuids = {
-      data.purchases.single.uuid,
-      data.projections.single.uuid,
-      for (final charts in data.charts.values)
-        for (final chart in charts) chart.uuid,
-    };
-    expect(uuids, hasLength(3));
-
-    await repository.prepare();
-    final again = await repository.data();
-    expect({
-      again.purchases.single.uuid,
-      again.projections.single.uuid,
-      for (final charts in again.charts.values)
-        for (final chart in charts) chart.uuid,
-    }, uuids);
-  });
-}
-
-/// A stock, a purchase, a projection and the overview's charts as they
-/// were stored before uuids, without VUAA's chart list.
-Future<void> _oldFormat(Database db) async {
-  await intMapStoreFactory.store('stocks').record(1).put(db, vuaa.toJson());
-  await intMapStoreFactory.store('purchases').add(db, {
-    'stockId': 1,
-    'date': '2025-06-30',
-    'amount': 100,
-    'shares': 0.98775187,
-  });
-  await intMapStoreFactory.store('projections').add(db, {
-    'name': 'Projected 50',
-    'stockId': null,
-    'targetDate': '2040-09-01',
-    'method': 'totalReturn',
-    'fixedRate': null,
-    'monthly': 0,
-  });
-  await stringMapStoreFactory.store('charts').record('overview').put(db, {
-    'charts': [
-      {'kind': 'allocation', 'period': 'all'},
-    ],
   });
 }

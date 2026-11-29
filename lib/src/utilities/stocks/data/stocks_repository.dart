@@ -1,6 +1,5 @@
 import 'package:sembast/sembast.dart';
 
-import '../../../core/ids.dart';
 import '../domain/chart_spec.dart';
 import '../domain/projection.dart';
 import '../domain/purchase.dart';
@@ -8,7 +7,8 @@ import '../domain/stock.dart';
 import '../domain/stocks_backup.dart';
 
 /// The user's own Stocks data: stocks, purchases, each screen's charts and
-/// the projections.
+/// the projections. Every record is read and written through its model's
+/// `fromJson` / `toJson`.
 class StocksRepository {
   StocksRepository(this._db);
 
@@ -24,39 +24,6 @@ class StocksRepository {
     sortOrders: [SortOrder('date'), SortOrder(Field.key)],
   );
   static final _projectionOrder = Finder(sortOrders: [SortOrder(Field.key)]);
-
-  /// Brings the stored data to the current format when the app opens: data
-  /// made during development, before uuids, gets them. (Screens have no
-  /// charts until the user adds some.)
-  Future<void> prepare() => _db.transaction((txn) async {
-    for (final store in [_purchases, _projections]) {
-      final keys = await store.findKeys(
-        txn,
-        finder: Finder(filter: Filter.isNull('uuid')),
-      );
-      for (final key in keys) {
-        await store.record(key).update(txn, {'uuid': newUuid()});
-      }
-    }
-    for (final record in await _charts.find(txn)) {
-      final charts = [
-        for (final chart in record.value['charts']! as List<Object?>)
-          chart! as Map<String, Object?>,
-      ];
-      if (charts.every((chart) => chart['uuid'] != null)) continue;
-      await _charts.record(record.key).put(txn, {
-        'charts': [
-          for (final chart in charts)
-            {...chart, 'uuid': chart['uuid'] ?? newUuid()},
-        ],
-      });
-    }
-  });
-
-  /// Whether Stocks keeps anything the user made: a stock or a projection
-  /// (charts alone don't count; earlier versions made some by themselves).
-  Future<bool> hasData() async =>
-      await _stocks.count(_db) > 0 || await _projections.count(_db) > 0;
 
   /// Deletes everything the user made: stocks, purchases, charts and
   /// projections.
@@ -92,14 +59,11 @@ class StocksRepository {
       _db.transaction((txn) async {
         final idOf = {
           for (final r in await _stocks.find(txn))
-            r.value['symbol']! as String: r.key,
+            Stock.fromJson(r.key, r.value).symbol: r.key,
         };
         final chartLists = {
           for (final r in await _charts.find(txn))
-            r.key: [
-              for (final chart in r.value['charts']! as List<Object?>)
-                chart! as Map<String, Object?>,
-            ],
+            r.key: ChartSpec.listFromJson(r.value),
         };
         final changedLists = <String>{};
 
@@ -116,7 +80,8 @@ class StocksRepository {
         }
 
         final purchaseIds = {
-          for (final r in await _purchases.find(txn)) r.value['uuid'],
+          for (final r in await _purchases.find(txn))
+            Purchase.fromJson(r.key, r.value).uuid,
         };
         var purchases = 0;
         for (final item in plan.newPurchases) {
@@ -127,7 +92,8 @@ class StocksRepository {
         }
 
         final projectionIds = {
-          for (final r in await _projections.find(txn)) r.value['uuid'],
+          for (final r in await _projections.find(txn))
+            Projection.fromJson(r.key, r.value).uuid,
         };
         var projections = 0;
         for (final item in plan.newProjections) {
@@ -141,7 +107,7 @@ class StocksRepository {
 
         final chartIds = {
           for (final charts in chartLists.values)
-            for (final chart in charts) chart['uuid'],
+            for (final chart in charts) chart.uuid,
         };
         var charts = 0;
         for (final item in plan.newCharts) {
@@ -152,17 +118,18 @@ class StocksRepository {
               ? const ChartScope.overview().key
               : ChartScope.stock(stockId).key;
           final list = chartLists.putIfAbsent(key, () => []);
-          final kind = item.chart.kind.name;
-          if (list.any((chart) => chart['kind'] == kind) ||
+          if (list.any((chart) => chart.kind == item.chart.kind) ||
               !chartIds.add(item.chart.uuid)) {
             continue;
           }
-          list.add(item.chart.toJson());
+          list.add(item.chart);
           changedLists.add(key);
           charts++;
         }
         for (final key in changedLists) {
-          await _charts.record(key).put(txn, {'charts': chartLists[key]});
+          await _charts
+              .record(key)
+              .put(txn, ChartSpec.listToJson(chartLists[key]!));
         }
         return (
           stocks: stocks,
@@ -250,27 +217,24 @@ class StocksRepository {
   Stream<List<ChartSpec>> watchCharts(ChartScope scope) => _charts
       .record(scope.key)
       .onSnapshot(_db)
-      .map((record) => record == null ? const [] : _specs(record.value));
+      .map(
+        (record) =>
+            record == null ? const [] : ChartSpec.listFromJson(record.value),
+      );
 
   /// Every screen's charts.
   Stream<Map<ChartScope, List<ChartSpec>>> watchAllCharts() =>
       _charts.query().onSnapshots(_db).map(_chartsByScope);
 
   Future<void> saveCharts(ChartScope scope, List<ChartSpec> charts) =>
-      _charts.record(scope.key).put(_db, _chartsJson(charts));
-
-  static Map<String, Object?> _chartsJson(List<ChartSpec> charts) => {
-    'charts': [for (final chart in charts) chart.toJson()],
-  };
-
-  static List<ChartSpec> _specs(Map<String, Object?> json) => [
-    for (final chart in json['charts']! as List<Object?>)
-      ?ChartSpec.fromJson(chart! as Map<String, Object?>),
-  ];
+      _charts.record(scope.key).put(_db, ChartSpec.listToJson(charts));
 
   static Map<ChartScope, List<ChartSpec>> _chartsByScope(
     List<RecordSnapshot<String, Map<String, Object?>>> records,
-  ) => {for (final r in records) ?ChartScope.fromKey(r.key): _specs(r.value)};
+  ) => {
+    for (final r in records)
+      ?ChartScope.fromKey(r.key): ChartSpec.listFromJson(r.value),
+  };
 
   /// Every projection, in the order they were added.
   Stream<List<Projection>> watchProjections() => _projections

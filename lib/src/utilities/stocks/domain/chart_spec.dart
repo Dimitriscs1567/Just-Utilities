@@ -123,6 +123,19 @@ class ChartSpec {
     return ChartSpec(kind, uuid: json['uuid']! as String, period: period);
   }
 
+  /// A screen's charts, in order, from its record in the database's
+  /// `charts` store (`{"charts": [chart, …]}`); kinds this version doesn't
+  /// know are skipped.
+  static List<ChartSpec> listFromJson(Map<String, Object?> json) => [
+    for (final chart in json['charts']! as List<Object?>)
+      ?ChartSpec.fromJson(chart! as Map<String, Object?>),
+  ];
+
+  /// The record of a screen whose charts are [charts], in order.
+  static Map<String, Object?> listToJson(List<ChartSpec> charts) => {
+    'charts': [for (final chart in charts) chart.toJson()],
+  };
+
   final ChartKind kind;
 
   /// Its id on every device; a backup is imported by it.

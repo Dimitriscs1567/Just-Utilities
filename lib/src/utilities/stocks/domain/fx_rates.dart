@@ -9,6 +9,7 @@ class FxRates {
     required this.fetchedAt,
   });
 
+  /// The rates as the database's `fxRates` store keeps them ([toJson]).
   factory FxRates.fromJson(Map<String, Object?> json) {
     final rates = json['perEuro']! as Map<String, Object?>;
     return FxRates(
@@ -21,6 +22,24 @@ class FxRates {
         json['fetchedAt']! as int,
         isUtc: true,
       ),
+    );
+  }
+
+  /// The rates in the Frankfurter API's answer
+  /// (`{"date": "2026-11-27", "rates": {"USD": 1.05, …}}`), fetched at
+  /// [fetchedAt]. Throws for an answer of another shape.
+  factory FxRates.fromFrankfurter(
+    Map<String, Object?> json, {
+    required DateTime fetchedAt,
+  }) {
+    final rates = json['rates']! as Map<String, Object?>;
+    return FxRates(
+      date: LocalDate.parse(json['date']! as String),
+      perEuro: {
+        for (final MapEntry(:key, :value) in rates.entries)
+          key: (value! as num).toDouble(),
+      },
+      fetchedAt: fetchedAt.toUtc(),
     );
   }
 

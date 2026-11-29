@@ -157,13 +157,10 @@ void main() {
     );
   });
 
-  test('Stocks has data once it has a stock or a projection (charts alone '
-      "don't count), and deleting all of it leaves nothing", () async {
-    expect(await repository.hasData(), isFalse);
+  test('deleting all of Stocks leaves nothing', () async {
     await repository.saveCharts(const ChartScope.overview(), [
       newChart(ChartKind.allocation),
     ]);
-    expect(await repository.hasData(), isFalse);
     await repository.saveProjection(
       Projection(
         uuid: newUuid(),
@@ -172,7 +169,6 @@ void main() {
         method: GrowthMethod.holdingTime,
       ),
     );
-    expect(await repository.hasData(), isTrue);
     final stock = await repository.addStock(vuaa);
     for (final purchase in sheetPurchases(stock.id!)) {
       await repository.addPurchase(purchase);
@@ -199,7 +195,6 @@ void main() {
     await repository.deleteAll();
     await cache.deleteAll();
 
-    expect(await repository.hasData(), isFalse);
     final data = await repository.data();
     expect(data.stocks, isEmpty);
     expect(data.purchases, isEmpty);
