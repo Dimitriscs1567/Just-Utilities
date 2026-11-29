@@ -1,11 +1,11 @@
-import 'package:just_utilities/src/core/local_date.dart';
-import 'package:just_utilities/src/utilities/stocks/data/price_cache.dart';
-import 'package:just_utilities/src/utilities/stocks/data/stocks_repository.dart';
-import 'package:just_utilities/src/utilities/stocks/domain/chart_spec.dart';
-import 'package:just_utilities/src/utilities/stocks/domain/price_history.dart';
-import 'package:just_utilities/src/utilities/stocks/domain/quote.dart';
-import 'package:just_utilities/src/utilities/stocks/domain/stock.dart';
-import 'package:sembast/sembast.dart' show Database;
+import 'package:just_utilities/src/models/chart_spec.dart';
+import 'package:just_utilities/src/models/local_date.dart';
+import 'package:just_utilities/src/models/price_history.dart';
+import 'package:just_utilities/src/models/quote.dart';
+import 'package:just_utilities/src/models/stock.dart';
+import 'package:just_utilities/src/repositories/price_cache.dart';
+import 'package:just_utilities/src/repositories/stocks_repository.dart';
+import 'package:just_utilities/src/services/database/app_database.dart';
 
 import 'sheet_data.dart';
 
@@ -19,7 +19,7 @@ const vuaa = Stock(
 /// Puts charts of [kinds] on [scope]'s screen, with [period] (screens start
 /// with none).
 Future<void> seedCharts(
-  Database db,
+  AppDatabase db,
   ChartScope scope,
   List<ChartKind> kinds, {
   ChartPeriod period = ChartPeriod.all,
@@ -28,7 +28,7 @@ Future<void> seedCharts(
 ]);
 
 /// VUAA (stock 1) with the sheet's purchases and a stored price.
-Future<void> Function(Database) seedVuaa({bool purchases = true}) =>
+Future<void> Function(AppDatabase) seedVuaa({bool purchases = true}) =>
     (db) async {
       final repository = StocksRepository(db);
       final stock = await repository.addStock(vuaa);

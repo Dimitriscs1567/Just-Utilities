@@ -2,17 +2,18 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:just_utilities/src/backup/backup_file.dart';
 import 'package:just_utilities/src/core/ids.dart';
-import 'package:just_utilities/src/core/local_date.dart';
-import 'package:just_utilities/src/utilities/home_repository.dart';
-import 'package:just_utilities/src/utilities/stocks/data/stocks_repository.dart';
-import 'package:just_utilities/src/utilities/stocks/domain/chart_spec.dart';
-import 'package:just_utilities/src/utilities/stocks/domain/projection.dart';
-import 'package:just_utilities/src/utilities/stocks/domain/stocks_backup.dart';
-import 'package:just_utilities/src/utilities/utility.dart';
+import 'package:just_utilities/src/models/backup_file.dart';
+import 'package:just_utilities/src/models/chart_spec.dart';
+import 'package:just_utilities/src/models/local_date.dart';
+import 'package:just_utilities/src/models/projection.dart';
+import 'package:just_utilities/src/models/stocks_backup.dart';
+import 'package:just_utilities/src/providers/utilities_providers.dart';
+import 'package:just_utilities/src/repositories/home_repository.dart';
+import 'package:just_utilities/src/repositories/stocks_repository.dart';
+import 'package:just_utilities/src/services/backup/backup_codec.dart';
+import 'package:just_utilities/src/services/database/app_database.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:sembast/sembast.dart' show Database;
 
 import '../support/fake_backup_files.dart';
 import '../support/fake_yahoo.dart';
@@ -24,7 +25,7 @@ final yahoo = FakeYahoo(prices: {'VUAA.DE': 129.28});
 
 /// VUAA with the sheet's first 16 purchases, and value vs invested on the
 /// overview.
-Future<void> seedSixteen(Database db) async {
+Future<void> seedSixteen(AppDatabase db) async {
   await seedVuaa(purchases: false)(db);
   final repository = StocksRepository(db);
   for (final purchase in sheetPurchases(1).take(16)) {
@@ -37,40 +38,42 @@ Future<void> seedSixteen(Database db) async {
 
 /// A backup from another device: VUAA with all 18 purchases, a projection,
 /// and two charts on the overview.
-Uint8List otherDevice() => BackupFile(
-  exportedAt: DateTime.utc(2026, 11, 28, 12),
-  parts: {
-    'stocks': StocksBackup(
-      stocks: const [vuaa],
-      purchases: [
-        for (final purchase in sheetPurchases(1))
-          BackupPurchase(
-            uuid: purchase.uuid,
-            symbol: 'VUAA.DE',
-            date: purchase.date,
-            amount: purchase.amount,
-            shares: purchase.shares,
+Uint8List otherDevice() => encodeBackup(
+  BackupFile(
+    exportedAt: DateTime.utc(2026, 11, 28, 12),
+    parts: {
+      'stocks': StocksBackup(
+        stocks: const [vuaa],
+        purchases: [
+          for (final purchase in sheetPurchases(1))
+            BackupPurchase(
+              uuid: purchase.uuid,
+              symbol: 'VUAA.DE',
+              date: purchase.date,
+              amount: purchase.amount,
+              shares: purchase.shares,
+            ),
+        ],
+        charts: [
+          BackupChart(symbol: null, chart: newChart(ChartKind.valueVsInvested)),
+          BackupChart(symbol: null, chart: newChart(ChartKind.allocation)),
+        ],
+        projections: [
+          BackupProjection(
+            symbol: null,
+            projection: Projection(
+              uuid: newUuid(),
+              name: 'Projected 50 · 8%',
+              targetDate: LocalDate.parse('2040-09-01'),
+              method: GrowthMethod.fixedRate,
+              fixedRate: 0.08,
+            ),
           ),
-      ],
-      charts: [
-        BackupChart(symbol: null, chart: newChart(ChartKind.valueVsInvested)),
-        BackupChart(symbol: null, chart: newChart(ChartKind.allocation)),
-      ],
-      projections: [
-        BackupProjection(
-          symbol: null,
-          projection: Projection(
-            uuid: newUuid(),
-            name: 'Projected 50 · 8%',
-            targetDate: LocalDate.parse('2040-09-01'),
-            method: GrowthMethod.fixedRate,
-            fixedRate: 0.08,
-          ),
-        ),
-      ],
-    ).toJson(),
-  },
-).encode();
+        ],
+      ).toJson(),
+    },
+  ),
+);
 
 Future<void> tapImport(WidgetTester tester) async {
   await tester.tap(find.text('Import backup'));

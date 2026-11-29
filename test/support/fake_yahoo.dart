@@ -2,8 +2,8 @@ import 'dart:convert';
 
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
-import 'package:just_utilities/src/core/local_date.dart';
-import 'package:just_utilities/src/utilities/stocks/domain/split.dart';
+import 'package:just_utilities/src/models/local_date.dart';
+import 'package:just_utilities/src/models/split.dart';
 
 /// A Yahoo chart response shaped like the real one: one bar per close at
 /// 09:00 exchange time, and the latest price in `meta`.

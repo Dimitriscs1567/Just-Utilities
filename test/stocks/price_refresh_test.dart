@@ -4,17 +4,18 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
-import 'package:just_utilities/src/core/database/app_database.dart';
 import 'package:just_utilities/src/core/ids.dart';
-import 'package:just_utilities/src/core/local_date.dart';
-import 'package:just_utilities/src/utilities/stocks/domain/purchase.dart';
-import 'package:just_utilities/src/utilities/stocks/domain/split.dart';
-import 'package:just_utilities/src/utilities/stocks/domain/stock.dart';
-import 'package:just_utilities/src/utilities/stocks/services/frankfurter.dart';
-import 'package:just_utilities/src/utilities/stocks/services/yahoo_finance.dart';
-import 'package:just_utilities/src/utilities/stocks/state/price_refresh.dart';
-import 'package:just_utilities/src/utilities/stocks/state/providers.dart';
-import 'package:sembast/sembast_memory.dart';
+import 'package:just_utilities/src/models/local_date.dart';
+import 'package:just_utilities/src/models/purchase.dart';
+import 'package:just_utilities/src/models/split.dart';
+import 'package:just_utilities/src/models/stock.dart';
+import 'package:just_utilities/src/providers/database_provider.dart';
+import 'package:just_utilities/src/providers/price_refresh.dart';
+import 'package:just_utilities/src/providers/stocks_providers.dart';
+import 'package:just_utilities/src/services/database/app_database.dart';
+import 'package:just_utilities/src/services/database/memory_databases.dart';
+import 'package:just_utilities/src/services/prices/frankfurter.dart';
+import 'package:just_utilities/src/services/prices/yahoo_finance.dart';
 
 import '../support/fake_yahoo.dart';
 import '../support/sheet_data.dart';
@@ -51,7 +52,7 @@ http.Response vuaaChart({
 );
 
 void main() {
-  late Database db;
+  late AppDatabase db;
   late RecordingClient yahooClient;
   late RecordingClient fxClient;
   late ProviderContainer container;
@@ -59,7 +60,7 @@ void main() {
   late Future<http.Response> Function(http.Request) fx;
 
   setUp(() async {
-    db = await newDatabaseFactoryMemory().openDatabase('test.db');
+    db = await MemoryDatabases().open();
     yahoo = (_) async => vuaaChart();
     fx = (_) async => http.Response(
       jsonEncode({

@@ -3,9 +3,10 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
-import 'package:just_utilities/src/core/local_date.dart';
-import 'package:just_utilities/src/utilities/stocks/domain/split.dart';
-import 'package:just_utilities/src/utilities/stocks/services/yahoo_finance.dart';
+import 'package:just_utilities/src/models/local_date.dart';
+import 'package:just_utilities/src/models/split.dart';
+import 'package:just_utilities/src/models/yahoo_exception.dart';
+import 'package:just_utilities/src/services/prices/yahoo_finance.dart';
 
 import '../support/fake_yahoo.dart';
 

@@ -72,8 +72,9 @@ puts on home every utility that has data). When a format changes, its
 version goes up and the app migrates the older ones; an app older than a
 backup refuses it and asks to be updated. Each change is a migration in a
 file of its own that says what it changes:
-`lib/src/core/database/migrations/` for the database (`v002_home_list.dart`
-so far) and `lib/src/backup/migrations/` for backup files (none yet). The
+`lib/src/services/database/migrations/` for the database
+(`v002_home_list.dart` so far) and `lib/src/services/backup/migrations/` for
+backup files (none yet). The
 preferences keep only the theme, so they have no version.
 
 ## Getting started
@@ -164,17 +165,24 @@ cover.
 ## Project layout
 
 ```text
-lib/main.dart            start-up
-lib/src/app.dart         MaterialApp, theme, router
-lib/src/backup/          the backup file (and its migrations), export, import
-lib/src/core/            preferences, database (and its migrations), dates,
-                         formats, ids
-lib/src/routing/         go_router routes
-lib/src/theme/           colors and component styles
-lib/src/ui/              home, add utilities, settings
-lib/src/utilities/       the list of utilities, the home list, and one
-                         folder per utility (stocks/)
-test/                    tests
-tool/app_icon/           icon generator
-web_dev_config.yaml      dev server proxy for /yahoo/
+lib/main.dart                    start-up
+lib/src/app.dart                 MaterialApp, theme, router
+lib/src/models/                  every model (what's saved or parsed)
+lib/src/repositories/            every repository (reads and writes data)
+lib/src/providers/               every Riverpod provider, notifier and
+                                 action class
+lib/src/services/database/       the database: the only folder that knows
+                                 which engine it is (sembast), and its
+                                 migrations
+lib/src/services/backup/         backup files: format, migrations, sharing
+lib/src/services/prices/         Yahoo Finance and the ECB rates
+lib/src/services/routing/        go_router routes
+lib/src/ui/screens/              every screen
+lib/src/ui/widgets/shared/       widgets used by more than one screen
+lib/src/ui/widgets/<screen>/     one screen's own widgets
+lib/src/ui/theme/                colors and component styles
+lib/src/core/                    small helpers (formats, ids, text)
+test/                            tests
+tool/app_icon/                   icon generator
+web_dev_config.yaml              dev server proxy for /yahoo/
 ```

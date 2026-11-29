@@ -4,23 +4,26 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:just_utilities/src/app.dart';
-import 'package:just_utilities/src/backup/backup_files.dart';
-import 'package:just_utilities/src/core/database/app_database.dart';
-import 'package:just_utilities/src/core/database/migrations/migrations.dart';
-import 'package:just_utilities/src/core/formatting.dart';
-import 'package:just_utilities/src/core/local_date.dart';
-import 'package:just_utilities/src/core/preferences.dart';
-import 'package:just_utilities/src/core/today.dart';
-import 'package:just_utilities/src/routing/app_router.dart';
-import 'package:just_utilities/src/utilities/home_repository.dart';
-import 'package:just_utilities/src/utilities/stocks/services/frankfurter.dart';
-import 'package:just_utilities/src/utilities/stocks/services/yahoo_finance.dart';
-import 'package:just_utilities/src/utilities/stocks/state/providers.dart';
-import 'package:just_utilities/src/utilities/utility.dart';
-import 'package:just_utilities/src/utilities/utility.dart'
+import 'package:just_utilities/src/models/local_date.dart';
+import 'package:just_utilities/src/models/utility.dart';
+import 'package:just_utilities/src/providers/backup_providers.dart';
+import 'package:just_utilities/src/providers/database_provider.dart';
+import 'package:just_utilities/src/providers/formats_providers.dart';
+import 'package:just_utilities/src/providers/preferences_providers.dart';
+import 'package:just_utilities/src/providers/router_provider.dart';
+import 'package:just_utilities/src/providers/stocks_providers.dart';
+import 'package:just_utilities/src/providers/today_providers.dart';
+import 'package:just_utilities/src/providers/utilities_providers.dart'
     as app_utilities
     show utilities;
-import 'package:sembast/sembast_memory.dart';
+import 'package:just_utilities/src/providers/utilities_providers.dart';
+import 'package:just_utilities/src/repositories/app_preferences.dart';
+import 'package:just_utilities/src/repositories/home_repository.dart';
+import 'package:just_utilities/src/services/backup/backup_files.dart';
+import 'package:just_utilities/src/services/database/app_database.dart';
+import 'package:just_utilities/src/services/database/memory_databases.dart';
+import 'package:just_utilities/src/services/prices/frankfurter.dart';
+import 'package:just_utilities/src/services/prices/yahoo_finance.dart';
 import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';
 import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
 
@@ -36,7 +39,7 @@ class TestApp {
   const TestApp(this.preferences, this.database);
 
   final AppPreferences preferences;
-  final Database database;
+  final AppDatabase database;
 }
 
 /// Starts the real app on in-memory preferences (holding [preferences]) and
@@ -55,8 +58,8 @@ Future<TestApp> pumpApp(
   Map<String, Object> preferences = const {},
   List<String>? home = const ['stocks'],
   List<Utility>? utilities,
-  Future<void> Function(Database db)? seed,
-  Future<void> Function(Database db)? seedVersion1,
+  Future<void> Function(AppDatabase db)? seed,
+  Future<void> Function(AppDatabase db)? seedVersion1,
   http.Client? yahoo,
   http.Client? fx,
   BackupFiles? backupFiles,
@@ -72,17 +75,13 @@ Future<TestApp> pumpApp(
       InMemorySharedPreferencesAsync.withData(preferences);
   final appPreferences = await AppPreferences.load();
   final database = (await tester.runAsync(() async {
-    final factory = newDatabaseFactoryMemory();
+    final databases = MemoryDatabases();
     if (seedVersion1 != null) {
-      final old = await factory.openDatabase('test.db', version: 1);
+      final old = await databases.openAt(1);
       await seedVersion1(old);
       await old.close();
     }
-    final db = await factory.openDatabase(
-      'test.db',
-      version: databaseVersion,
-      onVersionChanged: migrateDatabase,
-    );
+    final db = await databases.open();
     await seed?.call(db);
     if (home != null) {
       final all = utilities ?? app_utilities.utilities;

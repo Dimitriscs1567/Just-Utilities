@@ -73,11 +73,11 @@ Versions resolved on 2026-11-28 (Flutter 3.50.1, Dart 3.14.0):
 | flutter_riverpod | 3.5 | No code generation. `Notifier`/`NotifierProvider`; values loaded before `runApp` are provided with `overrideWithValue`. **Providers nobody listens to are paused**, and `container.read(p.future)` doesn't listen, so a stream provider read that way never gets a value: listen first (see `value()` in `test/stocks/price_refresh_test.dart`). Less common types (`ProviderListenable`) come from `package:flutter_riverpod/misc.dart`. `ref.mounted` after awaits in notifiers. A `Provider` notifies only when its new value `!=` the old one, so `ref.invalidateSelf()` / `ref.invalidate` are cheap when nothing changed. Family keys need value equality (`ChartScope` overrides `==`; records have it). |
 | go_router | 18.1 | Every screen is nested under `/` (see Routing). |
 | shared_preferences | 2.5 | `SharedPreferencesWithCache` with an allow-list of keys. Tests use `InMemorySharedPreferencesAsync` from `shared_preferences_platform_interface` (dev dependency). |
-| sembast / sembast_web | 3.10 / 2.4 | `sembast_io` on native, `sembast_web` (IndexedDB) on web, picked by a conditional import on `dart.library.js_interop` (`core/database/`). Tests use `newDatabaseFactoryMemory()`. A deleted int key can be handed to the next new record, so delete dependent records in the same transaction. |
+| sembast / sembast_web | 3.10 / 2.4 | `sembast_io` on native, `sembast_web` (IndexedDB) on web, picked by a conditional import on `dart.library.js_interop` (`services/database/`). **Only `services/database/` imports sembast**: everything else uses its `AppDatabase` interface. Tests open in-memory databases with `MemoryDatabases` (sembast's memory factory). A deleted int key can be handed to the next new record, so delete dependent records in the same transaction. |
 | path_provider, path | 2.1 / 1.9 | The database file is in the app support directory. |
 | http | 1.6 | Yahoo Finance and Frankfurter. Tests use `MockClient` (`test/support/fake_yahoo.dart`). |
 | intl | 0.20 | Numbers in the device region's format (`NumberFormat.simpleCurrency`, percent, decimal with `turnOffGrouping` for form fields), dates with `'en_US'` (built in, needs no `initializeDateFormatting`). el_GR / sv_SE separate with U+00A0, not a space. |
-| fl_chart | 1.3 | `LineChart` for every chart over dates (`ui/charts/date_line_chart.dart`), `PieChart` for allocation. It imports `package:flutter/material.dart` only in its candlestick chart, which the app doesn't use. `SideTitles(minIncluded: false, maxIncluded: false)` drops the labels at the axis ends, which crowd the regular ones. |
+| fl_chart | 1.3 | `LineChart` for every chart over dates (`ui/widgets/shared/date_line_chart.dart`), `PieChart` for allocation. It imports `package:flutter/material.dart` only in its candlestick chart, which the app doesn't use. `SideTitles(minIncluded: false, maxIncluded: false)` drops the labels at the axis ends, which crowd the regular ones. |
 | share_plus | 13.3 | Backup export: `SharePlus.instance.share(ShareParams(files: [XFile.fromData(bytes, mimeType: …)], fileNameOverrides: [name], sharePositionOrigin: rect))`; iPad and macOS need the origin (the tapped tile). Can't share files on Linux (file_picker's Save dialog there); on web it uses the Web Share API, else downloads. Re-exports `XFile`. |
 | file_picker | 13.4 | Backup import: static `FilePicker.pickFile(type:, allowedExtensions:)` → `PlatformFile.readAsBytes()`; `FilePicker.saveFile(fileName:, bytes:)` for Linux's export. Android filters by MIME type, so phones pick any file and the import checks it. macOS needs `com.apple.security.files.user-selected.read-only` in both entitlements files. |
 | uuid | 4.6 | `newUuid()` (`core/ids.dart`), version 4. |
@@ -117,8 +117,9 @@ Widget test gotchas:
 - `enterText` doesn't pump: pump before anything that depends on the
   rebuild (the purchase form's `PopScope.canPop`).
 - A `Text.rich` is found with `find.textContaining(…, findRichText: true)`.
-- sembast's `Finder` clashes with flutter_test's: import sembast with
-  `show Database`.
+- Tests reach the database only through `AppDatabase`: `MemoryDatabases`
+  (`services/database/memory_databases.dart`) opens in-memory ones, at the
+  app's version (`open`) or an older one without migrating (`openAt`).
 - `pumpApp` writes numbers the `en_US` way (`numberLocaleProvider`
   override), so tests don't depend on the machine's region.
 - `pumpApp` fixes today at 2026-11-28 (`testToday`, overriding
@@ -134,8 +135,6 @@ Widget test gotchas:
   message, as the platform does (`test/core/today_test.dart`).
 - `pumpAndSettle` times out while anything animates for good, e.g. an
   indeterminate progress bar behind a dialog that waits for an answer.
-- sembast's `put`/`add` are extension methods: to use raw stores next to
-  flutter_test, import sembast with `hide Finder`, not `show`.
 - Backups go through `pumpApp(backupFiles: FakeBackupFiles(toPick: …))`
   (`test/support/fake_backup_files.dart`), which keeps what's exported
   and gives an import its file.
@@ -148,7 +147,7 @@ Widget test gotchas:
 - Screens start with no charts: seed them with `seedCharts(db, scope,
   kinds)` (`test/support/stocks_seed.dart`).
 
-Yahoo Finance (`services/yahoo_finance.dart`):
+Yahoo Finance (`services/prices/yahoo_finance.dart`):
 - `GET /v8/finance/chart/{symbol}?period1&period2&interval=1d&events=split`
   gives `meta` (price, `regularMarketTime`, currency, `gmtoffset`,
   `priceHint`, names) and daily bars; `GET /v1/finance/search?q=` gives
@@ -213,9 +212,19 @@ Agreed with the user on 2026-11-28. These are the spec.
   network and the models. A utility's place on home is the **`order` of
   the `Utility` model** (no separate model). Every change of a stored
   format is a **migration in a file of its own**, in a folder of
-  migrations (database: `lib/src/core/database/migrations/`; backup
-  files: `lib/src/backup/migrations/`), whose comment says exactly what it
-  changes.
+  migrations (database: `lib/src/services/database/migrations/`; backup
+  files: `lib/src/services/backup/migrations/`), whose comment says
+  exactly what it changes.
+- **Folder layout** (the user's, 2026-11-29; see Architecture): by kind,
+  not by utility, every folder flat. `models/` holds every model,
+  `repositories/` every repository, `providers/` every Riverpod provider,
+  notifier and action class (the user's name for it), `ui/` the screens
+  (`ui/screens/`) and widgets (`ui/widgets/shared/` for widgets of more
+  than one screen, `ui/widgets/<screen>/` for one screen's), and
+  `services/` one subfolder each for the database, the backup, the
+  routing and the price APIs (`prices/`). **Only `services/database/`
+  changes when the database changes**: it defines the interface
+  (`AppDatabase`) that repositories use, and only it knows sembast.
 
 **Stocks utility** (the first utility; the user's Excel sheet `Stocks.xlsx`
 with 18 monthly VUAA purchases from 2025-06-30 was the model)
@@ -573,98 +582,126 @@ lib/
   src/
     app.dart            MaterialApp.router: themes, theme mode, router;
                         listens to the utilities' startupProviders
-    backup/             backup_file.dart: BackupFile (the envelope),
-                        BackupException; migrations/: BackupMigration,
-                        backupMigrations (none yet), backupVersion,
-                        migrateBackup; backup_section.dart:
-                        BackupSection / SectionImport (a utility's part);
-                        backup_files.dart: BackupFiles (share sheet, Save
-                        dialog on Linux, file picker); backup_actions.dart:
-                        BackupActions, PendingImport
-    core/               preferences.dart: AppPreferences
-                        (SharedPreferencesWithCache: the theme mode only,
-                        no version), themeModeProvider; local_date.dart:
-                        LocalDate; today.dart: todayProvider,
-                        clockProvider; ids.dart: newUuid; database/: the
-                        sembast database (io / web opener),
-                        openAppDatabase, databaseVersion (the newest
-                        migration's), databaseProvider;
-                        database/migrations/: DatabaseMigration,
-                        databaseMigrations, migrateDatabase, and a file
-                        per migration (v002_home_list.dart);
-                        formatting.dart:
-                        Formats, formatsProvider, numberLocaleProvider,
-                        parseDecimal, joinWithAnd
-    routing/            app_router.dart: routerProvider (GoRouter; a
-                        utility's pages redirect home while it isn't on
-                        home)
-    theme/              app_theme.dart: buildAppTheme, AppPalette,
+    core/               small helpers: formatting.dart (Formats,
+                        parseDecimal, joinWithAnd), ids.dart (newUuid),
+                        text.dart (singleSpaced)
+    models/             every model, one per file: Stock, Purchase, Quote,
+                        Split, PriceHistory, FxRates (+ toEuro),
+                        Projection (+ GrowthMethod), ChartSpec (+
+                        ChartScope, ChartKind, ChartPeriod), Utility (+
+                        its home order), LocalDate, BackupFile (+
+                        BackupException), StocksBackup (+ StocksData,
+                        StocksImport, …), SymbolMatch, YahooChart,
+                        YahooException; and the calculations with their
+                        results: holdings.dart (StockHolding, Portfolio,
+                        …), projection_math.dart, earnings.dart,
+                        yearly_earnings.dart, chart_series.dart
+    repositories/       every repository: StocksRepository (the user's
+                        Stocks data), PriceCache (what refreshes fetched),
+                        HomeRepository (the home list), all on
+                        AppDatabase; AppPreferences (the theme, on
+                        shared_preferences)
+    providers/          every provider, notifier and action class:
+                        database_provider, preferences_providers (theme
+                        mode), formats_providers, today_providers,
+                        router_provider, utilities_providers (the
+                        `utilities` list, utilitiesProvider,
+                        startupProviders, backupSectionsProvider,
+                        backupSummaryProvider), home_providers
+                        (HomeUtilities), backup_providers (BackupActions,
+                        PendingImport, backupFilesProvider),
+                        stocks_providers, price_refresh (PriceRefresher),
+                        stock_actions (StockActions),
+                        stocks_backup_section (StocksBackupSection)
+    services/
+      database/         all that knows the database engine:
+                        app_database.dart (the interface: AppDatabase,
+                        DatabaseSession, Collection, DataRecord,
+                        DataQuery; openAppDatabase, databaseName,
+                        databaseVersion), sembast_database.dart (it on
+                        sembast), database_opener_io / _web,
+                        memory_databases.dart (MemoryDatabases, for
+                        tests), migrations/ (DatabaseMigration,
+                        databaseMigrations, migrateDatabase, a file per
+                        migration: v002_home_list.dart)
+      backup/           backup_codec.dart (decodeBackup, encodeBackup:
+                        versions), backup_files.dart (BackupFiles: share
+                        sheet, Save dialog on Linux, file picker),
+                        backup_section.dart (BackupSection /
+                        SectionImport: a utility's part), migrations/
+                        (BackupMigration, backupMigrations: none yet,
+                        backupVersion, migrateBackup)
+      prices/           yahoo_finance.dart (YahooFinance: search, chart),
+                        frankfurter.dart (Frankfurter: ECB rates)
+      routing/          app_routes.dart (every screen's route),
+                        stocks_routes.dart
+    ui/
+      screens/          every screen: home_screen (launcher grid, ⋮ Move
+                        left / Move right / Remove from home, the dashed
+                        Add tile), add_utilities_screen, settings_screen,
+                        not_found_screen, stocks_screen (overview),
+                        stock_screen, add_stock_screen,
+                        purchase_form_screen, projection_form_screen
+      widgets/
+        shared/         widgets of more than one screen:
+                        CenteredListView, EmptyState, confirmDelete /
+                        confirmDiscard, UtilityIcon, RefreshStatus +
+                        ProblemBanner, ChartsAndProjections,
+                        ChartsSection, ProjectionsCard, DateLineChart (+
+                        ChartLegend, ChartMessage), EmptyChartMessage and
+                        the chart widgets (value, purchase, yearly
+                        earnings, allocation, projections)
+        settings_screen/  BackupCard
+        stocks_screen/  OverallCard, StockCard
+        stock_screen/   PurchaseRow
+      theme/            app_theme.dart: buildAppTheme, AppPalette,
                         FinanceColors (gain / loss ThemeExtension)
-    ui/                 home_screen (launcher grid: the utilities on
-                        home, ⋮ Move left / Move right / Remove from
-                        home, and the dashed Add tile; UtilityIcon),
-                        add_utilities_screen (checklist), settings_screen,
-                        backup_card (Settings → Backup), not_found_screen;
-                        components/: CenteredListView, EmptyState,
-                        confirmDelete (its action label too) /
-                        confirmDiscard
-    utilities/
-      utility.dart      Utility (id, name, description, icon, path;
-                        summary, deleteData; its home `order`, fromJson /
-                        toJson), the `utilities` list (utilitiesProvider,
-                        so tests can add some), startupProviders,
-                        backupSectionsProvider, backupSummaryProvider
-      home_repository.dart  HomeRepository (the database's `home` store,
-                        through Utility.fromJson / toJson)
-      home_utilities.dart  homeUtilitiesProvider (HomeUtilities: the
-                        utilities on home, saved in the database; add,
-                        addIds, move, summaryOf, remove)
-      stocks/
-        domain/         pure Dart: Stock, Purchase, Quote, Split,
-                        PriceHistory, FxRates + toEuro, holdings.dart
-                        (adjustedShares, PurchaseResult, StockHolding,
-                        Portfolio), Projection + GrowthMethod,
-                        projection_math.dart, earnings.dart (Earnings,
-                        earningsBetween), yearly_earnings.dart,
-                        chart_spec.dart (ChartScope, ChartKind,
-                        ChartPeriod, ChartSpec), chart_series.dart,
-                        stocks_backup.dart (StocksData, StocksBackup,
-                        StocksImport)
-        data/           StocksRepository (user data), PriceCache (fetched)
-        services/       YahooFinance (search, chart), Frankfurter (rates)
-        state/          providers.dart, price_refresh.dart (PriceRefresher),
-                        stock_actions.dart (StockActions),
-                        stocks_backup_section.dart (StocksBackupSection)
-        ui/             stocks_screen (overview), stock_screen (detail),
-                        add_stock_screen, purchase_form_screen,
-                        projection_form_screen; widgets/: RefreshStatus +
-                        ProblemBanner, OverallCard, StockCard, PurchaseRow,
-                        ChartsAndProjections (ChartsSection and
-                        ProjectionsCard, or their Add buttons); charts/:
-                        DateLineChart (+ ChartLegend, ChartMessage) and the
-                        chart widgets (value, purchase, yearly earnings,
-                        allocation, projections)
-        stocks_routes.dart
 tool/app_icon/          icon generator (a test, so dart:ui can draw)
 assets/icon/            icon sources (generated; inputs of
                         flutter_launcher_icons)
 web_dev_config.yaml     dev server proxy for /yahoo/
 ```
 
+### Where things go
+
+- `models/`: every model (a file per concept), and the calculations that
+  produce models; `core/`: small helpers models and others share.
+- `repositories/`: every repository; they read and write through the
+  models and `AppDatabase`, never sembast.
+- `providers/`: every provider, notifier and action class.
+- `services/database/`: everything that knows the database engine. To
+  change the engine, implement `AppDatabase` anew there; nothing else
+  changes. `services/backup/`, `services/prices/` and `services/routing/`
+  hold the backup's files and format, the web APIs, and the routes.
+- `ui/screens/`: every screen; `ui/widgets/shared/`: widgets of more than
+  one screen; `ui/widgets/<screen>/`: one screen's widgets (a private
+  widget used only inside one file stays in it); `ui/theme/`.
+- Imports go one way: `ui` → `providers` and `models` (never repositories
+  or services); `providers` → repositories, services, models;
+  `repositories` → models and `services/database`; `services` → models
+  (routing → the screens); `models` → `core`.
+
 ### Database
 
-One sembast database, `just_utilities.db` (app support directory;
-IndexedDB on web), at `databaseVersion` (sembast stores it): the newest
-migration's version, now 2. Its stores are `home` (see Home) and Stocks'
-(see Stocks data). The stored JSON is the on-device format, read and
-written only through the models.
+One database, `just_utilities.db` (app support directory; IndexedDB on
+web), at `databaseVersion` (stored with it): the newest migration's
+version, now 2. Its collections are `home` (see Home) and Stocks' (see
+Stocks data). The stored JSON is the on-device format, read and written
+only through the models. Repositories see it as `AppDatabase`
+(`services/database/app_database.dart`): named collections
+(`Collection<int>` or `Collection<String>`) of JSON records, with `get`,
+`find` / `findNow` (a `DataQuery`: one field equal to a value, sorted by
+fields or the key), `add` (int keys picked by the database), `put`,
+`delete`, `deleteWhere`, `watch` / `watchRecord` streams and
+`transaction`. `SembastAppDatabase` implements it; nothing outside the
+folder imports sembast.
 
 To change the format, add a migration: a new file in
-`lib/src/core/database/migrations/` named after its version
+`lib/src/services/database/migrations/` named after its version
 (`v003_….dart`), holding a `DatabaseMigration(version: 3, migrate: …)`
 whose comment says exactly what it changes, appended to
 `databaseMigrations`; the database's version follows, and tests go in
-`test/core/database/migrations_test.dart`. `openAppDatabase` gives
+`test/services/database/migrations_test.dart`. `openAppDatabase` gives
 `migrateDatabase` to sembast's `onVersionChanged`: a database saved at an
 older version runs every migration after its version, in order, in the
 transaction that opens it and saves the new version (all or nothing); a
@@ -760,7 +797,7 @@ from); ids that aren't numbers show "Page not found", ids that aren't there
 - Text: `Formats` (`formatsProvider`) writes every amount, percent, share
   count, date and time; never format numbers by hand.
 
-### Holdings (`domain/holdings.dart`)
+### Holdings (`models/holdings.dart`)
 
 - `adjustedShares(purchase, splits)`: shares × the ratio of every split
   dated **after** the purchase (a split's date is its ex-date, which already
@@ -788,25 +825,25 @@ from); ids that aren't numbers show "Page not found", ids that aren't there
   `ChartsSection` and `ProjectionsCard`, or "Add chart" (`addChart`, the
   sheet Edit uses too) / "Add projection" (`projectionsPath(scope)/new`)
   in place of the one that has nothing yet. `ChartsSection` builds each
-  `ChartKind`'s widget (`ui/charts/`) and has the Edit mode;
+  `ChartKind`'s widget (`ui/widgets/shared/`) and has the Edit mode;
   `ProjectionsCard(scope)` lists the projections whose `stockId` matches
   the scope and opens `ProjectionFormScreen`.
-- `domain/earnings.dart`: `earningsBetween` (holdings, from, to) gives
+- `models/earnings.dart`: `earningsBetween` (holdings, from, to) gives
   `Earnings`: what was earned (value at the end − value at the start −
   money added) and the investment's own, time-weighted `growth`. Yearly
   earnings use it per year; `periodEarningsProvider((scope, period))`
   per chart period (the line above Profit % over time). Checked against
   hand-worked figures in `test/stocks/earnings_test.dart`.
-- `domain/projection_math.dart`: `ProjectionBase` (value, invested,
+- `models/projection_math.dart`: `ProjectionBase` (value, invested,
   amount-weighted average days held) gives each method's yearly rate;
   `project` returns a `ProjectionOutcome` (the rate and the target date's
   value, or why not); `projectionCurve` gives the chart's monthly points.
   Checked against the sheet's three methods in
   `test/stocks/projection_math_test.dart`.
-- `domain/yearly_earnings.dart`: `holdingYears` (one stock, its currency;
+- `models/yearly_earnings.dart`: `holdingYears` (one stock, its currency;
   null when a needed close is missing) and `portfolioYears` (€ at today's
   rates), each year with its `growth`.
-- `domain/chart_series.dart`: `valueSeries`, `priceWithBuys`,
+- `models/chart_series.dart`: `valueSeries`, `priceWithBuys`,
   `profitPerBuy`, `allocation`, and `thin` (at most `maxChartPoints`).
 - Date-dependent code reads `todayProvider`, never `LocalDate.today()`, so
   tests can fix the date. Only what's fetched (the price refresh, the
@@ -831,8 +868,9 @@ The file (`BackupFile`, `backupVersion` 1):
 ```
 
 - Each utility's part is a `BackupSection` in `backupSectionsProvider`
-  (`utility.dart`), under its key; Stocks is `StocksBackupSection`, whose
-  pure-Dart side is `domain/stocks_backup.dart` (`StocksBackup.of` /
+  (`providers/utilities_providers.dart`), under its key; Stocks is
+  `StocksBackupSection`, whose pure-Dart side is `models/stocks_backup.dart`
+  (`StocksBackup.of` /
   `fromJson` / `toJson`, `StocksImport.plan`) and whose writes are
   `StocksRepository.data()` / `importBackup(plan)`.
 - `BackupActions.export` builds the file from every section and hands it
@@ -847,7 +885,8 @@ The file (`BackupFile`, `backupVersion` 1):
 - Versions: the file's `version` (`backupVersion`, 1) and the database's
   (`databaseVersion`, 2) are separate ints, each the newest of its
   migrations; the preferences have none. Backup migrations work like the
-  database's: a file in `lib/src/backup/migrations/` named after its
+  database's: a file in `lib/src/services/backup/migrations/` named after
+  its
   version, appended to `backupMigrations` (none yet), working on the
   file's raw JSON; `migrateBackup` brings an older file up to
   `backupVersion` before it's read. A file newer than the app is refused,
@@ -866,8 +905,9 @@ browser, app bar arrow) leads up the path, and a web URL opened directly
 gives the same stack. A utility's routes redirect to `/` while it isn't on
 home (`redirect` reads `homeUtilitiesProvider`). Unknown paths show
 `NotFoundScreen` with "Go home". A new utility adds its
-`GoRoute` (nested under `/`) in `app_router.dart` and a `Utility` entry in
-`utility.dart` (and its backup part: see Backup).
+`GoRoute` (nested under `/`) in `services/routing/app_routes.dart` and a
+`Utility` entry in `providers/utilities_providers.dart` (and its backup
+part: see Backup).
 
 ### Theme
 
@@ -907,8 +947,9 @@ files.
   repositories and services never read or build JSON fields themselves.
   Calculations get unit tests.
 - **Every format change is a migration** in a file of its own (database:
-  `lib/src/core/database/migrations/`; backup files:
-  `lib/src/backup/migrations/`), named after its version, whose comment
+  `lib/src/services/database/migrations/`; backup files:
+  `lib/src/services/backup/migrations/`), named after its version, whose
+  comment
   says exactly what it changes; it works on raw records, not models, and
   is tested from a database (or file) saved at the version before it.
 - Widget tests start the real app with `test/support/test_app.dart`
@@ -995,9 +1036,10 @@ files.
   over time with what the period earned. After the user's review:
   everything saved or parsed goes through a model (the home order on
   `Utility`), and every format change is a migration in a file of its
-  own (`core/database/migrations/`, `backup/migrations/`), migration 2
-  being the home list; the uuid backfill at every start is gone (every
-  record has had its uuid from the start); 132 tests. Checked on web in
+  own (in `services/database/migrations/` and
+  `services/backup/migrations/` since step 7), migration 2 being the
+  home list; the uuid backfill at every start is gone (every record has
+  had its uuid from the start); 132 tests. Checked on web in
   the browser pane with real Yahoo prices: the empty home, the checklist
   in both states, an import of the sheet's purchases (Stocks on home, no
   charts made), the overview and VUAA's page with their Add buttons,
@@ -1008,6 +1050,23 @@ files.
   while Stocks isn't there; after the move to the database: the update of
   a version 1 IndexedDB database (version 2, the old preference keys
   gone, nothing on home as it had no data), the `home` record
-  (`stocks → {order: 0}`) and a reload straight onto /stocks.
+  (`stocks → {order: 0}`) and a reload straight onto /stocks; and a
+  version 1 database made by the step-5 build with the sheet's 18
+  purchases, updated by the new build (Stocks on home, the data
+  untouched, the old preference key gone).
   Built: web (release). Not checked: Windows and Android (no platform
   code changed; not rebuilt), iOS / macOS / Linux (can't be built here).
+- [x] **Step 7 — Folders by kind** (2026-11-29): every file moved into
+  the user's layout (`models/`, `repositories/`, `providers/`,
+  `services/{database, backup, prices, routing}/`, `ui/{screens,
+  widgets/{shared, <screen>}, theme}/`, `core/`), each folder flat; the
+  database behind an interface (`AppDatabase`, on sembast in
+  `services/database/`), so only that folder imports sembast, tests
+  included; backup files read and written by
+  `services/backup/backup_codec.dart`, the model keeping only the
+  current format; Yahoo's answer models in `models/`; the providers out
+  of the files they lived in. Nothing the app does changed; 132 tests.
+  Checked: the analyzer and the tests; a release web build in the
+  browser pane on the storage the step-5 build had left (home, VUAA's 18
+  purchases, adding a chart). Not checked: Windows, Android, iOS / macOS
+  / Linux.

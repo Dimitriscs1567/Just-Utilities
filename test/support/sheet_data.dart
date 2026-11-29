@@ -1,5 +1,5 @@
-import 'package:just_utilities/src/core/local_date.dart';
-import 'package:just_utilities/src/utilities/stocks/domain/purchase.dart';
+import 'package:just_utilities/src/models/local_date.dart';
+import 'package:just_utilities/src/models/purchase.dart';
 
 /// The 18 VUAA purchases of the user's Stocks.xlsx: date, amount (€) and the
 /// shares the broker gave.

@@ -1,0 +1,40 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/misc.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../models/utility.dart';
+import '../services/backup/backup_section.dart';
+import 'price_refresh.dart';
+import 'stock_actions.dart';
+import 'stocks_backup_section.dart';
+
+/// Every utility, in the order of the add screen.
+final utilities = <Utility>[
+  Utility(
+    id: 'stocks',
+    name: 'Stocks',
+    description: 'Purchases, prices and profit',
+    icon: Icons.show_chart,
+    path: '/stocks',
+    summary: stocksSummary,
+    deleteData: (ref) => ref.read(stockActionsProvider).deleteEverything(),
+  ),
+];
+
+/// [utilities], for the screens (tests add made-up ones).
+final utilitiesProvider = Provider<List<Utility>>((ref) => utilities);
+
+/// Providers the utilities start with the app; they stay alive for the
+/// app's lifetime. Stocks fetches its prices once at every start.
+final startupProviders = <ProviderListenable<Object?>>[priceRefreshProvider];
+
+/// Each utility's part of the backup file, under its utility's [Utility.id].
+final backupSectionsProvider = Provider<List<BackupSection>>(
+  (ref) => [StocksBackupSection(ref)],
+);
+
+/// What a backup holds now, for Settings: "1 stock", "18 purchases". Null
+/// while it loads.
+final backupSummaryProvider = Provider<List<String>?>(
+  (ref) => ref.watch(stocksBackupSummaryProvider),
+);

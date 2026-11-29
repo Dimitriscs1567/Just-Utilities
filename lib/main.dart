@@ -3,8 +3,10 @@ import 'package:flutter_web_plugins/url_strategy.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'src/app.dart';
-import 'src/core/database/app_database.dart';
-import 'src/core/preferences.dart';
+import 'src/providers/database_provider.dart';
+import 'src/providers/preferences_providers.dart';
+import 'src/repositories/app_preferences.dart';
+import 'src/services/database/app_database.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();

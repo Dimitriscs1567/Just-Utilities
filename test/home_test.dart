@@ -1,10 +1,10 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:just_utilities/src/core/database/app_database.dart';
-import 'package:just_utilities/src/core/database/migrations/migrations.dart';
-import 'package:just_utilities/src/utilities/home_repository.dart';
-import 'package:just_utilities/src/utilities/utility.dart';
+import 'package:just_utilities/src/models/utility.dart';
+import 'package:just_utilities/src/providers/utilities_providers.dart';
+import 'package:just_utilities/src/repositories/home_repository.dart';
+import 'package:just_utilities/src/services/database/app_database.dart';
+import 'package:just_utilities/src/services/database/memory_databases.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:sembast/sembast_memory.dart';
 
 /// A made-up second utility, so home has an order to keep.
 final notes = Utility(
@@ -32,11 +32,7 @@ void main() {
   });
 
   test('home is saved and read back in its order', () async {
-    final db = await newDatabaseFactoryMemory().openDatabase(
-      'test.db',
-      version: databaseVersion,
-      onVersionChanged: migrateDatabase,
-    );
+    final db = await MemoryDatabases().open();
     addTearDown(db.close);
     final home = HomeRepository(db);
     final all = [...utilities, notes];
@@ -44,7 +40,7 @@ void main() {
     await home.save([stocks.copyWith(order: 0), notes.copyWith(order: 1)]);
     await home.save([notes.copyWith(order: 0), stocks.copyWith(order: 1)]);
 
-    final records = await stringMapStoreFactory.store('home').find(db);
+    final records = await db.find(const Collection<String>('home'));
     expect(
       {for (final r in records) r.key: r.value},
       {

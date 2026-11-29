@@ -1,15 +1,15 @@
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:just_utilities/src/backup/backup_file.dart';
 import 'package:just_utilities/src/core/ids.dart';
-import 'package:just_utilities/src/core/local_date.dart';
-import 'package:just_utilities/src/utilities/stocks/data/stocks_repository.dart';
-import 'package:just_utilities/src/utilities/stocks/domain/chart_spec.dart';
-import 'package:just_utilities/src/utilities/stocks/domain/projection.dart';
-import 'package:just_utilities/src/utilities/stocks/domain/purchase.dart';
-import 'package:just_utilities/src/utilities/stocks/domain/stocks_backup.dart';
-import 'package:sembast/sembast_memory.dart' show newDatabaseFactoryMemory;
+import 'package:just_utilities/src/models/backup_file.dart';
+import 'package:just_utilities/src/models/chart_spec.dart';
+import 'package:just_utilities/src/models/local_date.dart';
+import 'package:just_utilities/src/models/projection.dart';
+import 'package:just_utilities/src/models/purchase.dart';
+import 'package:just_utilities/src/models/stocks_backup.dart';
+import 'package:just_utilities/src/repositories/stocks_repository.dart';
+import 'package:just_utilities/src/services/database/memory_databases.dart';
 
 import '../support/sheet_data.dart';
 import '../support/stocks_seed.dart';
@@ -24,7 +24,7 @@ final target = LocalDate.parse('2040-09-01');
 /// A device: its own in-memory database, with value vs invested and yearly
 /// earnings on its overview.
 Future<StocksRepository> device() async {
-  final db = await newDatabaseFactoryMemory().openDatabase('device.db');
+  final db = await MemoryDatabases().open('device.db');
   addTearDown(db.close);
   final repository = StocksRepository(db);
   await repository.saveCharts(const ChartScope.overview(), [

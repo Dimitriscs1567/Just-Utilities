@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:just_utilities/src/theme/app_theme.dart';
+import 'package:just_utilities/src/ui/theme/app_theme.dart';
 import 'package:material_ui/material_ui.dart';
 
 void main() {

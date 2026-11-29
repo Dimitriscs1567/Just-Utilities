@@ -1,10 +1,11 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:just_utilities/src/core/preferences.dart';
-import 'package:just_utilities/src/routing/app_router.dart';
-import 'package:just_utilities/src/utilities/home_repository.dart';
-import 'package:just_utilities/src/utilities/stocks/data/price_cache.dart';
-import 'package:just_utilities/src/utilities/stocks/data/stocks_repository.dart';
-import 'package:just_utilities/src/utilities/utility.dart';
+import 'package:just_utilities/src/models/utility.dart';
+import 'package:just_utilities/src/providers/router_provider.dart';
+import 'package:just_utilities/src/providers/utilities_providers.dart';
+import 'package:just_utilities/src/repositories/app_preferences.dart';
+import 'package:just_utilities/src/repositories/home_repository.dart';
+import 'package:just_utilities/src/repositories/price_cache.dart';
+import 'package:just_utilities/src/repositories/stocks_repository.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'support/fake_yahoo.dart';

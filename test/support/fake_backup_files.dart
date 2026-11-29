@@ -1,7 +1,7 @@
 import 'dart:typed_data';
 import 'dart:ui' show Rect;
 
-import 'package:just_utilities/src/backup/backup_files.dart';
+import 'package:just_utilities/src/services/backup/backup_files.dart';
 
 /// [BackupFiles] for tests: keeps what's exported, and gives [toPick] to an
 /// import.

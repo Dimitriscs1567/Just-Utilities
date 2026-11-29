@@ -3,8 +3,8 @@ import 'dart:ui' show AppLifecycleState;
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:just_utilities/src/core/local_date.dart';
-import 'package:just_utilities/src/core/today.dart';
+import 'package:just_utilities/src/models/local_date.dart';
+import 'package:just_utilities/src/providers/today_providers.dart';
 
 /// Tells the app its lifecycle changed, as the platform does (the binding
 /// goes through the states in between).

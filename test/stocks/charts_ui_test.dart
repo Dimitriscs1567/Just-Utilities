@@ -1,12 +1,12 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:just_utilities/src/core/ids.dart';
-import 'package:just_utilities/src/core/local_date.dart';
-import 'package:just_utilities/src/routing/app_router.dart';
-import 'package:just_utilities/src/utilities/stocks/data/stocks_repository.dart';
-import 'package:just_utilities/src/utilities/stocks/domain/chart_spec.dart';
-import 'package:just_utilities/src/utilities/stocks/domain/projection.dart';
+import 'package:just_utilities/src/models/chart_spec.dart';
+import 'package:just_utilities/src/models/local_date.dart';
+import 'package:just_utilities/src/models/projection.dart';
+import 'package:just_utilities/src/providers/router_provider.dart';
+import 'package:just_utilities/src/repositories/stocks_repository.dart';
+import 'package:just_utilities/src/services/database/app_database.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:sembast/sembast.dart' show Database;
 
 import '../support/fake_yahoo.dart';
 import '../support/sheet_data.dart';
@@ -18,7 +18,7 @@ final yahoo = FakeYahoo(prices: {'VUAA.DE': 129.28});
 Finder field(String label) => find.widgetWithText(TextFormField, label);
 
 /// VUAA as [seedVuaa] stores it, with [kinds] on the overview.
-Future<void> Function(Database) vuaaWithOverview(
+Future<void> Function(AppDatabase) vuaaWithOverview(
   List<ChartKind> kinds, {
   ChartPeriod period = ChartPeriod.all,
 }) => (db) async {

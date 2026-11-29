@@ -1,16 +1,17 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:just_utilities/src/core/ids.dart';
-import 'package:just_utilities/src/core/local_date.dart';
-import 'package:just_utilities/src/utilities/stocks/data/price_cache.dart';
-import 'package:just_utilities/src/utilities/stocks/data/stocks_repository.dart';
-import 'package:just_utilities/src/utilities/stocks/domain/chart_spec.dart';
-import 'package:just_utilities/src/utilities/stocks/domain/price_history.dart';
-import 'package:just_utilities/src/utilities/stocks/domain/projection.dart';
-import 'package:just_utilities/src/utilities/stocks/domain/purchase.dart';
-import 'package:just_utilities/src/utilities/stocks/domain/quote.dart';
-import 'package:just_utilities/src/utilities/stocks/domain/split.dart';
-import 'package:just_utilities/src/utilities/stocks/domain/stock.dart';
-import 'package:sembast/sembast_memory.dart';
+import 'package:just_utilities/src/models/chart_spec.dart';
+import 'package:just_utilities/src/models/local_date.dart';
+import 'package:just_utilities/src/models/price_history.dart';
+import 'package:just_utilities/src/models/projection.dart';
+import 'package:just_utilities/src/models/purchase.dart';
+import 'package:just_utilities/src/models/quote.dart';
+import 'package:just_utilities/src/models/split.dart';
+import 'package:just_utilities/src/models/stock.dart';
+import 'package:just_utilities/src/repositories/price_cache.dart';
+import 'package:just_utilities/src/repositories/stocks_repository.dart';
+import 'package:just_utilities/src/services/database/app_database.dart';
+import 'package:just_utilities/src/services/database/memory_databases.dart';
 
 import '../support/sheet_data.dart';
 
@@ -26,11 +27,11 @@ List<ChartKind> kinds(List<ChartSpec> charts) => [
 ];
 
 void main() {
-  late Database db;
+  late AppDatabase db;
   late StocksRepository repository;
 
   setUp(() async {
-    db = await newDatabaseFactoryMemory().openDatabase('test.db');
+    db = await MemoryDatabases().open();
     repository = StocksRepository(db);
   });
 

@@ -1,7 +1,8 @@
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:just_utilities/src/backup/backup_file.dart';
+import 'package:just_utilities/src/models/backup_file.dart';
+import 'package:just_utilities/src/services/backup/backup_codec.dart';
 
 List<int> jsonBytes(Object? json) => utf8.encode(jsonEncode(json));
 
@@ -25,30 +26,28 @@ void main() {
       },
     );
 
-    final json = jsonDecode(utf8.decode(file.encode())) as Map<String, Object?>;
+    final json =
+        jsonDecode(utf8.decode(encodeBackup(file))) as Map<String, Object?>;
     expect(json['app'], 'just_utilities');
     expect(json['version'], 1);
     expect(json['exportedAt'], '2026-11-28T10:42:00.000Z');
 
-    final read = BackupFile.decode(file.encode());
+    final read = decodeBackup(encodeBackup(file));
     expect(read.exportedAt, exportedAt);
     expect(read.parts, file.parts);
   });
 
   test('a file that is not a backup is refused', () {
+    expect(() => decodeBackup(utf8.encode('hello')), throwsBackup(damaged));
+    expect(() => decodeBackup([0xff, 0xfe, 0x00]), throwsBackup(damaged));
+    expect(() => decodeBackup(jsonBytes([1, 2])), throwsBackup(damaged));
     expect(
-      () => BackupFile.decode(utf8.encode('hello')),
-      throwsBackup(damaged),
-    );
-    expect(() => BackupFile.decode([0xff, 0xfe, 0x00]), throwsBackup(damaged));
-    expect(() => BackupFile.decode(jsonBytes([1, 2])), throwsBackup(damaged));
-    expect(
-      () => BackupFile.decode(jsonBytes({'app': 'other', 'version': 1})),
+      () => decodeBackup(jsonBytes({'app': 'other', 'version': 1})),
       throwsBackup(damaged),
     );
     for (final version in [null, '1', 0, 1.5]) {
       expect(
-        () => BackupFile.decode(
+        () => decodeBackup(
           jsonBytes({'app': 'just_utilities', 'version': version}),
         ),
         throwsBackup(damaged),
@@ -58,7 +57,7 @@ void main() {
 
   test('a backup from a newer version asks for an update', () {
     expect(
-      () => BackupFile.decode(
+      () => decodeBackup(
         jsonBytes({
           'app': 'just_utilities',
           'version': 2,
@@ -73,7 +72,7 @@ void main() {
   });
 
   test('a backup without its export time still reads', () {
-    final read = BackupFile.decode(
+    final read = decodeBackup(
       jsonBytes({
         'app': 'just_utilities',
         'version': 1,
