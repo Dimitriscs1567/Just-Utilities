@@ -5,7 +5,8 @@ import '../../../models/holdings.dart';
 import '../../../providers/formats_providers.dart';
 import '../../theme/app_theme.dart';
 
-/// One stock on the overview: its name, value and profit.
+/// One stock on the overview: its ticker and current price, its name, value
+/// and profit.
 class StockCard extends ConsumerWidget {
   const StockCard({required this.holding, required this.onTap, super.key});
 
@@ -35,7 +36,27 @@ class StockCard extends ConsumerWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(stock.ticker, style: theme.textTheme.titleMedium),
+                    // The current price after the ticker, once there's one.
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.baseline,
+                      textBaseline: TextBaseline.alphabetic,
+                      children: [
+                        Text(stock.ticker, style: theme.textTheme.titleMedium),
+                        if (holding.price case final price?) ...[
+                          const SizedBox(width: 8),
+                          Flexible(
+                            child: Text(
+                              formats.money(price, stock.currency),
+                              style: theme.textTheme.bodyMedium?.copyWith(
+                                color: theme.colorScheme.onSurfaceVariant,
+                              ),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
                     // A long name is shortened; exchange and currency stay.
                     Row(
                       children: [

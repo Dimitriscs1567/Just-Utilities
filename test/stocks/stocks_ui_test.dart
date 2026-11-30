@@ -96,6 +96,9 @@ void main() {
     );
 
     expect(yahoo.chartRequests, 1, reason: 'the refresh at start');
+    // The stock's card has its current price after its ticker.
+    expect(find.text('VUAA'), findsOneWidget);
+    expect(find.text('€129.28'), findsOneWidget);
     expect(find.text('€8,975.89'), findsNWidgets(2));
     expect(find.text('+€783.32 · +9.56%'), findsOneWidget);
     expect(

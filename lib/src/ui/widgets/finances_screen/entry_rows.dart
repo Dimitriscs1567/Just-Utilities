@@ -2,20 +2,22 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../models/balance.dart';
+import '../../../models/finances_math.dart';
 import '../../../models/salary.dart';
 import '../../../providers/formats_providers.dart';
 import '../../theme/app_theme.dart';
 
 enum _RowAction { edit, delete }
 
-/// One month's balance as it was typed, what the month saved (in the
-/// totals' currency), and a menu with Edit and Delete. Under the month: its
-/// other savings as typed ("3 000 kr elsewhere"), and a one-off's note; a
-/// one-off month is tagged and tinted.
+/// One month's balance and what the month saved, in the totals' currency,
+/// with a menu with Edit and Delete. Under the month: its other savings
+/// ("3 000 kr elsewhere") and a one-off's note; a one-off month is tagged
+/// and tinted. While the balance can't be converted (no rate yet), its
+/// amounts are as typed and what the month saved isn't shown.
 class BalanceRow extends ConsumerWidget {
   const BalanceRow({
     required this.balance,
-    required this.saved,
+    required this.converted,
     required this.currency,
     required this.onEdit,
     required this.onDelete,
@@ -24,10 +26,10 @@ class BalanceRow extends ConsumerWidget {
 
   final Balance balance;
 
-  /// What the month saved, in [currency]: its balance's change plus its
-  /// other savings. Null for the first balance (or while it can't be
-  /// converted).
-  final double? saved;
+  /// [balance] in [currency], with what its month saved (its balance's
+  /// change plus its other savings; none for the first balance); null while
+  /// it can't be converted.
+  final SavingsMonth? converted;
 
   /// The totals' currency.
   final String currency;
@@ -38,14 +40,16 @@ class BalanceRow extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
     final formats = ref.watch(formatsProvider);
-    final saved = this.saved;
+    final converted = this.converted;
+    final code = converted == null ? balance.currency.code : currency;
+    final saved = converted?.saved;
     final secondary = theme.textTheme.bodySmall?.copyWith(
       color: theme.colorScheme.onSurfaceVariant,
     );
     final details = [
       if (balance.oneOff && balance.note.isNotEmpty) balance.note,
       if (balance.otherSavings > 0)
-        '${formats.wholeMoney(balance.otherSavings, balance.currency.code)} '
+        '${formats.wholeMoney(converted?.otherSavings ?? balance.otherSavings, code)} '
             'elsewhere',
     ];
     return _EntryRow(
@@ -59,7 +63,7 @@ class BalanceRow extends ConsumerWidget {
       subtitle: details.isEmpty
           ? null
           : Text(details.join(' · '), style: secondary),
-      amount: formats.wholeMoney(balance.amount, balance.currency.code),
+      amount: formats.wholeMoney(converted?.amount ?? balance.amount, code),
       detail: saved == null
           ? null
           : Text(
@@ -77,17 +81,26 @@ class BalanceRow extends ConsumerWidget {
   }
 }
 
-/// One month's salary as it was typed: net, and under it gross and the tax
-/// %, with a menu with Edit and Delete.
+/// One month's salary in the totals' currency: net, and under it gross and
+/// the tax %, with a menu with Edit and Delete. While it can't be converted
+/// (no rate yet), it's as typed.
 class SalaryRow extends ConsumerWidget {
   const SalaryRow({
     required this.salary,
+    required this.converted,
+    required this.currency,
     required this.onEdit,
     required this.onDelete,
     super.key,
   });
 
   final Salary salary;
+
+  /// [salary] in [currency]; null while it can't be converted.
+  final SalaryMonth? converted;
+
+  /// The totals' currency.
+  final String currency;
   final VoidCallback onEdit;
   final VoidCallback onDelete;
 
@@ -95,13 +108,14 @@ class SalaryRow extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
     final formats = ref.watch(formatsProvider);
-    final currency = salary.currency.code;
+    final converted = this.converted;
+    final code = converted == null ? salary.currency.code : currency;
     return _EntryRow(
       title: Text(formats.month(salary.month)),
-      amount: '${formats.wholeMoney(salary.net, currency)} net',
+      amount: '${formats.wholeMoney(converted?.net ?? salary.net, code)} net',
       detail: Text(
-        '${formats.wholeMoney(salary.gross, currency)} gross · '
-        '${formats.shortPercent(salary.taxFraction)}',
+        '${formats.wholeMoney(converted?.gross ?? salary.gross, code)} '
+        'gross · ${formats.shortPercent(salary.taxFraction)}',
         style: theme.textTheme.bodySmall?.copyWith(
           color: theme.colorScheme.onSurfaceVariant,
         ),

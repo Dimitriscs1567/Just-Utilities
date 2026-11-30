@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:just_utilities/src/models/finance_chart.dart';
+import 'package:just_utilities/src/models/finance_currency.dart';
 import 'package:just_utilities/src/providers/utilities_providers.dart';
 import 'package:just_utilities/src/repositories/finances_repository.dart';
 import 'package:just_utilities/src/repositories/home_repository.dart';
@@ -201,14 +202,48 @@ void main() {
     await tapAndSettle(tester, find.text('EUR (€)'));
 
     expect(find.text('EUR'), findsOneWidget);
-    // 70 000 kr at 11 kr a euro.
-    expect(find.text('€6,364'), findsOneWidget);
+    // 70 000 kr at 11 kr a euro: on the card and in May's row.
+    expect(find.text('€6,364'), findsNWidgets(2));
     expect(
       find.text('Converted at the ECB rate of 27 Nov 2026: 1 € = 11 kr.'),
       findsOneWidget,
     );
-    // The rows keep what was typed.
-    expect(find.text('kr70,000'), findsOneWidget);
+    // The rows are in the chip's currency too, and so is a delete's
+    // question.
+    expect(find.text('kr70,000'), findsNothing);
+    await tapAndSettle(tester, find.byTooltip('Balance options').first);
+    await tapAndSettle(tester, find.text('Delete'));
+    expect(find.text('May 2026 · €6,364'), findsOneWidget);
+    await tapAndSettle(tester, find.text('Cancel'));
+
+    await tapAndSettle(tester, find.text('Salary'));
+    // May: 32 000 kr net, 44 000 kr gross.
+    expect(find.text('€2,909 net'), findsOneWidget);
+    expect(find.text('€4,000 gross · 27.3%'), findsOneWidget);
+    expect(find.text('kr32,000 net'), findsNothing);
+  });
+
+  testWidgets('while the ECB rate is missing, the rows show what was typed', (
+    tester,
+  ) async {
+    await openFinances(
+      tester,
+      seed: seedFinances(
+        balances: [
+          balance('2026-04', 10000),
+          balance('2026-05', 1000, currency: FinanceCurrency.eur),
+        ],
+        salaries: const [],
+      ),
+      rates: MockClient((request) async => http.Response('', 500)),
+    );
+
+    expect(
+      find.textContaining("Couldn't fetch today's ECB rate"),
+      findsOneWidget,
+    );
+    expect(find.text('kr10,000'), findsOneWidget);
+    expect(find.text('€1,000'), findsOneWidget);
   });
 
   testWidgets('a balance is edited and deleted from its ⋮', (tester) async {

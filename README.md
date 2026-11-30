@@ -39,8 +39,9 @@ Tracks stock purchases and how they're doing, per stock and overall:
   one stock, its price change over the year, or from your first buy),
 - backup export/import to move data between devices (see [Backup](#backup)).
 
-The overview shows every stock together and each stock, with its charts and
-projections; each stock's page has its own charts, projections and
+The overview shows every stock together and each stock (its card has the
+current price after the ticker), with its charts and projections; each
+stock's page has its own charts, projections and
 purchases. A screen starts with no charts and no projections: **Add chart**
 and **Add projection** stand in their place until you add one. Prices
 refresh at every start, with the refresh button or by pulling down. Tap
@@ -71,8 +72,9 @@ salary.
 - Every amount is in **SEK or EUR**, picked in its form (the last one used
   comes first). The chip on the app bar sets the currency of the totals,
   changes and charts; amounts in the other currency are converted at
-  today's ECB rate, fetched when needed. The lists show each amount as it
-  was typed.
+  today's ECB rate, fetched when needed. The lists of balances and
+  salaries are in that currency too (as typed until the rate is there);
+  the forms keep each amount as it was typed.
 - Charts you pick, arrange and give a period, on each tab: balance over
   time, savings per month, savings per year, share of net pay saved; salary
   over time (net and gross), tax % over time, salary per year. Like in

@@ -459,8 +459,11 @@ user's sheets `Economics.xlsx`, 82 month-end balances from Jan 2020, and
   selected). Totals, changes, averages and charts are in **one currency
   picked on the chip** ("SEK ▾", "Show totals in"); amounts in the other
   currency are converted at **today's ECB rate**, like the Stocks
-  overall. Every amount keeps the currency it was typed in, and the lists
-  show it so.
+  overall. Every amount keeps the currency it was typed in (the forms
+  show it so), and **the lists show it in the chip's currency** (the
+  user, 2026-11-30: "In savings and salary in the lists the values should
+  change to the currency that is selected at the top"; at first the lists
+  showed each amount as typed).
 - **One-off months**: a balance can be marked a one-off with an optional
   note ("Bought the flat"). It's **left out of the savings figures**
   (savings per month and per year, the averages, the share of net pay),
@@ -533,7 +536,10 @@ Named to the user; ask before changing the *behavior* they describe.
   `https://query1.finance.yahoo.com` native, `/yahoo` on web).
 - A stock is titled by its ticker (the symbol without its exchange suffix:
   VUAA for VUAA.DE); its card keeps exchange and currency visible and
-  shortens a long name.
+  shortens a long name. The overview's card shows the current price after
+  the ticker (the user asked, 2026-11-30): on the same line and baseline,
+  grey, in the stock's currency with two decimals ("VUAA €129.28"); no
+  price before the first one is fetched.
 - Search waits 400 ms after typing; each result's price is a chart from 7
   days back, and adding a stock keeps that chart, so its price shows at
   once. Yahoo's names have runs of spaces collapsed.
@@ -740,11 +746,14 @@ Named to the user; ask before changing the *behavior* they describe.
   already; edit that one instead.") and Save waits. Leaving a changed
   form asks "Discard changes?".
 - The one-off note shows, and is kept, only while the switch is on.
-- A balance row shows the amount as typed and what the month saved in the
-  totals' currency (grey for a one-off, which doesn't count), and under
-  the month a one-off's note and its other savings as typed ("kr3,000
-  elsewhere"), joined by " · "; a salary row shows net, gross and tax % as
-  typed. The card's "… elsewhere" is in the totals' currency.
+- A balance row shows the amount and what the month saved in the totals'
+  currency (the latter grey for a one-off, which doesn't count), and under
+  the month a one-off's note and its other savings ("kr3,000 elsewhere"),
+  joined by " · "; a salary row shows net, gross and tax %. All in the
+  totals' currency, at today's rate (from `FinancesFigures.savings` /
+  `pay`); while a needed rate is missing, a row shows its amounts as typed
+  and no month's savings. A delete's question names the amounts as the row
+  shows them; the forms show them as typed.
 - Other savings in the form: an empty field is 0 (an edited balance with
   0 shows it empty); what isn't a number says "Enter a number, like
   3000"; a minus can't be typed. The balance field's keyboard action is

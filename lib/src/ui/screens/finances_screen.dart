@@ -108,9 +108,10 @@ class _SavingsTab extends ConsumerWidget {
     final summary = months == null
         ? null
         : SavingsSummary.of(months, figures.netPay);
-    final saved = {
+    // Each balance in the totals' currency (none while a rate is missing).
+    final converted = {
       for (final month in months ?? const <SavingsMonth>[])
-        month.balance.id: month.saved,
+        month.balance.id: month,
     };
     final currency = figures.currency.code;
     final newestFirst = figures.balances.reversed.toList();
@@ -128,10 +129,11 @@ class _SavingsTab extends ConsumerWidget {
             for (final balance in newestFirst)
               BalanceRow(
                 balance: balance,
-                saved: saved[balance.id],
+                converted: converted[balance.id],
                 currency: currency,
                 onEdit: () => context.go('/finances/balances/${balance.id}'),
-                onDelete: () => _delete(context, ref, balance),
+                onDelete: () =>
+                    _delete(context, ref, balance, converted[balance.id]),
               ),
           ],
         ),
@@ -139,24 +141,30 @@ class _SavingsTab extends ConsumerWidget {
     );
   }
 
+  /// Asks, naming the balance as its row shows it ([converted]: in the
+  /// totals' currency), then deletes it.
   Future<void> _delete(
     BuildContext context,
     WidgetRef ref,
     Balance balance,
+    SavingsMonth? converted,
   ) async {
     final formats = ref.read(formatsProvider);
     final actions = ref.read(financeActionsProvider);
-    final currency = balance.currency.code;
+    final currency = converted == null
+        ? balance.currency.code
+        : figures.currency.code;
+    final other = converted?.otherSavings ?? balance.otherSavings;
     final elsewhere = balance.otherSavings > 0
-        ? ' · ${formats.wholeMoney(balance.otherSavings, currency)} elsewhere'
+        ? ' · ${formats.wholeMoney(other, currency)} elsewhere'
         : '';
     final confirmed = await confirmDelete(
       context,
       title: 'Delete this balance?',
       message:
           '${formats.longMonth(balance.month)} · '
-          '${formats.wholeMoney(balance.amount, currency)}$elsewhere'
-          '${balance.oneOff ? ' · one-off' : ''}',
+          '${formats.wholeMoney(converted?.amount ?? balance.amount, currency)}'
+          '$elsewhere${balance.oneOff ? ' · one-off' : ''}',
     );
     if (confirmed) await actions.deleteBalance(balance);
   }
@@ -184,6 +192,11 @@ class _SalaryTab extends ConsumerWidget {
     }
     final months = figures.pay;
     final summary = months == null ? null : SalarySummary.of(months);
+    // Each salary in the totals' currency (none while a rate is missing).
+    final converted = {
+      for (final month in months ?? const <SalaryMonth>[])
+        month.salary.id: month,
+    };
     final newestFirst = figures.salaries.reversed.toList();
     return CenteredListView(
       bottomPadding: 96,
@@ -200,8 +213,11 @@ class _SalaryTab extends ConsumerWidget {
             for (final salary in newestFirst)
               SalaryRow(
                 salary: salary,
+                converted: converted[salary.id],
+                currency: figures.currency.code,
                 onEdit: () => context.go('/finances/salaries/${salary.id}'),
-                onDelete: () => _delete(context, ref, salary),
+                onDelete: () =>
+                    _delete(context, ref, salary, converted[salary.id]),
               ),
           ],
         ),
@@ -209,21 +225,27 @@ class _SalaryTab extends ConsumerWidget {
     );
   }
 
+  /// Asks, naming the salary as its row shows it ([converted]: in the
+  /// totals' currency), then deletes it.
   Future<void> _delete(
     BuildContext context,
     WidgetRef ref,
     Salary salary,
+    SalaryMonth? converted,
   ) async {
     final formats = ref.read(formatsProvider);
     final actions = ref.read(financeActionsProvider);
-    final currency = salary.currency.code;
+    final currency = converted == null
+        ? salary.currency.code
+        : figures.currency.code;
     final confirmed = await confirmDelete(
       context,
       title: 'Delete this salary?',
       message:
           '${formats.longMonth(salary.month)} · '
-          '${formats.wholeMoney(salary.net, currency)} net · '
-          '${formats.wholeMoney(salary.gross, currency)} gross',
+          '${formats.wholeMoney(converted?.net ?? salary.net, currency)} net · '
+          '${formats.wholeMoney(converted?.gross ?? salary.gross, currency)} '
+          'gross',
     );
     if (confirmed) await actions.deleteSalary(salary);
   }
