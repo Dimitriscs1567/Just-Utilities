@@ -74,12 +74,14 @@ class _BalanceFormState extends ConsumerState<_BalanceForm> {
   late final YearMonth _initialMonth;
   late final FinanceCurrency _initialCurrency;
   late final String _initialAmount;
+  late final String _initialOtherSavings;
   late final bool _initialOneOff;
   late final String _initialNote;
   late YearMonth _month;
   late FinanceCurrency _currency;
   late bool _oneOff;
   late final TextEditingController _amount;
+  late final TextEditingController _otherSavings;
   late final TextEditingController _note;
   bool _saving = false;
 
@@ -101,9 +103,12 @@ class _BalanceFormState extends ConsumerState<_BalanceForm> {
         balance?.currency ??
         latest?.currency ??
         ref.read(financesCurrencyProvider);
-    _initialAmount = balance == null
+    final formats = ref.read(formatsProvider);
+    _initialAmount = balance == null ? '' : formats.input(balance.amount);
+    // No other savings is an empty field: it's optional.
+    _initialOtherSavings = balance == null || balance.otherSavings == 0
         ? ''
-        : ref.read(formatsProvider).input(balance.amount);
+        : formats.input(balance.otherSavings);
     _initialOneOff = balance?.oneOff ?? false;
     _initialNote = balance?.note ?? '';
     _month = _initialMonth;
@@ -111,12 +116,15 @@ class _BalanceFormState extends ConsumerState<_BalanceForm> {
     _oneOff = _initialOneOff;
     _amount = TextEditingController(text: _initialAmount)
       ..addListener(_changed);
+    _otherSavings = TextEditingController(text: _initialOtherSavings)
+      ..addListener(_changed);
     _note = TextEditingController(text: _initialNote)..addListener(_changed);
   }
 
   @override
   void dispose() {
     _amount.dispose();
+    _otherSavings.dispose();
     _note.dispose();
     super.dispose();
   }
@@ -127,8 +135,14 @@ class _BalanceFormState extends ConsumerState<_BalanceForm> {
       _month != _initialMonth ||
       _currency != _initialCurrency ||
       _amount.text != _initialAmount ||
+      _otherSavings.text != _initialOtherSavings ||
       _oneOff != _initialOneOff ||
       _note.text != _initialNote;
+
+  /// The other savings typed: 0 when the field is empty; null when it isn't
+  /// a number.
+  double? get _otherSavingsValue =>
+      _otherSavings.text.trim().isEmpty ? 0 : parseDecimal(_otherSavings.text);
 
   /// The other balances (an edited one leaves itself out).
   List<Balance> _others() => [
@@ -156,6 +170,7 @@ class _BalanceFormState extends ConsumerState<_BalanceForm> {
             month: _month,
             amount: parseDecimal(_amount.text)!,
             currency: _currency,
+            otherSavings: _otherSavingsValue!,
             oneOff: _oneOff,
             note: _oneOff ? _note.text.trim() : '',
           ),
@@ -167,16 +182,41 @@ class _BalanceFormState extends ConsumerState<_BalanceForm> {
     if (await confirmDiscard(context) && mounted) context.pop();
   }
 
+  /// "+5 500 kr since Oct 2026": [value] in [code], green or red, then
+  /// [text] in grey.
+  Widget _figureLine(double value, String code, String text) {
+    final theme = Theme.of(context);
+    return Padding(
+      padding: const EdgeInsets.only(top: 8),
+      child: Text.rich(
+        TextSpan(
+          children: [
+            TextSpan(
+              text: ref.watch(formatsProvider).signedWholeMoney(value, code),
+              style: TextStyle(
+                color: FinanceColors.of(context).forValue(value),
+              ),
+            ),
+            TextSpan(text: text),
+          ],
+        ),
+        style: theme.textTheme.bodyMedium?.copyWith(
+          color: theme.colorScheme.onSurfaceVariant,
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
     final formats = ref.watch(formatsProvider);
     ref.watch(balancesProvider);
     final others = _others();
     final amount = parseDecimal(_amount.text);
     final code = _currency.code;
 
-    // What it adds since the balance before its month, in its currency.
+    // What the balance changed since the balance before its month, in its
+    // currency, and what the month saved: that plus the other savings.
     final previous = others.where((b) => b.month.isBefore(_month)).lastOrNull;
     final converted = previous == null
         ? null
@@ -187,6 +227,14 @@ class _BalanceFormState extends ConsumerState<_BalanceForm> {
     final change = amount == null || converted == null
         ? null
         : amount - converted;
+    final otherSavings = _otherSavingsValue;
+    final saved = change == null || otherSavings == null || otherSavings == 0
+        ? null
+        : change + otherSavings;
+    final since = previous == null
+        ? ''
+        : ' since ${formats.month(previous.month)}';
+    const leftOut = ', left out of savings';
 
     return PopScope(
       canPop: !_dirty || _saving,
@@ -224,8 +272,7 @@ class _BalanceFormState extends ConsumerState<_BalanceForm> {
                   inputFormatters: [
                     FilteringTextInputFormatter.allow(RegExp(r"[0-9.,\s']")),
                   ],
-                  textInputAction: TextInputAction.done,
-                  onFieldSubmitted: (_) => _save(),
+                  textInputAction: TextInputAction.next,
                   decoration: InputDecoration(
                     labelText:
                         'Balance at the end of the month '
@@ -240,29 +287,46 @@ class _BalanceFormState extends ConsumerState<_BalanceForm> {
                         : null;
                   },
                 ),
-                if (change != null && previous != null) ...[
-                  const SizedBox(height: 8),
-                  Text.rich(
-                    TextSpan(
-                      children: [
-                        TextSpan(
-                          text: formats.signedWholeMoney(change, code),
-                          style: TextStyle(
-                            color: FinanceColors.of(context).forValue(change),
-                          ),
-                        ),
-                        TextSpan(
-                          text:
-                              ' since ${formats.month(previous.month)}'
-                              '${_oneOff ? ', left out of savings' : ''}',
-                        ),
-                      ],
-                    ),
-                    style: theme.textTheme.bodyMedium?.copyWith(
-                      color: theme.colorScheme.onSurfaceVariant,
-                    ),
+                // With other savings typed, the line under them says
+                // whether the month is left out.
+                if (change != null)
+                  _figureLine(
+                    change,
+                    code,
+                    '$since${_oneOff && saved == null ? leftOut : ''}',
                   ),
-                ],
+                const SizedBox(height: 16),
+                TextFormField(
+                  controller: _otherSavings,
+                  keyboardType: const TextInputType.numberWithOptions(
+                    decimal: true,
+                  ),
+                  inputFormatters: [
+                    FilteringTextInputFormatter.allow(RegExp(r"[0-9.,\s']")),
+                  ],
+                  textInputAction: TextInputAction.done,
+                  onFieldSubmitted: (_) => _save(),
+                  decoration: InputDecoration(
+                    labelText:
+                        'Other savings (${formats.currencySymbol(code)})',
+                    helperText:
+                        'Optional: saved elsewhere, like a fund; not in the '
+                        'balance',
+                    helperMaxLines: 2,
+                  ),
+                  validator: (text) =>
+                      text == null ||
+                          text.trim().isEmpty ||
+                          parseDecimal(text) != null
+                      ? null
+                      : 'Enter a number, like 3000',
+                ),
+                if (saved != null)
+                  _figureLine(
+                    saved,
+                    code,
+                    ' saved$since${_oneOff ? leftOut : ''}',
+                  ),
                 const SizedBox(height: 8),
                 SwitchListTile(
                   contentPadding: EdgeInsets.zero,

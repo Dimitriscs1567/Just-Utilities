@@ -2,19 +2,18 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:just_utilities/src/models/backup_file.dart';
 import 'package:just_utilities/src/models/chart_spec.dart';
 import 'package:just_utilities/src/models/local_date.dart';
 import 'package:just_utilities/src/models/projection.dart';
-import 'package:just_utilities/src/models/stocks_backup.dart';
 import 'package:just_utilities/src/providers/utilities_providers.dart';
 import 'package:just_utilities/src/repositories/home_repository.dart';
 import 'package:just_utilities/src/repositories/stocks_repository.dart';
-import 'package:just_utilities/src/services/backup/backup_codec.dart';
 import 'package:just_utilities/src/services/database/app_database.dart';
+import 'package:just_utilities/src/services/migrations/migrations.dart';
 import 'package:just_utilities/src/utils/ids.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../support/backup_seed.dart';
 import '../support/fake_backup_files.dart';
 import '../support/fake_yahoo.dart';
 import '../support/sheet_data.dart';
@@ -37,43 +36,27 @@ Future<void> seedSixteen(AppDatabase db) async {
 }
 
 /// A backup from another device: VUAA with all 18 purchases, a projection,
-/// and two charts on the overview.
-Uint8List otherDevice() => encodeBackup(
-  BackupFile(
-    exportedAt: DateTime.utc(2026, 11, 28, 12),
-    parts: {
-      'stocks': StocksBackup(
-        stocks: const [vuaa],
-        purchases: [
-          for (final purchase in sheetPurchases(1))
-            BackupPurchase(
-              uuid: purchase.uuid,
-              symbol: 'VUAA.DE',
-              date: purchase.date,
-              amount: purchase.amount,
-              shares: purchase.shares,
-            ),
-        ],
-        charts: [
-          BackupChart(symbol: null, chart: newChart(ChartKind.valueVsInvested)),
-          BackupChart(symbol: null, chart: newChart(ChartKind.allocation)),
-        ],
-        projections: [
-          BackupProjection(
-            symbol: null,
-            projection: Projection(
-              uuid: newUuid(),
-              name: 'Projected 50 · 8%',
-              targetDate: LocalDate.parse('2040-09-01'),
-              method: GrowthMethod.fixedRate,
-              fixedRate: 0.08,
-            ),
-          ),
-        ],
-      ).toJson(),
-    },
-  ),
-);
+/// and two charts on the overview. In a widget test, inside `runAsync`.
+Future<Uint8List> otherDevice() => backupFrom((db) async {
+  final repository = StocksRepository(db);
+  final stock = await repository.addStock(vuaa);
+  for (final purchase in sheetPurchases(stock.id!)) {
+    await repository.addPurchase(purchase);
+  }
+  await repository.saveCharts(const ChartScope.overview(), [
+    newChart(ChartKind.valueVsInvested),
+    newChart(ChartKind.allocation),
+  ]);
+  await repository.saveProjection(
+    Projection(
+      uuid: newUuid(),
+      name: 'Projected 50 · 8%',
+      targetDate: LocalDate.parse('2040-09-01'),
+      method: GrowthMethod.fixedRate,
+      fixedRate: 0.08,
+    ),
+  );
+});
 
 Future<void> tapImport(WidgetTester tester) async {
   await tester.tap(find.text('Import backup'));
@@ -81,8 +64,8 @@ Future<void> tapImport(WidgetTester tester) async {
 }
 
 void main() {
-  testWidgets('Settings says what a backup holds and exports it with version '
-      '1', (tester) async {
+  testWidgets('Settings says what a backup holds and exports it in the '
+      'current version', (tester) async {
     final files = FakeBackupFiles();
     await pumpApp(
       tester,
@@ -105,9 +88,29 @@ void main() {
     final (name, bytes) = files.exported.single;
     expect(name, 'just_utilities_backup_2026-11-28.json');
     final json = jsonDecode(utf8.decode(bytes)) as Map<String, Object?>;
-    expect(json['version'], 1);
-    final stocks = json['stocks']! as Map<String, Object?>;
-    expect(stocks['purchases'], hasLength(18));
+    expect(json['version'], schemaVersion);
+    final stores = json['stores']! as Map<String, Object?>;
+    expect(stores.keys, [
+      'stocks',
+      'purchases',
+      'charts',
+      'projections',
+      'balances',
+      'salaries',
+      'financesCharts',
+      'financesSettings',
+    ]);
+    expect(stores['purchases'], hasLength(18));
+    expect((stores['purchases']! as List<Object?>).first, {
+      'key': 1,
+      'value': {
+        'uuid': sheetUuid(1, 0),
+        'stockId': 1,
+        'date': '2025-06-30',
+        'amount': 100.0,
+        'shares': 0.98775187,
+      },
+    });
   });
 
   testWidgets('an import says what it adds, then adds it', (tester) async {
@@ -115,7 +118,9 @@ void main() {
       tester,
       yahoo: yahoo.client,
       seed: seedSixteen,
-      backupFiles: FakeBackupFiles(toPick: otherDevice()),
+      backupFiles: FakeBackupFiles(
+        toPick: (await tester.runAsync(otherDevice))!,
+      ),
       location: '/settings',
       tall: true,
     );
@@ -163,7 +168,9 @@ void main() {
       tester,
       home: null,
       yahoo: yahoo.client,
-      backupFiles: FakeBackupFiles(toPick: otherDevice()),
+      backupFiles: FakeBackupFiles(
+        toPick: (await tester.runAsync(otherDevice))!,
+      ),
       location: '/settings',
     );
     Future<List<String>> homeIds() async => [
@@ -195,7 +202,9 @@ void main() {
       tester,
       yahoo: yahoo.client,
       seed: seedSixteen,
-      backupFiles: FakeBackupFiles(toPick: otherDevice()),
+      backupFiles: FakeBackupFiles(
+        toPick: (await tester.runAsync(otherDevice))!,
+      ),
       location: '/settings',
     );
 
@@ -233,8 +242,8 @@ void main() {
     );
   });
 
-  testWidgets('a file that is not a backup, or is from a newer version, '
-      'is refused', (tester) async {
+  testWidgets('a file that is not a backup, or is from a newer or an older '
+      'version, is refused', (tester) async {
     final files = FakeBackupFiles(toPick: utf8.encode('hello'));
     await pumpApp(tester, backupFiles: files, location: '/settings');
 
@@ -248,13 +257,34 @@ void main() {
     await tester.pumpAndSettle();
 
     files.toPick = utf8.encode(
-      jsonEncode({'app': 'just_utilities', 'version': 2}),
+      jsonEncode({'app': 'just_utilities', 'version': schemaVersion + 1}),
     );
     await tapImport(tester);
     expect(
       find.text(
-        "It's from a newer version of Just Utilities (backup version 2). "
-        'Update the app, then import it again.',
+        "It's from a newer version of Just Utilities (backup version "
+        '${schemaVersion + 1}). Update the app, then import it again.',
+      ),
+      findsOneWidget,
+    );
+    await tester.tap(find.text('OK'));
+    await tester.pumpAndSettle();
+
+    // A file of the first format, laid out per utility.
+    files.toPick = utf8.encode(
+      jsonEncode({
+        'app': 'just_utilities',
+        'version': 1,
+        'stocks': {'stocks': <Object?>[]},
+      }),
+    );
+    await tapImport(tester);
+    expect(find.text("Can't import this file"), findsOneWidget);
+    expect(
+      find.text(
+        "It's from an older version of Just Utilities (backup version 1), "
+        "which this version can't import. Make a new backup with an "
+        'up-to-date Just Utilities and import that.',
       ),
       findsOneWidget,
     );

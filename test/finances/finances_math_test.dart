@@ -159,6 +159,82 @@ void main() {
         (month('2026-03'), 12000 / 31000),
       ]);
     });
+
+    group('other savings', () {
+      // Nov's are the first balance's; Jan is a one-off; Mar's change
+      // covers February too.
+      final balances = [
+        balance('2025-11', 100000, otherSavings: 2000),
+        balance('2025-12', 104000, otherSavings: 3000),
+        balance('2026-01', 90000, otherSavings: 3000, oneOff: true),
+        balance('2026-03', 95000, otherSavings: 4000),
+      ];
+      final pay = netPayByMonth(
+        salaryMonths([
+          for (final m in ['2025-12', '2026-01', '2026-02', '2026-03'])
+            salary(m, 30000, 40000),
+        ], inSek)!,
+      );
+
+      test('count in what a month saved, not in its balance', () {
+        final months = savingsMonths(balances, inSek)!;
+
+        expect(
+          [for (final m in months) m.amount],
+          [100000, 104000, 90000, 95000],
+        );
+        expect([for (final m in months) m.change], [null, 4000, -14000, 5000]);
+        // The first balance has no change, so its other savings don't
+        // count either.
+        expect([for (final m in months) m.saved], [null, 7000, -11000, 9000]);
+        expect([for (final m in months) m.counts], [false, true, false, true]);
+      });
+
+      test('add up without the first balance and the one-off', () {
+        final months = savingsMonths(balances, inSek)!;
+        final total = SavingsTotal.of(months, pay);
+
+        // Dec +7 000, Feb–Mar +9 000.
+        expect(total.saved, 16000);
+        expect(total.months, 3);
+        expect(total.perMonth, closeTo(16000 / 3, 1e-9));
+        expect(total.savedWithPay, 16000);
+        expect(total.netPay, 90000);
+        expect(total.shareOfNetPay, closeTo(16000 / 90000, 1e-12));
+
+        final years = savingsYears(months, pay);
+        expect([for (final y in years) y.year], [2026, 2025]);
+        expect(years[0].total.saved, 9000);
+        expect(years[0].total.months, 2);
+        expect(years[1].total.saved, 7000);
+
+        expect(shareOfNetPayByMonth(months, pay), [
+          (month('2025-12'), 7000 / 30000),
+          (month('2026-03'), 9000 / 60000),
+        ]);
+
+        final summary = SavingsSummary.of(months, pay)!;
+        expect(summary.latest.saved, 9000);
+        expect(summary.latest.otherSavings, 4000);
+      });
+
+      test('are converted with their balance', () {
+        final months = savingsMonths([
+          balance('2026-01', 10000),
+          balance(
+            '2026-02',
+            1000,
+            currency: FinanceCurrency.eur,
+            otherSavings: 100,
+          ),
+        ], FinanceConverter(FinanceCurrency.sek, rates))!;
+
+        expect(months.last.amount, closeTo(11000, 1e-9));
+        expect(months.last.otherSavings, closeTo(1100, 1e-9));
+        expect(months.last.change, closeTo(1000, 1e-9));
+        expect(months.last.saved, closeTo(2100, 1e-9));
+      });
+    });
   });
 
   group('salary', () {
@@ -234,8 +310,15 @@ void main() {
   });
 
   test('balances and salaries read back what they save', () {
-    final one = balance('2026-02', 40000, oneOff: true, note: 'Bought a car');
+    final one = balance(
+      '2026-02',
+      40000,
+      otherSavings: 2500,
+      oneOff: true,
+      note: 'Bought a car',
+    );
     expect(Balance.fromJson(7, one.toJson()), one.copyWith(id: 7));
+    expect(one.copyWith(id: 7).otherSavings, 2500);
     final pay = sampleSalaries().last;
     expect(Salary.fromJson(3, pay.toJson()), pay.copyWith(id: 3));
   });

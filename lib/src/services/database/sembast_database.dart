@@ -1,6 +1,22 @@
 import 'package:sembast/sembast.dart';
 
+import '../migrations/migrations.dart';
 import 'app_database.dart';
+
+/// sembast's `onVersionChanged` for the app's database: brings a database
+/// saved at [oldVersion] to [newVersion] with the migrations backups share
+/// ([runMigrations]). A new database ([oldVersion] 0) needs none: it starts
+/// in the current format. It runs in the transaction that opens the
+/// database and saves the new version, so a migration that fails leaves
+/// the database as it was.
+Future<void> migrateDatabase(
+  Database db,
+  int oldVersion,
+  int newVersion,
+) async {
+  if (oldVersion == 0) return;
+  await runMigrations(SembastSession(db), from: oldVersion, to: newVersion);
+}
 
 /// [DatabaseSession] on sembast: the database itself, or a transaction.
 class SembastSession implements DatabaseSession {

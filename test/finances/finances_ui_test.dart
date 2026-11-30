@@ -3,16 +3,14 @@ import 'dart:convert';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
-import 'package:just_utilities/src/models/backup_file.dart';
 import 'package:just_utilities/src/models/finance_chart.dart';
-import 'package:just_utilities/src/models/finances_backup.dart';
 import 'package:just_utilities/src/providers/utilities_providers.dart';
 import 'package:just_utilities/src/repositories/finances_repository.dart';
 import 'package:just_utilities/src/repositories/home_repository.dart';
-import 'package:just_utilities/src/services/backup/backup_codec.dart';
 import 'package:just_utilities/src/services/database/app_database.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../support/backup_seed.dart';
 import '../support/fake_backup_files.dart';
 import '../support/finances_seed.dart';
 import '../support/test_app.dart';
@@ -61,7 +59,7 @@ void main() {
     expect(find.text('New balance'), findsOneWidget);
     expect(find.text('November 2026'), findsOneWidget);
     await tapAndSettle(tester, find.text('SEK'));
-    await tester.enterText(find.byType(TextFormField), '41 000');
+    await tester.enterText(find.byType(TextFormField).first, '41 000');
     await tester.pump();
     await tapAndSettle(tester, find.text('Save'));
 
@@ -77,7 +75,7 @@ void main() {
     await tapAndSettle(tester, find.text('Oct'));
     expect(find.text('October 2026'), findsOneWidget);
     expect(find.textContaining('has a balance already'), findsNothing);
-    await tester.enterText(find.byType(TextFormField), '40000');
+    await tester.enterText(find.byType(TextFormField).first, '40000');
     await tester.pump();
     await tapAndSettle(tester, find.text('Save'));
 
@@ -220,7 +218,7 @@ void main() {
     await tapAndSettle(tester, find.text('Edit'));
     expect(find.text('Edit balance'), findsOneWidget);
     expect(find.text('May 2026'), findsOneWidget);
-    await tester.enterText(find.byType(TextFormField), '72000');
+    await tester.enterText(find.byType(TextFormField).first, '72000');
     await tester.pump();
     expect(rich('+kr20,000 since Mar 2026'), findsOneWidget);
     await tapAndSettle(tester, find.text('Save'));
@@ -233,6 +231,72 @@ void main() {
     await tapAndSettle(tester, find.text('Delete'));
     expect(find.text('Balance · end of Mar 2026'), findsOneWidget);
     expect(find.text('Balances · 5'), findsOneWidget);
+  });
+
+  testWidgets('other savings count in what a month saved, not in the '
+      'balance; the card, the row and the delete dialog name them', (
+    tester,
+  ) async {
+    await openFinances(tester, seed: seedFinances());
+
+    await tapAndSettle(tester, find.text('Add balance'));
+    // The month after the latest balance (May: kr70,000).
+    expect(find.text('June 2026'), findsOneWidget);
+    expect(
+      find.text('Optional: saved elsewhere, like a fund; not in the balance'),
+      findsOneWidget,
+    );
+    final fields = find.byType(TextFormField);
+    await tester.enterText(fields.at(0), '75000');
+    await tester.pump();
+    expect(rich('+kr5,000 since May 2026'), findsOneWidget);
+    expect(rich('saved since'), findsNothing);
+    await tester.enterText(fields.at(1), '.');
+    await tester.pump();
+    await tapAndSettle(tester, find.text('Save'));
+    expect(find.text('Enter a number, like 3000'), findsOneWidget);
+    await tester.enterText(fields.at(1), '3 000');
+    await tester.pump();
+    expect(rich('+kr8,000 saved since May 2026'), findsOneWidget);
+    await tapAndSettle(tester, find.text('Save'));
+
+    expect(find.text('Balance · end of Jun 2026'), findsOneWidget);
+    expect(find.text('kr75,000'), findsNWidgets(2));
+    expect(find.text('+kr8,000 in Jun · kr3,000 elsewhere'), findsOneWidget);
+    // Jan +15 000, Mar +12 000, Apr–May +18 000, Jun +8 000; June has no
+    // salary, so the share of net pay stays Jan's and Mar's.
+    expect(
+      rich('This year +kr53,000 · kr10,600 a month · 43.5% of net pay'),
+      findsOneWidget,
+    );
+    expect(
+      find.text('Since Nov 2025: +kr10,500 a month, one-offs left out'),
+      findsOneWidget,
+    );
+    // The row: the balance and its other savings as typed, what the month
+    // saved.
+    expect(find.text('kr3,000 elsewhere'), findsOneWidget);
+    expect(find.text('+kr8,000'), findsOneWidget);
+
+    await tapAndSettle(tester, find.byTooltip('Balance options').first);
+    await tapAndSettle(tester, find.text('Edit'));
+    expect(find.text('3000'), findsOneWidget);
+    await tapAndSettle(tester, find.text('One-off month'));
+    // With other savings, the line under them says the month is left out.
+    expect(
+      rich('+kr8,000 saved since May 2026, left out of savings'),
+      findsOneWidget,
+    );
+    expect(rich('+kr5,000 since May 2026, left out'), findsNothing);
+    await tapAndSettle(tester, find.text('One-off month'));
+    await tapAndSettle(tester, find.byTooltip('Close'));
+
+    await tapAndSettle(tester, find.byTooltip('Balance options').first);
+    await tapAndSettle(tester, find.text('Delete'));
+    expect(
+      find.text('June 2026 · kr75,000 · kr3,000 elsewhere'),
+      findsOneWidget,
+    );
   });
 
   testWidgets('removing Finances says what it deletes, then deletes it', (
@@ -269,19 +333,10 @@ void main() {
   });
 
   testWidgets('an import adds Finances and puts it on home', (tester) async {
-    final file = encodeBackup(
-      BackupFile(
-        exportedAt: DateTime.utc(2026, 11, 28, 12),
-        parts: {
-          'finances': FinancesBackup(
-            balances: sampleBalances(),
-            salaries: sampleSalaries(),
-            charts: const [],
-            settings: null,
-          ).toJson(),
-        },
-      ),
-    );
+    // Another device's sample balances and salaries, no currency picked.
+    final file = (await tester.runAsync(
+      () => backupFrom(seedFinances(currency: null)),
+    ))!;
     final app = await pumpApp(
       tester,
       home: null,

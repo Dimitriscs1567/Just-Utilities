@@ -24,7 +24,7 @@ enum FinanceChartKind {
   savingsPerMonth(
     FinancesTab.savings,
     'Savings per month',
-    'What each month added, one-offs left out',
+    'What each month saved, one-offs left out',
   ),
   savingsPerYear(
     FinancesTab.savings,

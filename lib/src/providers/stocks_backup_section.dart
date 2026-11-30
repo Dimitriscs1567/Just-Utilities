@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../models/backup_file.dart';
 import '../models/stocks_backup.dart';
 import '../services/backup/backup_section.dart';
 import '../utils/formatting.dart';
@@ -9,8 +10,8 @@ import 'formats_providers.dart';
 import 'price_refresh.dart';
 import 'stocks_providers.dart';
 
-/// The Stocks part of the backup file: stocks, purchases, charts and
-/// projections.
+/// The Stocks part of the backup: the stores of stocks, purchases, charts
+/// and projections.
 class StocksBackupSection implements BackupSection {
   StocksBackupSection(this._ref);
 
@@ -20,15 +21,12 @@ class StocksBackupSection implements BackupSection {
   String get key => 'stocks';
 
   @override
-  Future<Object?> export() async =>
-      StocksBackup.of(await _ref.read(stocksRepositoryProvider).data())
-          .toJson();
+  Future<Map<String, List<BackupRecord>>> export() async =>
+      StocksBackup.storesOf(await _ref.read(stocksRepositoryProvider).data());
 
   @override
-  Future<SectionImport> plan(Object? part) async {
-    final backup = part == null
-        ? StocksBackup.empty
-        : StocksBackup.fromJson(part);
+  Future<SectionImport> plan(Map<String, List<BackupRecord>> stores) async {
+    final backup = StocksBackup.fromStores(stores);
     final here = await _ref.read(stocksRepositoryProvider).data();
     return _StocksSectionImport(_ref, backup, StocksImport.plan(backup, here));
   }

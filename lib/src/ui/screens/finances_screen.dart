@@ -108,9 +108,9 @@ class _SavingsTab extends ConsumerWidget {
     final summary = months == null
         ? null
         : SavingsSummary.of(months, figures.netPay);
-    final changes = {
+    final saved = {
       for (final month in months ?? const <SavingsMonth>[])
-        month.balance.id: month.change,
+        month.balance.id: month.saved,
     };
     final currency = figures.currency.code;
     final newestFirst = figures.balances.reversed.toList();
@@ -128,7 +128,7 @@ class _SavingsTab extends ConsumerWidget {
             for (final balance in newestFirst)
               BalanceRow(
                 balance: balance,
-                change: changes[balance.id],
+                saved: saved[balance.id],
                 currency: currency,
                 onEdit: () => context.go('/finances/balances/${balance.id}'),
                 onDelete: () => _delete(context, ref, balance),
@@ -146,12 +146,16 @@ class _SavingsTab extends ConsumerWidget {
   ) async {
     final formats = ref.read(formatsProvider);
     final actions = ref.read(financeActionsProvider);
+    final currency = balance.currency.code;
+    final elsewhere = balance.otherSavings > 0
+        ? ' · ${formats.wholeMoney(balance.otherSavings, currency)} elsewhere'
+        : '';
     final confirmed = await confirmDelete(
       context,
       title: 'Delete this balance?',
       message:
           '${formats.longMonth(balance.month)} · '
-          '${formats.wholeMoney(balance.amount, balance.currency.code)}'
+          '${formats.wholeMoney(balance.amount, currency)}$elsewhere'
           '${balance.oneOff ? ' · one-off' : ''}',
     );
     if (confirmed) await actions.deleteBalance(balance);

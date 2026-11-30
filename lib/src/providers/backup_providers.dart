@@ -28,14 +28,12 @@ class BackupActions {
   /// The name of a backup exported on [date].
   static String fileName(LocalDate date) => 'just_utilities_backup_$date.json';
 
-  /// The backup of everything on this device now.
+  /// The backup of everything on this device now: every section's stores.
   Future<BackupFile> file() async {
     final sections = _ref.read(backupSectionsProvider);
     return BackupFile(
       exportedAt: _ref.read(clockProvider)().toUtc(),
-      parts: {
-        for (final section in sections) section.key: await section.export(),
-      },
+      stores: {for (final section in sections) ...await section.export()},
     );
   }
 
@@ -64,14 +62,14 @@ class BackupActions {
   /// utility it added something to is put on home, so no data is on the
   /// device without its tile.
   Future<PendingImport> read(List<int> bytes) async {
-    final backup = decodeBackup(bytes);
+    final backup = await decodeBackup(bytes);
     final sections = _ref.read(backupSectionsProvider);
     final home = _ref.read(homeUtilitiesProvider.notifier);
     return PendingImport(
       madeAt: backup.exportedAt,
       sections: {
         for (final section in sections)
-          section.key: await section.plan(backup.parts[section.key]),
+          section.key: await section.plan(backup.stores),
       },
       onImported: home.addIds,
     );

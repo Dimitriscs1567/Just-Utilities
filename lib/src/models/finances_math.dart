@@ -18,12 +18,14 @@ class FinanceConverter {
       convertMoney(amount, from.code, to.code, rates);
 }
 
-/// A month's balance in the totals' currency, and what it added since the
-/// balance before it.
+/// A month's balance in the totals' currency, and what the month saved:
+/// the balance's change since the one before it, plus the money saved
+/// elsewhere (which isn't in the balance).
 class SavingsMonth {
   const SavingsMonth({
     required this.balance,
     required this.amount,
+    required this.otherSavings,
     required this.change,
     required this.months,
   });
@@ -32,6 +34,9 @@ class SavingsMonth {
 
   /// The balance in the totals' currency.
   final double amount;
+
+  /// The balance's other savings in the totals' currency.
+  final double otherSavings;
 
   /// [amount] minus the balance before it; null for the first balance.
   final double? change;
@@ -44,8 +49,16 @@ class SavingsMonth {
 
   bool get oneOff => balance.oneOff;
 
-  /// Whether [change] counts as savings: there is one, and the month isn't
-  /// a one-off.
+  /// What the months saved: [change] plus [otherSavings]. Null for the
+  /// first balance: with nothing before it there's no change, so its other
+  /// savings don't count either.
+  double? get saved => switch (change) {
+    final change? => change + otherSavings,
+    null => null,
+  };
+
+  /// Whether [saved] counts as savings: there is one, and the month isn't a
+  /// one-off (whose other savings are left out with it).
   bool get counts => change != null && !oneOff;
 
   /// The months [change] covers, ending with this one.
@@ -67,10 +80,12 @@ List<SavingsMonth>? savingsMonths(
   SavingsMonth? previous;
   for (final balance in sorted) {
     final amount = convert(balance.amount, balance.currency);
-    if (amount == null) return null;
+    final otherSavings = convert(balance.otherSavings, balance.currency);
+    if (amount == null || otherSavings == null) return null;
     final month = SavingsMonth(
       balance: balance,
       amount: amount,
+      otherSavings: otherSavings,
       change: previous == null ? null : amount - previous.amount,
       months: previous == null ? 1 : previous.month.monthsUntil(balance.month),
     );
@@ -131,9 +146,10 @@ class SavingsTotal {
     required this.netPay,
   });
 
-  /// The changes of [months] that count, with [netPay] (each month's net
-  /// pay) for the share saved: a change counts there when every month it
-  /// covers has a salary.
+  /// What the [months] that count saved (each its balance's change plus its
+  /// other savings), with [netPay] (each month's net pay) for the share
+  /// saved: a month's savings count there when every month they cover has
+  /// a salary.
   factory SavingsTotal.of(
     Iterable<SavingsMonth> months,
     Map<YearMonth, double> netPay,
@@ -144,12 +160,12 @@ class SavingsTotal {
     var pay = 0.0;
     for (final month in months) {
       if (!month.counts) continue;
-      final change = month.change!;
-      saved += change;
+      final monthSaved = month.saved!;
+      saved += monthSaved;
       count += month.months;
       final nets = [for (final covered in month.covered) netPay[covered]];
       if (nets.contains(null)) continue;
-      savedWithPay += change;
+      savedWithPay += monthSaved;
       for (final net in nets) {
         pay += net!;
       }
@@ -162,7 +178,7 @@ class SavingsTotal {
     );
   }
 
-  /// The changes added up.
+  /// The months' savings added up.
   final double saved;
 
   /// How many months they cover.
@@ -191,8 +207,9 @@ class SavingsYear {
   final SavingsTotal total;
 }
 
-/// Every year with months that count, newest first. A change belongs to
-/// the year of its month (January's is January's balance − December's).
+/// Every year with months that count, newest first. A month's savings
+/// belong to the year of its month (January's change is January's balance
+/// − December's).
 List<SavingsYear> savingsYears(
   List<SavingsMonth> months,
   Map<YearMonth, double> netPay,

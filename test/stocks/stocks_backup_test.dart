@@ -8,7 +8,9 @@ import 'package:just_utilities/src/models/projection.dart';
 import 'package:just_utilities/src/models/purchase.dart';
 import 'package:just_utilities/src/models/stocks_backup.dart';
 import 'package:just_utilities/src/repositories/stocks_repository.dart';
+import 'package:just_utilities/src/services/database/app_database.dart';
 import 'package:just_utilities/src/services/database/memory_databases.dart';
+import 'package:just_utilities/src/services/migrations/migrations.dart';
 import 'package:just_utilities/src/utils/ids.dart';
 
 import '../support/sheet_data.dart';
@@ -21,12 +23,17 @@ final aapl = vuaa.copyWith(
 );
 final target = LocalDate.parse('2040-09-01');
 
-/// A device: its own in-memory database, with value vs invested and yearly
-/// earnings on its overview.
-Future<StocksRepository> device() async {
+/// A device's own in-memory database.
+Future<AppDatabase> openDevice() async {
   final db = await MemoryDatabases().open('device.db');
   addTearDown(db.close);
-  final repository = StocksRepository(db);
+  return db;
+}
+
+/// A device ([db], or a new one), with value vs invested and yearly
+/// earnings on its overview.
+Future<StocksRepository> device([AppDatabase? db]) async {
+  final repository = StocksRepository(db ?? await openDevice());
   await repository.saveCharts(const ChartScope.overview(), [
     newChart(ChartKind.valueVsInvested),
     newChart(ChartKind.yearlyEarnings),
@@ -36,8 +43,8 @@ Future<StocksRepository> device() async {
 
 /// The phone: a [device] with VUAA, the sheet's purchases, profit per buy
 /// on VUAA's page, a projection of VUAA and one of the overall.
-Future<StocksRepository> phone() async {
-  final phone = await device();
+Future<StocksRepository> phone([AppDatabase? db]) async {
+  final phone = await device(db);
   final stock = await phone.addStock(vuaa);
   await phone.saveCharts(ChartScope.stock(stock.id!), [
     newChart(ChartKind.profitPerBuy),
@@ -67,10 +74,24 @@ Future<StocksRepository> phone() async {
   return phone;
 }
 
-/// [from]'s backup part, through JSON as in a file.
+/// [stores] through JSON, as in a file.
+Map<String, List<BackupRecord>> throughJson(
+  Map<String, List<BackupRecord>> stores,
+) => BackupFile.fromJson(
+  jsonDecode(
+    jsonEncode(
+      BackupFile(
+        exportedAt: null,
+        stores: stores,
+      ).toJson(version: schemaVersion),
+    ),
+  ) as Map<String, Object?>,
+).stores;
+
+/// What [from]'s backup holds for Stocks, read back as an import reads it.
 Future<StocksBackup> backupOf(StocksRepository from) async =>
-    StocksBackup.fromJson(
-      jsonDecode(jsonEncode(StocksBackup.of(await from.data()).toJson())),
+    StocksBackup.fromStores(
+      throughJson(StocksBackup.storesOf(await from.data())),
     );
 
 Future<StocksImport> plan(StocksRepository from, StocksRepository into) async =>
@@ -81,48 +102,59 @@ List<ChartKind> kinds(List<ChartSpec>? charts) => [
 ];
 
 void main() {
-  test('an export names stocks by symbol and keeps every uuid', () async {
-    final data = await (await phone()).data();
-    final json = StocksBackup.of(data).toJson();
+  test('an export holds the Stocks stores record for record, as the '
+      'database keeps them', () async {
+    final db = await openDevice();
+    final stores = StocksBackup.storesOf(await (await phone(db)).data());
 
-    expect(json['stocks'], [
-      {
-        'symbol': 'VUAA.DE',
-        'name': 'Vanguard S&P 500 UCITS ETF USD Accumulation',
-        'exchange': 'XETRA',
-        'currency': 'EUR',
-      },
-    ]);
-    final purchases = json['purchases']! as List<Object?>;
-    expect(purchases, hasLength(18));
-    expect(purchases.first, {
+    for (final name in [
+      StocksBackup.stocksStore,
+      StocksBackup.purchasesStore,
+      StocksBackup.chartsStore,
+      StocksBackup.projectionsStore,
+    ]) {
+      expect(
+        {for (final record in stores[name]!) record.key: record.value},
+        {
+          for (final record in await db.find(Collection<Object>(name)))
+            record.key: record.value,
+        },
+        reason: name,
+      );
+    }
+    expect(stores[StocksBackup.purchasesStore], hasLength(18));
+    expect(stores[StocksBackup.purchasesStore]!.first.value, {
       'uuid': sheetUuid(1, 0),
-      'stock': 'VUAA.DE',
+      'stockId': 1,
       'date': '2025-06-30',
       'amount': 100.0,
       'shares': 0.98775187,
     });
-    final charts = [
-      for (final chart in json['charts']! as List<Object?>)
-        chart! as Map<String, Object?>,
-    ];
     expect(
-      [for (final c in charts) (c['stock'], c['kind'])],
+      [for (final r in stores[StocksBackup.chartsStore]!) r.key],
+      ['overview', 'stock:1'],
+    );
+  });
+
+  test('an import reads stocks by symbol, and every uuid', () async {
+    final backup = await backupOf(await phone());
+
+    expect([for (final s in backup.stocks) s.symbol], ['VUAA.DE']);
+    expect(backup.purchases, hasLength(18));
+    expect(backup.purchases.first.symbol, 'VUAA.DE');
+    expect(backup.purchases.first.uuid, sheetUuid(1, 0));
+    expect(
+      [for (final c in backup.charts) (c.symbol, c.chart.kind)],
       [
-        (null, 'valueVsInvested'),
-        (null, 'yearlyEarnings'),
-        ('VUAA.DE', 'profitPerBuy'),
+        (null, ChartKind.valueVsInvested),
+        (null, ChartKind.yearlyEarnings),
+        ('VUAA.DE', ChartKind.profitPerBuy),
       ],
     );
-    expect(charts.map((c) => c['uuid']).toSet(), hasLength(3));
-    final projections = [
-      for (final p in json['projections']! as List<Object?>)
-        p! as Map<String, Object?>,
-    ];
-    expect([for (final p in projections) p['stock']], ['VUAA.DE', null]);
-    expect(projections.last, containsPair('fixedRate', 0.08));
-
-    expect(StocksBackup.fromJson(json).toJson(), json);
+    expect(backup.charts.map((c) => c.chart.uuid).toSet(), hasLength(3));
+    expect([for (final p in backup.projections) p.symbol], ['VUAA.DE', null]);
+    expect(backup.projections.last.projection.fixedRate, 0.08);
+    expect(backup.projections.last.projection.monthly, 500);
   });
 
   test('an import into another device adds everything with its own ids, and '
@@ -268,51 +300,68 @@ void main() {
     ]);
   });
 
-  test('a damaged part is refused, and missing lists are empty', () {
-    Map<String, Object?> part({
-      Object? stock = 'VUAA.DE',
+  test('damaged stores are refused, and missing ones are empty', () {
+    Map<String, List<BackupRecord>> stores({
+      Object stockKey = 1,
+      Object? stockId = 1,
       Object? amount = 100,
+      Object chartsKey = 'overview',
       Object? kind = 'allocation',
     }) => {
-      'stocks': [
-        {
+      StocksBackup.stocksStore: [
+        BackupRecord(stockKey, const {
           'symbol': 'VUAA.DE',
           'name': 'Vanguard',
           'exchange': 'XETRA',
           'currency': 'EUR',
-        },
+        }),
       ],
-      'purchases': [
-        {
+      StocksBackup.purchasesStore: [
+        BackupRecord(1, {
           'uuid': 'p1',
-          'stock': stock,
+          'stockId': stockId,
           'date': '2025-06-30',
           'amount': amount,
           'shares': 1,
-        },
+        }),
       ],
-      'charts': [
-        {'uuid': 'c1', 'stock': null, 'kind': kind, 'period': 'all'},
+      StocksBackup.chartsStore: [
+        BackupRecord(chartsKey, {
+          'charts': [
+            {'uuid': 'c1', 'kind': kind, 'period': 'all'},
+          ],
+        }),
       ],
     };
 
-    expect(StocksBackup.fromJson(part()).purchases, hasLength(1));
-    for (final damaged in [
-      part(stock: 'NVDA'),
-      part(stock: null),
-      part(amount: 0),
-      part(amount: '100'),
-      part(kind: 'candles'),
-      {'stocks': 'VUAA.DE'},
-      'stocks',
+    final read = StocksBackup.fromStores(stores());
+    expect(read.purchases.single.symbol, 'VUAA.DE');
+    expect(read.charts.single.symbol, isNull);
+    expect(
+      StocksBackup.fromStores(stores(chartsKey: 'stock:1'))
+          .charts
+          .single
+          .symbol,
+      'VUAA.DE',
+    );
+    for (final (name, damaged) in [
+      ('a stock the file lacks', stores(stockId: 2)),
+      ('no stock', stores(stockId: null)),
+      ('a stock id that is not a number', stores(stockId: '1')),
+      ('a stock keyed by a name', stores(stockKey: 'one')),
+      ('nothing paid', stores(amount: 0)),
+      ('an amount that is not a number', stores(amount: '100')),
+      ('charts of a stock the file lacks', stores(chartsKey: 'stock:2')),
+      ('charts of no screen', stores(chartsKey: 'nowhere')),
+      ('an unknown kind', stores(kind: 'candles')),
     ]) {
       expect(
-        () => StocksBackup.fromJson(damaged),
+        () => StocksBackup.fromStores(damaged),
         throwsA(isA<BackupException>()),
-        reason: '$damaged',
+        reason: name,
       );
     }
-    final empty = StocksBackup.fromJson(<String, Object?>{});
+    final empty = StocksBackup.fromStores(const {});
     expect(empty.stocks, isEmpty);
     expect(empty.purchases, isEmpty);
   });

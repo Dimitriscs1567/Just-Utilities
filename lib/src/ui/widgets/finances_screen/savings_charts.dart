@@ -80,8 +80,9 @@ class BalanceOverTimeChart extends ConsumerWidget {
   }
 }
 
-/// What each month of the period added, one-offs left out; above it, what
-/// the period saved and a month on average.
+/// What each month of the period saved (its balance's change plus its
+/// other savings), one-offs left out; above it, what the period saved and
+/// a month on average.
 class SavingsPerMonthChart extends ConsumerWidget {
   const SavingsPerMonthChart({
     required this.months,
@@ -129,7 +130,7 @@ class SavingsPerMonthChart extends ConsumerWidget {
           ],
         ),
         MonthBarChart(
-          bars: [for (final month in shown) (month.month, month.change!)],
+          bars: [for (final month in shown) (month.month, month.saved!)],
           value: (value, {required axis}) => axis
               ? formats.axisNumber(value)
               : formats.signedWholeMoney(value, currency),

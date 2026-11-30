@@ -2,10 +2,16 @@ import 'backup_file.dart';
 import 'local_date.dart';
 import 'year_month.dart';
 
-/// Strict reading of a utility's part of a backup file: anything that isn't
-/// what the app writes makes the whole file "damaged", so nothing is
-/// imported from it.
+/// Strict reading of a backup's stores: anything that isn't what the
+/// database keeps makes the whole file "damaged", so nothing is imported
+/// from it.
 Never damaged() => throw const BackupException.damaged();
+
+/// The key of a record of an int-keyed store.
+int intKeyOf(BackupRecord record) => switch (record.key) {
+  final int key => key,
+  _ => damaged(),
+};
 
 Map<String, Object?> readMap(Object? json) =>
     json is Map<String, Object?> ? json : damaged();

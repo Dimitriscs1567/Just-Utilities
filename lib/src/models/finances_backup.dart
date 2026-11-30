@@ -1,3 +1,4 @@
+import 'backup_file.dart';
 import 'backup_json.dart';
 import 'balance.dart';
 import 'chart_period.dart';
@@ -30,8 +31,8 @@ class FinancesData {
   final FinancesSettings? settings;
 }
 
-/// The Finances part of a backup file (`finances`). Balances, salaries and
-/// charts carry their uuids; a chart's tab follows from its kind.
+/// What a backup's Finances stores hold: balances, salaries and charts with
+/// their uuids, and the currency of the totals.
 class FinancesBackup {
   const FinancesBackup({
     required this.balances,
@@ -40,31 +41,25 @@ class FinancesBackup {
     required this.settings,
   });
 
-  /// What [data] holds, for an export.
-  factory FinancesBackup.of(FinancesData data) => FinancesBackup(
-    balances: data.balances,
-    salaries: data.salaries,
-    charts: [for (final tab in FinancesTab.values) ...?data.charts[tab]],
-    settings: data.settings,
-  );
-
-  /// Reads the part from a backup file. Throws `BackupException` when it
-  /// isn't what a backup holds. A uuid that comes twice is taken once, and
-  /// so is a month (one balance and one salary a month: the first).
-  factory FinancesBackup.fromJson(Object? json) {
-    final part = readMap(json);
+  /// Reads the Finances stores of a backup ([stores], in the current
+  /// version): the database's records. Throws `BackupException` when they
+  /// aren't what the database keeps. A uuid that comes twice is taken once,
+  /// and so is a month (one balance and one salary a month: the first).
+  factory FinancesBackup.fromStores(Map<String, List<BackupRecord>> stores) {
     final balanceIds = <String>{};
     final balanceMonths = <YearMonth>{};
     final balances = <Balance>[];
-    for (final element in readList(part, 'balances')) {
-      final item = readMap(element);
+    for (final record in stores[balancesStore] ?? const <BackupRecord>[]) {
+      intKeyOf(record);
+      final value = record.value;
       final balance = Balance(
-        uuid: readString(item, 'uuid'),
-        month: readMonth(item, 'month'),
-        amount: readNonNegative(item, 'amount'),
-        currency: _currency(item),
-        oneOff: readBool(item, 'oneOff'),
-        note: readText(item, 'note'),
+        uuid: readString(value, 'uuid'),
+        month: readMonth(value, 'month'),
+        amount: readNonNegative(value, 'amount'),
+        currency: _currency(value),
+        otherSavings: readNonNegative(value, 'otherSavings'),
+        oneOff: readBool(value, 'oneOff'),
+        note: readText(value, 'note'),
       );
       if (balanceIds.add(balance.uuid) && balanceMonths.add(balance.month)) {
         balances.add(balance);
@@ -73,37 +68,49 @@ class FinancesBackup {
     final salaryIds = <String>{};
     final salaryMonths = <YearMonth>{};
     final salaries = <Salary>[];
-    for (final element in readList(part, 'salaries')) {
-      final item = readMap(element);
+    for (final record in stores[salariesStore] ?? const <BackupRecord>[]) {
+      intKeyOf(record);
+      final value = record.value;
       final salary = Salary(
-        uuid: readString(item, 'uuid'),
-        month: readMonth(item, 'month'),
-        net: readPositive(item, 'net'),
-        gross: readPositive(item, 'gross'),
-        currency: _currency(item),
+        uuid: readString(value, 'uuid'),
+        month: readMonth(value, 'month'),
+        net: readPositive(value, 'net'),
+        gross: readPositive(value, 'gross'),
+        currency: _currency(value),
       );
       if (salary.net > salary.gross) damaged();
       if (salaryIds.add(salary.uuid) && salaryMonths.add(salary.month)) {
         salaries.add(salary);
       }
     }
+    // A tab's record is keyed by the tab (`savings`, `salary`), and holds
+    // only that tab's kinds.
+    final tabs = <FinancesTab, Map<String, Object?>>{};
+    for (final record in stores[chartsStore] ?? const <BackupRecord>[]) {
+      final tab = FinancesTab.values.asNameMap()[record.key] ?? damaged();
+      tabs[tab] = record.value;
+    }
     final chartIds = <String>{};
     final charts = <FinanceChart>[];
-    for (final element in readList(part, 'charts')) {
-      final item = readMap(element);
-      final chart = FinanceChart(
-        readNamed(FinanceChartKind.values, item['kind']),
-        uuid: readString(item, 'uuid'),
-        period: readNamed(ChartPeriod.values, item['period']),
-      );
-      if (chartIds.add(chart.uuid)) charts.add(chart);
+    for (final tab in FinancesTab.values) {
+      final record = tabs[tab];
+      if (record == null) continue;
+      for (final element in readList(record, 'charts')) {
+        final item = readMap(element);
+        final chart = FinanceChart(
+          readNamed(FinanceChartKind.values, item['kind']),
+          uuid: readString(item, 'uuid'),
+          period: readNamed(ChartPeriod.values, item['period']),
+        );
+        if (chart.kind.tab != tab) damaged();
+        if (chartIds.add(chart.uuid)) charts.add(chart);
+      }
     }
-    final settings = switch (part['settings']) {
-      null => null,
-      final Object settings => FinancesSettings(
-        currency: _currency(readMap(settings)),
-      ),
-    };
+    FinancesSettings? settings;
+    for (final record in stores[settingsStore] ?? const <BackupRecord>[]) {
+      if (record.key != settingsKey) damaged();
+      settings = FinancesSettings(currency: _currency(record.value));
+    }
     balances.sort((a, b) => a.month.compareTo(b.month));
     salaries.sort((a, b) => a.month.compareTo(b.month));
     return FinancesBackup(
@@ -114,18 +121,42 @@ class FinancesBackup {
     );
   }
 
-  /// A file without a Finances part.
-  static const empty = FinancesBackup(
-    balances: [],
-    salaries: [],
-    charts: [],
-    settings: null,
-  );
+  /// The database's stores that hold Finances' data for the user, which a
+  /// backup carries.
+  static const balancesStore = 'balances';
+  static const salariesStore = 'salaries';
+  static const chartsStore = 'financesCharts';
+  static const settingsStore = 'financesSettings';
 
-  /// By month; their ids (a device's) aren't in the file.
+  /// The key of the settings' one record.
+  static const settingsKey = 'settings';
+
+  /// [data]'s records in the Finances stores, keyed and saved exactly as the
+  /// database keeps them, for an export.
+  static Map<String, List<BackupRecord>> storesOf(FinancesData data) => {
+    balancesStore: [
+      for (final balance in data.balances)
+        BackupRecord(balance.id!, balance.toJson()),
+    ],
+    salariesStore: [
+      for (final salary in data.salaries)
+        BackupRecord(salary.id!, salary.toJson()),
+    ],
+    chartsStore: [
+      for (final tab in FinancesTab.values)
+        if (data.charts[tab] case final charts?)
+          BackupRecord(tab.key, FinanceChart.listToJson(charts)),
+    ],
+    settingsStore: [
+      if (data.settings case final settings?)
+        BackupRecord(settingsKey, settings.toJson()),
+    ],
+  };
+
+  /// By month; their ids (a device's) aren't kept.
   final List<Balance> balances;
 
-  /// By month; their ids (a device's) aren't in the file.
+  /// By month; their ids (a device's) aren't kept.
   final List<Salary> salaries;
 
   /// The Savings tab's charts first, then the Salary tab's, each in order.
@@ -133,42 +164,6 @@ class FinancesBackup {
 
   /// Null when the user hadn't picked a currency.
   final FinancesSettings? settings;
-
-  Map<String, Object?> toJson() => {
-    'balances': [
-      for (final balance in balances)
-        {
-          'uuid': balance.uuid,
-          'month': balance.month.toString(),
-          'amount': balance.amount,
-          'currency': balance.currency.code,
-          'oneOff': balance.oneOff,
-          'note': balance.note,
-        },
-    ],
-    'salaries': [
-      for (final salary in salaries)
-        {
-          'uuid': salary.uuid,
-          'month': salary.month.toString(),
-          'net': salary.net,
-          'gross': salary.gross,
-          'currency': salary.currency.code,
-        },
-    ],
-    'charts': [
-      for (final chart in charts)
-        {
-          'uuid': chart.uuid,
-          'kind': chart.kind.name,
-          'period': chart.period.name,
-        },
-    ],
-    'settings': switch (settings) {
-      null => null,
-      final settings => {'currency': settings.currency.code},
-    },
-  };
 }
 
 FinanceCurrency _currency(Map<String, Object?> json) =>

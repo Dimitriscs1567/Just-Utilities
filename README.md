@@ -54,13 +54,17 @@ Month by month: what's in the bank at the end of each month, and the
 salary.
 
 - **Savings** tab: add your balance at the end of each month (one a
-  month); what changed since the balance before is what the month saved. A
-  month can be marked a **one-off** (with an optional note, like buying a
-  flat): it's left out of the savings figures (savings per month and per
-  year, averages, the share of net pay), while the balance line keeps it.
-  The card shows the latest balance and what its month added, this year's
-  savings (a month on average, and as a share of net pay), and a month on
-  average since the first balance.
+  month), and optionally its **other savings**: money saved elsewhere (a
+  fund, a pension) that isn't in the balance. What a month saved is its
+  balance's change since the balance before plus its other savings; the
+  balance line shows only the balances. A month can be marked a
+  **one-off** (with an optional note, like buying a flat): it's left out of
+  the savings figures (savings per month and per year, averages, the share
+  of net pay), other savings included, while the balance line keeps it.
+  The card shows the latest balance and what its month saved (naming the
+  part saved elsewhere), this year's savings (a month on average, and as a
+  share of net pay), and a month on average since the first balance; a
+  balance's row names its other savings too.
 - **Salary** tab: add each month's net and gross pay (one a month); the tax
   is gross − net. The card shows the latest month, this year and everything
   since the first salary; a total's tax % is its tax over its gross.
@@ -82,10 +86,11 @@ Settings → Backup has two rows:
 - **Export backup** shares one JSON file with everything
   (`just_utilities_backup_<date>.json`): Stocks' stocks, purchases, charts
   and projections, and Finances' balances, salaries, charts and currency of
-  the totals. It opens the share sheet (Drive, mail, Quick Share or
-  AirDrop, Files, …); Linux, whose share sheet can't take files, opens a
-  Save dialog, and a browser that can't share files downloads it. Prices
-  aren't in the file: they're fetched again.
+  the totals. The file holds those stores of the database record for
+  record, exactly as the database keeps them. It opens the share sheet
+  (Drive, mail, Quick Share or AirDrop, Files, …); Linux, whose share sheet
+  can't take files, opens a Save dialog, and a browser that can't share
+  files downloads it. Prices aren't in the file: they're fetched again.
 - **Import backup** picks such a file and, before changing anything, says
   what it will add. It adds every purchase, chart, projection, balance and
   salary whose id this device doesn't have (stocks are matched by their
@@ -97,15 +102,15 @@ Settings → Backup has two rows:
   device hasn't picked one. A utility the import adds something to is put
   on home.
 
-Backup files and the database each carry a format version: backups are at
-1, the database at 2 (which added the home list; a database from before it
-puts on home every utility that has data). When a format changes, its
-version goes up and the app migrates the older ones; an app older than a
-backup refuses it and asks to be updated. Each change is a migration in a
-file of its own that says what it changes:
-`lib/src/services/database/migrations/` for the database
-(`v002_home_list.dart` so far) and `lib/src/services/backup/migrations/` for
-backup files (none yet). The
+The database and backup files share one format, and its version: now 3
+(2 added the home list, and a database from before it puts on home every
+utility that has data; 3 added other savings, and balances from before it
+get 0). When the format changes, the version goes up and one migration, in
+a file of its own in `lib/src/services/migrations/` that says what it
+changes, brings older data up to date: the database's when the app opens
+it, and a backup's stores when it's imported. An app older than a backup
+refuses it and asks to be updated. Backups from before version 3 (laid out
+per utility) can't be imported: make a new one with an up-to-date app. The
 preferences keep only the theme, so they have no version.
 
 ## Getting started
@@ -203,9 +208,10 @@ lib/src/repositories/            every repository (reads and writes data)
 lib/src/providers/               every Riverpod provider, notifier and
                                  action class
 lib/src/services/database/       the database: the only folder that knows
-                                 which engine it is (sembast), and its
-                                 migrations
-lib/src/services/backup/         backup files: format, migrations, sharing
+                                 which engine it is (sembast)
+lib/src/services/migrations/     the format changes, run on the database
+                                 and on backups alike
+lib/src/services/backup/         backup files: reading, writing, sharing
 lib/src/services/prices/         Yahoo Finance and the ECB rates (Stocks'
                                  overall, Finances' totals)
 lib/src/services/routing/        go_router routes

@@ -137,7 +137,10 @@ Widget test gotchas:
   indeterminate progress bar behind a dialog that waits for an answer.
 - Backups go through `pumpApp(backupFiles: FakeBackupFiles(toPick: …))`
   (`test/support/fake_backup_files.dart`), which keeps what's exported
-  and gives an import its file.
+  and gives an import its file. A file "from another device" is made by
+  `backupFrom(seed)` (`test/support/backup_seed.dart`: an in-memory
+  database filled by `seed`, exported as the app does), inside
+  `tester.runAsync` in a widget test.
 - `pumpApp` puts Stocks on home (`home: ['stocks']`, saved in its
   database), as a utility's pages lead home while it isn't there; `home:
   null` leaves home as the database has it (a new one: empty).
@@ -150,6 +153,8 @@ Widget test gotchas:
   '/finances'`, seeded by `seedFinances()` (`test/support/finances_seed.dart`:
   made-up months, SEK on the chip, charts per tab when given). Its tabs'
   lists are long: `tall: true`.
+- The balance form has two text fields (balance, other savings; three
+  with a one-off's note): `find.byType(TextFormField).first` / `.at(1)`.
 
 Yahoo Finance (`services/prices/yahoo_finance.dart`):
 - `GET /v8/finance/chart/{symbol}?period1&period2&interval=1d&events=split`
@@ -215,10 +220,12 @@ Agreed with the user on 2026-11-28. These are the spec.
   repositories and services only carry JSON between the store or the
   network and the models. A utility's place on home is the **`order` of
   the `Utility` model** (no separate model). Every change of a stored
-  format is a **migration in a file of its own**, in a folder of
-  migrations (database: `lib/src/services/database/migrations/`; backup
-  files: `lib/src/services/backup/migrations/`), whose comment says
-  exactly what it changes.
+  format is a **migration in a file of its own**, whose comment says
+  exactly what it changes, in **one folder, `lib/src/services/migrations/`,
+  used by both the database and backups** (the user, 2026-11-30:
+  "Backups and database should have the exact same schema and
+  migrations", and one migration service for both instead of two similar
+  folders).
 - **Folder layout** (the user's, 2026-11-29; see Architecture): by kind,
   not by utility, every folder flat. `models/` holds every model,
   `repositories/` every repository, `providers/` every Riverpod provider,
@@ -226,7 +233,8 @@ Agreed with the user on 2026-11-28. These are the spec.
   (`ui/screens/`) and widgets (`ui/widgets/shared/` for widgets of more
   than one screen, `ui/widgets/<screen>/` for one screen's), and
   `services/` one subfolder each for the database, the backup, the
-  routing and the price APIs (`prices/`), and small helpers go in
+  migrations (since 2026-11-30), the routing and the price APIs
+  (`prices/`), and small helpers go in
   `utils/` (the user's name for it). **Only `services/database/`
   changes when the database changes**: it defines the interface
   (`AppDatabase`) that repositories use, and only it knows sembast.
@@ -371,16 +379,32 @@ with 18 monthly VUAA purchases from 2025-06-30 was the model)
   device is removed or changed" (step 5 mockup). Then "Imported …", and
   prices are fetched for what was added. "Nothing to import" when there's
   nothing new; "Can't import this file" for a file that isn't a backup (or
-  is damaged) or comes from a newer version.
+  is damaged), comes from a newer version, or is from before version 3.
+- **The same format as the database** (asked 2026-11-30, after the user
+  asked why backups had no version 2 for the home list): a backup file
+  holds the database's own stores, record for record (keys and values
+  exactly as the database keeps them), with **one version shared with the
+  database** and **the same migrations**, which run on a backup's stores
+  as on the database. The user's answers: a backup carries **the user's
+  data only, as before** (Stocks' stocks, purchases, charts, projections;
+  Finances' balances, salaries, charts, currency of the totals; not the
+  fetched prices and ECB rates, nor the home list), and **files from
+  before** (versions 1 and 2, laid out per utility, like the Finances
+  history file made from the sheets) **are refused**, not converted: "Can't
+  import this file", with a new backup to be made from an up-to-date app.
+  It folds into step 9 (not committed then), so the separate backup
+  version 2 of other savings never shipped.
 - **Versions**: the database (sembast stores it) and every backup file
-  (`"version": 1`) carry an int version. The database is at **2** since
-  the home list (2026-11-29; a version 1 database gets on home the
-  utilities that have data), backup files at 1. The preferences have **no
+  (`"version": 3`) carry the same int version: now **3** (2 was the home
+  list, 2026-11-29: a version 1 database gets on home the utilities that
+  have data; 3 other savings on balances, 2026-11-30: older balances get
+  0). Backups start at 3 (`firstBackupVersion`). The preferences have **no
   version** (2026-11-29): nothing important is kept there. When the way
-  data is saved changes, the version goes up and a migration from every
-  older version is added, for the stored data and for older backup
-  files, each in a file of its own (see Models and migrations). Every
-  record has had its uuid from the start: that's no migration.
+  data is saved changes, the version goes up and one migration from the
+  version before is added, in a file of its own (see Models and
+  migrations); it brings both an older database and an older backup's
+  stores up to date. Every record has had its uuid from the start: that's
+  no migration.
 
 **Android release builds** (asked 2026-11-28)
 - Release APKs are built **split per ABI** and **signed with the debug
@@ -400,7 +424,33 @@ user's sheets `Economics.xlsx`, 82 month-end balances from Jan 2020, and
   and the totals' currency on a chip in the app bar.
 - **One balance and one salary a month.** A balance is what's in the bank
   at the end of the month; a month's savings are its balance minus the
-  one before. A salary is net and gross; the tax is gross − net.
+  one before, plus its other savings (below). A salary is net and gross;
+  the tax is gross − net.
+- **Other savings** (asked 2026-11-30): a balance has an optional second
+  money field, "Other savings": money saved elsewhere (a fund, a
+  pension), which **counts in the savings everywhere but not in the
+  balance**, so a month's savings aren't always the difference of two
+  balances. The user's answers, one question at a time: it's in **the
+  balance's currency** (the form's one SEK | EUR switch covers both; not
+  its own switch), it's **0 or more** (a month when money comes back from
+  there can be marked a one-off; no minus), and in a **one-off month the
+  whole month stays out**, other savings included (not: the other savings
+  still count). The look is **concept B** of three: a balance's row says
+  "3 000 kr elsewhere" under its month and the card "+8 500 kr in Nov ·
+  3 000 kr elsewhere" (the part elsewhere grey); charts stay as they were
+  (not chosen: A, only the form shows them; C, savings-per-month bars
+  split into "In the bank" and "Elsewhere"). Confirmed with the
+  confirmation mockup (2026-11-30): the field under the balance with
+  "Optional: saved elsewhere, like a fund; not in the balance", a
+  "+8 500 kr saved since Oct 2026" line under it, a one-off month's
+  wording ("…saved since Jul 2026, left out of savings"), the delete
+  dialog naming it ("November 2026 · 454 500 kr · 3 000 kr elsewhere"),
+  and these rules shown with it: the first balance has no savings figure,
+  so its other savings don't count either; after months without a
+  balance, the other savings are added to the change that covers them;
+  stored on the balance, with version 3 of the format (one migration,
+  for the database and backups, gives older balances 0; at first this was
+  the database at 3 and backups at 2, until the shared format above).
 - **Currencies** (the user: every time something is added, its currency
   is selected too; only EUR and SEK for now): every amount is **SEK or
   EUR**, picked in its form every time (SEK | EUR, the last one used
@@ -411,10 +461,10 @@ user's sheets `Economics.xlsx`, 82 month-end balances from Jan 2020, and
   show it so.
 - **One-off months**: a balance can be marked a one-off with an optional
   note ("Bought the flat"). It's **left out of the savings figures**
-  (savings per month and per year, the averages, the share of net pay);
-  the balance line keeps it. One-off rows are tagged "one-off", tinted,
-  and show their note. (The sheet left its one-offs out of its chart
-  only.)
+  (savings per month and per year, the averages, the share of net pay),
+  its other savings too; the balance line keeps it. One-off rows are
+  tagged "one-off", tinted, and show their note. (The sheet left its
+  one-offs out of its chart only.)
 - **Charts like in Stocks**: a tab has none at first ("Add chart" stands
   where they go), "Add chart" picks a kind, Edit removes and reorders, and
   each chart has its own period (1M … All). Savings: balance over time,
@@ -422,15 +472,17 @@ user's sheets `Economics.xlsx`, 82 month-end balances from Jan 2020, and
   average and the share of net pay), share of net pay saved. Salary:
   salary over time (net and gross), tax % over time, salary per year.
 - **Savings card**: the balance at the end of the latest month and what
-  that month added; this year's savings, a month on average and the share
+  that month saved (with how much of it elsewhere); this year's savings, a
+  month on average and the share
   of net pay; a month on average since the first balance, one-offs left
   out. **Salary card**: the latest month's net, gross, tax and tax %; this
   year's net, gross and tax %; everything since the first salary (net, tax
   %). A total's tax % is its tax ÷ its gross (the sheet averaged the
   months' percentages).
 - **Forms**: a balance has Month, Currency, "Balance at the end of the
-  month", the change since the balance before as you type, the one-off
-  switch and its note; a salary has Month, Currency, Net, Gross and
+  month", the change since the balance before as you type, "Other
+  savings" (optional) and what the month saved with them as you type, the
+  one-off switch and its note; a salary has Month, Currency, Net, Gross and
   "Tax … · …% of gross" as you type. Each row has a ⋮ with Edit and
   Delete; deleting asks first.
 - **The user's history**: a backup file made from both sheets (every
@@ -438,8 +490,11 @@ user's sheets `Economics.xlsx`, 82 month-end balances from Jan 2020, and
   marked, SEK on the chip, no charts), kept next to the sheets in
   Downloads (`just_utilities_finances_import.json`, **not in the
   project**) and imported once per device with Settings → Import backup.
-  The user's Finances figures stay out of the repository: tests use
-  made-up ones.
+  It's a version 1 file, so since backups got the database's format
+  (2026-11-30) it can't be imported any more (the user's choice): a
+  device that has the history exports a new backup instead. (It wasn't in
+  Downloads on 2026-11-30.) The user's Finances figures stay out of the
+  repository: tests use made-up ones.
 - Problems found in the sheets (told to the user): Economics' 2025
   average covers Jan 2025 – Feb 2026 and its 2026 one Mar – Oct, and its
   first month counts as a change of 0; Salary's tax % average leaves out
@@ -550,18 +605,26 @@ Named to the user; ask before changing the *behavior* they describe.
   for the first tile), all rewritten in one transaction on every change.
   `Utility.fromJson(id, json, utilities)` gives the utility of the list
   at its place (the rest of a utility is defined in code); utilities are
-  equal when their ids are. A utility has an `id` (also its backup part's
-  key) and a one-line `description`, and says what it keeps (the remove
+  equal when their ids are. A utility has an `id` (also its backup
+  section's key) and a one-line `description`, and says what it keeps (the
+  remove
   dialog's counts, as in Settings → Backup) and how to delete it.
 - A migration works on the raw records of its time, by store and field
   name, never through today's models (they follow the current format; a
-  migration must keep doing the same thing for every older database), so
-  the migrations are the one place with raw JSON. They run in the
-  transaction that opens the database and saves the new version, so one
-  that fails changes nothing; a new database runs none.
-- The database's version is the newest migration's (`databaseVersion`),
-  and the backup file's likewise (`backupVersion`); a test checks that the
-  migrations go up one version at a time. Files are named
+  migration must keep doing the same thing for every older database and
+  backup), so the migrations are the one place with raw JSON. It reads
+  and writes through `DatabaseSession` (the interface repositories use),
+  which is the database while it opens (`SembastSession`, in the
+  transaction that opens it and saves the new version, so one that fails
+  changes nothing; a new database runs none) or a backup's stores held in
+  memory (`MemoryStores`: records by key, returned in key order, values
+  copied in and out). A store a backup doesn't carry is empty there: v002
+  run on a version 1 backup would add a `home` store the import ignores.
+- The version is the newest migration's (`schemaVersion`, in
+  `services/migrations/migrations.dart`), for the database and backups
+  alike; a test checks that the migrations go up one version at a time,
+  and each migration's test runs it on a database and on a backup's
+  stores and expects the same records. Files are named
   `v<version in 3 digits>_<what>.dart`, so they sort by version.
 - `prepare` (which gave uuids to development data at every start),
   `prepareUtilities` and `Utility.hasData` are gone: every record has had
@@ -594,15 +657,24 @@ Named to the user; ask before changing the *behavior* they describe.
   year starts at the previous year's last close). The periods in words:
   Past month, Past 3 months, Past 6 months, This year, Past year, Since
   your first buy.
-- The backup file is indented JSON (readable in a text editor): stocks by
-  symbol, the other items with their uuids and their stock's symbol (null:
-  the overview or overall). Prices aren't in it: an import starts a
-  refresh when it adds stocks or purchases.
-- Reading a backup is strict: anything unexpected (a purchase of a stock
-  the file doesn't list, an amount that isn't positive, an unknown chart
-  kind or growth method) makes the file "damaged" and nothing is imported.
-  A uuid or symbol that comes twice is taken once; a missing list is
-  empty.
+- The backup file is indented JSON (readable in a text editor):
+  `stores`, each store's name with its records as `{"key": …, "value":
+  {…}}`, written from the models (`toJson`, keyed by their ids), so they're
+  the database's records exactly (a test compares an export with the
+  database's raw records). Every backed-up store is written, empty ones
+  too. The ids are the exporting device's: an import maps a record's
+  stock id to the file's stock and so to its symbol, and new records get
+  this device's own keys. Only what reads back is exported (purchases and
+  charts of stocks that are there). Prices aren't in it: an import starts
+  a refresh when it adds stocks or purchases.
+- Reading a backup is strict: anything the database wouldn't keep (a
+  record whose stock id isn't one of the file's stocks, a charts record
+  of no screen or of another tab's kinds, a key of the wrong type, an
+  amount that isn't positive, an unknown chart kind or growth method)
+  makes the file "damaged" and nothing is imported. A uuid or symbol that
+  comes twice is taken once; a missing store is empty; stores no utility
+  reads are ignored. An older file is migrated in memory first, and one
+  that a migration can't handle is "damaged" too.
 - A stock the import adds gets exactly the backup's charts for it (maybe
   none); a stock already here keeps its charts and gets only kinds it
   lacks, at the end. A chart already here by uuid counts as "already here";
@@ -638,9 +710,12 @@ Named to the user; ask before changing the *behavior* they describe.
   database (`financesSettings`), as a backup carries it, not in the
   preferences.
 - A month's change is its balance minus the previous one, both in the
-  totals' currency. After months without a balance it covers all of them
-  (March → May is two months), and averages divide by the months covered.
-  The first balance has no change.
+  totals' currency, and what it saved (`SavingsMonth.saved`) is that
+  change plus its other savings (converted like the balance). After months
+  without a balance the change covers all of them (March → May is two
+  months), the other savings typed with it are added to it, and averages
+  divide by the months covered. The first balance has no change, so
+  nothing saved (its other savings don't count).
 - The share of net pay compares the same months on both sides: the
   months that count (a one-off's pay is left out with its savings) and
   have a salary; a change after a gap counts only when every month it
@@ -663,9 +738,21 @@ Named to the user; ask before changing the *behavior* they describe.
   already; edit that one instead.") and Save waits. Leaving a changed
   form asks "Discard changes?".
 - The one-off note shows, and is kept, only while the switch is on.
-- A balance row shows the amount as typed and the month's change in the
-  totals' currency (grey for a one-off, which doesn't count); a salary row
-  shows net, gross and tax % as typed.
+- A balance row shows the amount as typed and what the month saved in the
+  totals' currency (grey for a one-off, which doesn't count), and under
+  the month a one-off's note and its other savings as typed ("kr3,000
+  elsewhere"), joined by " · "; a salary row shows net, gross and tax % as
+  typed. The card's "… elsewhere" is in the totals' currency.
+- Other savings in the form: an empty field is 0 (an edited balance with
+  0 shows it empty); what isn't a number says "Enter a number, like
+  3000"; a minus can't be typed. The balance field's keyboard action is
+  Next (to Other savings), Other savings' is Done (saves). The change
+  line under the balance stays; with other savings typed, a line under
+  them says what the month saved, and it, not the change line, says
+  ", left out of savings" for a one-off. `Balance.otherSavings` defaults
+  to 0, like `oneOff` and `note`. The delete dialog adds "· kr3,000
+  elsewhere", and the chart list now describes Savings per month as "What
+  each month saved, one-offs left out" (was "added").
 - Finances' charts put each month on its first day; `DateLineChart(
   monthly: true)` names months on the axis and when touched. Savings per
   month and share of net pay are bars (`MonthBarChart`: amber up, red
@@ -685,10 +772,16 @@ Named to the user; ask before changing the *behavior* they describe.
 - Stocks and Finances share the chart editor (`ChartsEditor<C, K>`,
   `pickChart`), `ChartPeriod` (a file of its own) and the yearly bars
   (`YearBar`).
-- No version went up for Finances: its stores are new (the database stays
-  at 2), and so is its part of the backup (files stay at 1; an older file
-  has no `finances` part, which reads as empty, and an older app ignores
-  it). Reading a part strictly is shared (`models/backup_json.dart`).
+- No version went up when Finances came (step 8): its stores were new
+  (the database stayed at 2). Other savings changed the format of
+  balances: version 3, whose migration merges `otherSavings: 0` into every
+  `balances` record. Reading backups strictly is shared
+  (`models/backup_json.dart`, with `intKeyOf` for int-keyed stores); a
+  balance without `otherSavings` is "damaged".
+- A backup older than `firstBackupVersion` (3) says "It's from an older
+  version of Just Utilities (backup version 1), which this version can't
+  import. Make a new backup with an up-to-date Just Utilities and import
+  that." (the newer-version message is as before).
 - Finances' import dialog names the months it adds ("82 balances, Jan 2020
   – Oct 2026"), up to three charts ("1 chart: Savings per month on
   Savings"), and a balance or salary left out because this device has
@@ -756,22 +849,28 @@ lib/
                         (FinancesBackupSection)
     services/
       database/         all that knows the database engine:
-                        app_database.dart (the interface: AppDatabase,
-                        DatabaseSession, Collection, DataRecord,
-                        DataQuery; openAppDatabase, databaseName,
-                        databaseVersion), sembast_database.dart (it on
-                        sembast), database_opener_io / _web,
+                        app_database.dart (the interface: AppDatabase;
+                        openAppDatabase, databaseName; exports
+                        database_session.dart: DatabaseSession,
+                        Collection, DataRecord, DataQuery),
+                        sembast_database.dart (it on sembast, and
+                        migrateDatabase: the migrations in sembast's
+                        onVersionChanged), database_opener_io / _web,
                         memory_databases.dart (MemoryDatabases, for
-                        tests), migrations/ (DatabaseMigration,
-                        databaseMigrations, migrateDatabase, a file per
-                        migration: v002_home_list.dart)
-      backup/           backup_codec.dart (decodeBackup, encodeBackup:
-                        versions), backup_files.dart (BackupFiles: share
-                        sheet, Save dialog on Linux, file picker),
-                        backup_section.dart (BackupSection /
-                        SectionImport: a utility's part), migrations/
-                        (BackupMigration, backupMigrations: none yet,
-                        backupVersion, migrateBackup)
+                        tests)
+      migrations/       the format the database and backups share:
+                        migration.dart (Migration), migrations.dart
+                        (migrations, schemaVersion, runMigrations),
+                        memory_stores.dart (MemoryStores: a backup's
+                        stores as a DatabaseSession), a file per
+                        migration: v002_home_list.dart,
+                        v003_other_savings.dart
+      backup/           backup_codec.dart (decodeBackup, encodeBackup,
+                        migrateBackupStores, firstBackupVersion),
+                        backup_files.dart (BackupFiles: share sheet, Save
+                        dialog on Linux, file picker), backup_section.dart
+                        (BackupSection / SectionImport: a utility's
+                        stores)
       prices/           yahoo_finance.dart (YahooFinance: search, chart),
                         frankfurter.dart (Frankfurter: ECB rates)
       routing/          app_routes.dart (every screen's route),
@@ -821,8 +920,11 @@ web_dev_config.yaml     dev server proxy for /yahoo/
 - `providers/`: every provider, notifier and action class.
 - `services/database/`: everything that knows the database engine. To
   change the engine, implement `AppDatabase` anew there; nothing else
-  changes. `services/backup/`, `services/prices/` and `services/routing/`
-  hold the backup's files and format, the web APIs, and the routes.
+  changes. `services/migrations/` holds the changes of the format the
+  database and backups share (engine-neutral: they see a
+  `DatabaseSession`). `services/backup/`, `services/prices/` and
+  `services/routing/` hold the backup's files, the web APIs, and the
+  routes.
 - `ui/screens/`: every screen; `ui/widgets/shared/`: widgets of more than
   one screen; `ui/widgets/<screen>/`: one screen's widgets (a private
   widget used only inside one file stays in it); `ui/theme/`.
@@ -834,8 +936,8 @@ web_dev_config.yaml     dev server proxy for /yahoo/
 ### Database
 
 One database, `just_utilities.db` (app support directory; IndexedDB on
-web), at `databaseVersion` (stored with it): the newest migration's
-version, now 2. Its collections are `home` (see Home), Stocks' (see
+web), at `schemaVersion` (stored with it): the newest migration's
+version, now 3, which backups share. Its collections are `home` (see Home), Stocks' (see
 Stocks data), Finances' (see Finances data) and the shared `fxRates` (see
 Exchange rates). The stored JSON is the on-device format, read and written
 only through the models. Repositories see it as `AppDatabase`
@@ -848,17 +950,20 @@ fields or the key), `add` (int keys picked by the database), `put`,
 folder imports sembast.
 
 To change the format, add a migration: a new file in
-`lib/src/services/database/migrations/` named after its version
-(`v003_….dart`), holding a `DatabaseMigration(version: 3, migrate: …)`
-whose comment says exactly what it changes, appended to
-`databaseMigrations`; the database's version follows, and tests go in
-`test/services/database/migrations_test.dart`. `openAppDatabase` gives
+`lib/src/services/migrations/` named after its version (`v004_….dart`),
+holding a `Migration(version: 4, migrate: …)` whose comment says exactly
+what it changes, appended to `migrations`; the version of the database
+and of backups follows (`schemaVersion`), and tests go in
+`test/services/migrations_test.dart` (on a database and on a backup's
+stores, expecting the same records). `openAppDatabase` gives
 `migrateDatabase` to sembast's `onVersionChanged`: a database saved at an
-older version runs every migration after its version, in order, in the
-transaction that opens it and saves the new version (all or nothing); a
-new database runs none. A migration works on the raw records of its time
-(store and field names), never through today's models, so it keeps doing
-the same thing however the models change.
+older version runs every migration after its version, in order
+(`runMigrations` on a `SembastSession`), in the transaction that opens it
+and saves the new version (all or nothing); a new database runs none.
+`decodeBackup` runs the same ones on an older backup's stores
+(`migrateBackupStores`, on `MemoryStores`). A migration works on the raw
+records of its time (store and field names), never through today's
+models, so it keeps doing the same thing however the models change.
 
 ### Home
 
@@ -918,8 +1023,10 @@ totals' currency.
 stores:
 
 - `balances` (int key): `{uuid, month: 'yyyy-MM', amount, currency: 'SEK'
-  | 'EUR', oneOff, note}`, sorted by month, then key; one a month (the
-  forms and the import see to it).
+  | 'EUR', otherSavings, oneOff, note}`, sorted by month, then key; one a
+  month (the forms and the import see to it). `otherSavings` (0 or more,
+  in the balance's currency; since version 3) counts in the month's
+  savings, not in the balance.
 - `salaries` (int key): `{uuid, month, net, gross, currency}`; the tax is
   never stored (gross − net). One a month.
 - `financesCharts` (string key `savings` or `salary`): `{charts: [{uuid,
@@ -1042,60 +1149,63 @@ from); ids that aren't numbers show "Page not found", ids that aren't there
 
 ### Backup
 
-The file (`BackupFile`, `backupVersion` 1):
+The file (`BackupFile`, version `schemaVersion`, now 3) holds the
+database's stores that keep the user's data, each record as the database
+keeps it (`BackupRecord`: key and value):
 
 ```json
 {
   "app": "just_utilities",
-  "version": 1,
+  "version": 3,
   "exportedAt": "2026-11-28T10:42:00.000Z",
-  "stocks": {
-    "stocks": [{"symbol": "VUAA.DE", "name": "…", "exchange": "XETRA", "currency": "EUR"}],
-    "purchases": [{"uuid": "…", "stock": "VUAA.DE", "date": "2025-06-30", "amount": 100, "shares": 0.98775187}],
-    "charts": [{"uuid": "…", "stock": null, "kind": "valueVsInvested", "period": "all"}],
-    "projections": [{"uuid": "…", "name": "…", "stock": null, "targetDate": "2040-09-01", "method": "fixedRate", "fixedRate": 0.08, "monthly": 500}]
-  },
-  "finances": {
-    "balances": [{"uuid": "…", "month": "2026-05", "amount": 70000, "currency": "SEK", "oneOff": false, "note": ""}],
-    "salaries": [{"uuid": "…", "month": "2026-05", "net": 32000, "gross": 44000, "currency": "SEK"}],
-    "charts": [{"uuid": "…", "kind": "savingsPerMonth", "period": "year1"}],
-    "settings": {"currency": "SEK"}
+  "stores": {
+    "stocks": [{"key": 1, "value": {"symbol": "VUAA.DE", "name": "…", "exchange": "XETRA", "currency": "EUR"}}],
+    "purchases": [{"key": 1, "value": {"uuid": "…", "stockId": 1, "date": "2025-06-30", "amount": 100, "shares": 0.98775187}}],
+    "charts": [{"key": "overview", "value": {"charts": [{"uuid": "…", "kind": "valueVsInvested", "period": "all"}]}}],
+    "projections": [{"key": 1, "value": {"uuid": "…", "name": "…", "stockId": null, "targetDate": "2040-09-01", "method": "fixedRate", "fixedRate": 0.08, "monthly": 500}}],
+    "balances": [{"key": 1, "value": {"uuid": "…", "month": "2026-05", "amount": 70000, "currency": "SEK", "otherSavings": 3000, "oneOff": false, "note": ""}}],
+    "salaries": [{"key": 1, "value": {"uuid": "…", "month": "2026-05", "net": 32000, "gross": 44000, "currency": "SEK"}}],
+    "financesCharts": [{"key": "savings", "value": {"charts": [{"uuid": "…", "kind": "savingsPerMonth", "period": "year1"}]}}],
+    "financesSettings": [{"key": "settings", "value": {"currency": "SEK"}}]
   }
 }
 ```
 
 - Each utility's part is a `BackupSection` in `backupSectionsProvider`
-  (`providers/utilities_providers.dart`), under its key; Stocks is
-  `StocksBackupSection`, whose pure-Dart side is `models/stocks_backup.dart`
-  (`StocksBackup.of` /
-  `fromJson` / `toJson`, `StocksImport.plan`) and whose writes are
-  `StocksRepository.data()` / `importBackup(plan)`. Finances is
-  `FinancesBackupSection` (`models/finances_backup.dart`: `FinancesBackup`,
-  `FinancesImport.plan`; writes: `FinancesRepository.data()` /
-  `importBackup(plan)`); a chart's tab follows from its kind, and
-  `settings` is null until the chip is used.
-- `BackupActions.export` builds the file from every section and hands it
-  to `BackupFiles` (`backupFilesProvider`: share_plus, or file_picker's
-  Save dialog on Linux). `pickImport` → `read(bytes)` decodes the file
-  (`BackupException` for anything that can't be imported) and asks every
-  section for its plan: a `PendingImport` (the parts by key, which is
-  their utility's id) whose `adds` / `alreadyHere` / `leftOut` are the
-  dialog's lines and whose `apply()` imports, returns "Imported …"'s
-  parts, and puts on home (`onImported`) each utility whose part added
-  something. `BackupCard` (Settings) runs it all.
-- Versions: the file's `version` (`backupVersion`, 1) and the database's
-  (`databaseVersion`, 2) are separate ints, each the newest of its
-  migrations; the preferences have none. Backup migrations work like the
-  database's: a file in `lib/src/services/backup/migrations/` named after
-  its
-  version, appended to `backupMigrations` (none yet), working on the
-  file's raw JSON; `migrateBackup` brings an older file up to
-  `backupVersion` before it's read. A file newer than the app is refused,
-  asking for an update.
+  (`providers/utilities_providers.dart`), keyed by its utility's id, which
+  exports its stores and plans an import from the file's stores. Stocks
+  is `StocksBackupSection`, whose pure-Dart side is
+  `models/stocks_backup.dart` (`StocksBackup.storesOf` (export: the
+  records from `StocksData`, through the models) / `fromStores` (reading,
+  each item naming its stock by symbol), the store names,
+  `StocksImport.plan`) and whose writes are `StocksRepository.data()` /
+  `importBackup(plan)`. Finances is `FinancesBackupSection`
+  (`models/finances_backup.dart`: `FinancesBackup.storesOf` /
+  `fromStores`, `FinancesImport.plan`; writes:
+  `FinancesRepository.data()` / `importBackup(plan)`); a tab's charts are
+  the record keyed by the tab, and `settings` is null until the chip is
+  used.
+- `BackupActions.export` builds the file from every section's stores and
+  hands it to `BackupFiles` (`backupFilesProvider`: share_plus, or
+  file_picker's Save dialog on Linux). `pickImport` → `read(bytes)`
+  decodes the file (`BackupException` for anything that can't be
+  imported), brings an older one up to date with the database's
+  migrations, and asks every section for its plan: a `PendingImport` (the
+  parts by key, which is their utility's id) whose `adds` / `alreadyHere`
+  / `leftOut` are the dialog's lines and whose `apply()` imports, returns
+  "Imported …"'s parts, and puts on home (`onImported`) each utility whose
+  part added something. `BackupCard` (Settings) runs it all.
+- Versions: the file's `version` is the database's (`schemaVersion`);
+  `decodeBackup` refuses a newer one (asking for an update) and one older
+  than `firstBackupVersion` (3: older files were laid out per utility),
+  and runs the migrations after the file's version on its stores
+  (`migrateBackupStores`, on `MemoryStores`). The preferences have no
+  version.
 - A new utility that keeps data adds its section to
-  `backupSectionsProvider` (keyed by its id), its counts to
-  `backupSummaryProvider`, and `summary` / `deleteData` to its `Utility`;
-  changes to its stores' format are database migrations.
+  `backupSectionsProvider` (keyed by its id) with the stores it backs up,
+  its counts to `backupSummaryProvider`, and `summary` / `deleteData` to
+  its `Utility`; changes to its stores' format are migrations in
+  `services/migrations/`, which backups get too.
 
 ### Routing
 
@@ -1147,12 +1257,12 @@ files.
   `listFromJson` / `listToJson` for a record holding a list);
   repositories and services never read or build JSON fields themselves.
   Calculations get unit tests.
-- **Every format change is a migration** in a file of its own (database:
-  `lib/src/services/database/migrations/`; backup files:
-  `lib/src/services/backup/migrations/`), named after its version, whose
-  comment
-  says exactly what it changes; it works on raw records, not models, and
-  is tested from a database (or file) saved at the version before it.
+- **Every format change is a migration** in a file of its own in
+  `lib/src/services/migrations/` (one for the database and backups, which
+  share the format), named after its version, whose comment says exactly
+  what it changes; it works on raw records (through `DatabaseSession`),
+  not models, and is tested on a database and on a backup's stores saved
+  at the version before it.
 - Widget tests start the real app with `test/support/test_app.dart`
   (`pumpApp`: in-memory preferences and database filled by `seed`, Yahoo
   and the ECB rates on given clients — by default one that fails the test
@@ -1164,8 +1274,9 @@ files.
   `FakeYahoo`.
 - `test/support/finances_seed.dart` has made-up balances and salaries
   (Nov 2025 – May 2026 in SEK, a one-off in February, no balance in
-  April, no salary in April); the user's own Finances figures stay out of
-  the repository.
+  April, no salary in April, no other savings; `balance(…, otherSavings:)`
+  makes some); the user's own Finances figures stay out of the
+  repository.
 - `test/support/sheet_data.dart` has the user's 18 VUAA purchases;
   `test/support/fake_yahoo.dart` builds Yahoo-shaped chart responses and a
   recording `MockClient`; `test/stocks/fixtures/` has two real Yahoo
@@ -1242,7 +1353,8 @@ files.
   everything saved or parsed goes through a model (the home order on
   `Utility`), and every format change is a migration in a file of its
   own (in `services/database/migrations/` and
-  `services/backup/migrations/` since step 7), migration 2 being the
+  `services/backup/migrations/` from step 7 to step 9, then one folder
+  for both, `services/migrations/`), migration 2 being the
   home list; the uuid backfill at every start is gone (every record has
   had its uuid from the start); 132 tests. Checked on web in
   the browser pane with real Yahoo prices: the empty home, the checklist
@@ -1291,3 +1403,28 @@ files.
   live ECB rate, the balance form (month picker, a month that has a
   balance, the one-off switch, Discard). Not checked: Windows and
   Android (no platform code changed; not rebuilt), iOS / macOS / Linux.
+- [x] **Step 9 — Other savings** (2026-11-30): a balance's optional
+  "Other savings" (money saved elsewhere, in the balance's currency, 0 or
+  more) counts in every savings figure (the card, rows, averages, share
+  of net pay, savings per month and per year, the period lines) but not
+  in the balance; one-off months leave it out with the rest of the month;
+  rows, the card and the delete dialog say "… elsewhere" (concept B);
+  the form shows what the month saved as you type. Then, at the user's
+  request, **backups got the database's format**: one version for both
+  (now 3), the migrations in one folder (`services/migrations/`, run on
+  `DatabaseSession`: the database while it opens, a backup's stores in
+  memory), backup files holding the database's stores record for record,
+  and files from before version 3 refused; version 3
+  (`v003_other_savings.dart`) gives older balances 0. 181 tests. Checked
+  on web (release build in the browser pane): two balances saved by the
+  step-8 build (database version 2) were migrated by the new build on
+  real IndexedDB (version 3, `otherSavings: 0`, nothing else changed);
+  the form's field, helper and lines (also as a one-off), the card, the
+  row, savings per month and the delete dialog; the record saved with
+  `otherSavings: 3000`; an export (version 3, the database's records,
+  every backed-up store), importing it back ("Nothing to import"), a
+  file with one more balance (added under this device's next key, its
+  other savings kept), and a version 1 file refused with its message.
+  Not checked: Windows and Android (no platform code changed; not
+  rebuilt), iOS / macOS / Linux, and a migration of an older version 3+
+  backup (none exists yet; the same path is tested from version 2).

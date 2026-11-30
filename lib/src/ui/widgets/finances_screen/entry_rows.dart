@@ -8,13 +8,14 @@ import '../../theme/app_theme.dart';
 
 enum _RowAction { edit, delete }
 
-/// One month's balance as it was typed, what the month added (in the
-/// totals' currency), and a menu with Edit and Delete. A one-off month is
-/// tagged and tinted, with its note under it.
+/// One month's balance as it was typed, what the month saved (in the
+/// totals' currency), and a menu with Edit and Delete. Under the month: its
+/// other savings as typed ("3 000 kr elsewhere"), and a one-off's note; a
+/// one-off month is tagged and tinted.
 class BalanceRow extends ConsumerWidget {
   const BalanceRow({
     required this.balance,
-    required this.change,
+    required this.saved,
     required this.currency,
     required this.onEdit,
     required this.onDelete,
@@ -23,9 +24,10 @@ class BalanceRow extends ConsumerWidget {
 
   final Balance balance;
 
-  /// What the month added, in [currency]; null for the first balance (or
-  /// while it can't be converted).
-  final double? change;
+  /// What the month saved, in [currency]: its balance's change plus its
+  /// other savings. Null for the first balance (or while it can't be
+  /// converted).
+  final double? saved;
 
   /// The totals' currency.
   final String currency;
@@ -36,10 +38,16 @@ class BalanceRow extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
     final formats = ref.watch(formatsProvider);
-    final change = this.change;
+    final saved = this.saved;
     final secondary = theme.textTheme.bodySmall?.copyWith(
       color: theme.colorScheme.onSurfaceVariant,
     );
+    final details = [
+      if (balance.oneOff && balance.note.isNotEmpty) balance.note,
+      if (balance.otherSavings > 0)
+        '${formats.wholeMoney(balance.otherSavings, balance.currency.code)} '
+            'elsewhere',
+    ];
     return _EntryRow(
       tinted: balance.oneOff,
       title: Row(
@@ -48,18 +56,18 @@ class BalanceRow extends ConsumerWidget {
           if (balance.oneOff) ...[const SizedBox(width: 8), const _OneOffTag()],
         ],
       ),
-      subtitle: balance.oneOff && balance.note.isNotEmpty
-          ? Text(balance.note, style: secondary)
-          : null,
+      subtitle: details.isEmpty
+          ? null
+          : Text(details.join(' · '), style: secondary),
       amount: formats.wholeMoney(balance.amount, balance.currency.code),
-      detail: change == null
+      detail: saved == null
           ? null
           : Text(
-              formats.signedWholeMoney(change, currency),
+              formats.signedWholeMoney(saved, currency),
               style: theme.textTheme.bodySmall?.copyWith(
                 color: balance.oneOff
                     ? theme.colorScheme.onSurfaceVariant
-                    : FinanceColors.of(context).forValue(change),
+                    : FinanceColors.of(context).forValue(saved),
               ),
             ),
       menuTooltip: 'Balance options',

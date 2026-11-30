@@ -1,16 +1,19 @@
 import '../../models/backup_file.dart';
 
-/// A utility's part of the backup file.
+/// A utility's part of the backup: the database's stores that hold its
+/// user's data, which the file carries record for record.
 abstract interface class BackupSection {
-  /// Its key in the file (`stocks`).
+  /// Its utility's id (`stocks`).
   String get key;
 
-  /// What this device has, as JSON for the file.
-  Future<Object?> export();
+  /// Every record of its stores on this device, by store, as the database
+  /// keeps them.
+  Future<Map<String, List<BackupRecord>>> export();
 
-  /// What importing [part] would do here; [part] is null when the file has
-  /// none. Throws [BackupException] when it can't be read.
-  Future<SectionImport> plan(Object? part);
+  /// What importing a backup whose stores are [stores] (in the current
+  /// version; a store the file lacks is missing) would do. Throws
+  /// [BackupException] when its stores can't be read.
+  Future<SectionImport> plan(Map<String, List<BackupRecord>> stores);
 }
 
 /// What importing one utility's part will do, said before it's done.

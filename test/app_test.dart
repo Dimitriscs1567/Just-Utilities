@@ -6,6 +6,7 @@ import 'package:just_utilities/src/repositories/app_preferences.dart';
 import 'package:just_utilities/src/repositories/home_repository.dart';
 import 'package:just_utilities/src/repositories/price_cache.dart';
 import 'package:just_utilities/src/repositories/stocks_repository.dart';
+import 'package:just_utilities/src/services/migrations/migrations.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'support/fake_yahoo.dart';
@@ -212,7 +213,7 @@ void main() {
 
     expect(find.text('Stocks'), findsOneWidget);
     expect(await homeIds(tester, app), ['stocks']);
-    expect(app.database.version, 2);
+    expect(app.database.version, schemaVersion);
   });
 
   testWidgets('after the update, a device without data starts with an empty '

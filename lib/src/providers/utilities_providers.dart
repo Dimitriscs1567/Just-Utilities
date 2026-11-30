@@ -44,7 +44,8 @@ final startupProviders = <ProviderListenable<Object?>>[
   financesRatesProvider,
 ];
 
-/// Each utility's part of the backup file, under its utility's [Utility.id].
+/// Each utility's part of the backup (its stores), keyed by its utility's
+/// [Utility.id].
 final backupSectionsProvider = Provider<List<BackupSection>>(
   (ref) => [StocksBackupSection(ref), FinancesBackupSection(ref)],
 );

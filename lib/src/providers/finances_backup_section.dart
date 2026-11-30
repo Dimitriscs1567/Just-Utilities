@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../models/backup_file.dart';
 import '../models/finances_backup.dart';
 import '../models/year_month.dart';
 import '../services/backup/backup_section.dart';
@@ -7,8 +8,8 @@ import '../utils/formatting.dart';
 import 'finances_providers.dart';
 import 'formats_providers.dart';
 
-/// The Finances part of the backup file: balances, salaries, charts and the
-/// currency of the totals.
+/// The Finances part of the backup: the stores of balances, salaries, charts
+/// and the currency of the totals.
 class FinancesBackupSection implements BackupSection {
   FinancesBackupSection(this._ref);
 
@@ -18,15 +19,14 @@ class FinancesBackupSection implements BackupSection {
   String get key => 'finances';
 
   @override
-  Future<Object?> export() async =>
-      FinancesBackup.of(await _ref.read(financesRepositoryProvider).data())
-          .toJson();
+  Future<Map<String, List<BackupRecord>>> export() async =>
+      FinancesBackup.storesOf(
+        await _ref.read(financesRepositoryProvider).data(),
+      );
 
   @override
-  Future<SectionImport> plan(Object? part) async {
-    final backup = part == null
-        ? FinancesBackup.empty
-        : FinancesBackup.fromJson(part);
+  Future<SectionImport> plan(Map<String, List<BackupRecord>> stores) async {
+    final backup = FinancesBackup.fromStores(stores);
     final here = await _ref.read(financesRepositoryProvider).data();
     return _FinancesSectionImport(_ref, FinancesImport.plan(backup, here));
   }

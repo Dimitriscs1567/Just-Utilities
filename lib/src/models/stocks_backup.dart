@@ -1,3 +1,4 @@
+import 'backup_file.dart';
 import 'backup_json.dart';
 import 'chart_period.dart';
 import 'chart_spec.dart';
@@ -84,9 +85,9 @@ class BackupProjection {
   );
 }
 
-/// The Stocks part of a backup file (`stocks`). Stocks are named by their
-/// symbol, which is the same on every device; purchases, charts and
-/// projections carry their uuids.
+/// What a backup's Stocks stores hold, with each purchase, chart and
+/// projection naming its stock by symbol (the same on every device)
+/// instead of by the id it has on the device the backup came from.
 class StocksBackup {
   const StocksBackup({
     required this.stocks,
@@ -95,121 +96,109 @@ class StocksBackup {
     required this.projections,
   });
 
-  /// What [data] holds, for an export.
-  factory StocksBackup.of(StocksData data) {
-    final symbolOf = {for (final stock in data.stocks) stock.id: stock.symbol};
-    final screens = [
-      const ChartScope.overview(),
-      for (final stock in data.stocks) ChartScope.stock(stock.id!),
-    ];
-    return StocksBackup(
-      stocks: data.stocks,
-      purchases: [
-        for (final purchase in data.purchases)
-          if (symbolOf[purchase.stockId] case final symbol?)
-            BackupPurchase(
-              uuid: purchase.uuid,
-              symbol: symbol,
-              date: purchase.date,
-              amount: purchase.amount,
-              shares: purchase.shares,
-            ),
-      ],
-      charts: [
-        for (final scope in screens)
-          for (final chart in data.charts[scope] ?? const <ChartSpec>[])
-            BackupChart(
-              symbol: scope.isOverview ? null : symbolOf[scope.stockId],
-              chart: chart,
-            ),
-      ],
-      projections: [
-        for (final projection in data.projections)
-          if (projection.stockId == null ||
-              symbolOf.containsKey(projection.stockId))
-            BackupProjection(
-              symbol: symbolOf[projection.stockId],
-              projection: projection,
-            ),
-      ],
-    );
-  }
-
-  /// Reads the part from a backup file. Throws [BackupException] when it
-  /// isn't what a backup holds. A uuid (or a symbol) that comes twice is
-  /// taken once.
-  factory StocksBackup.fromJson(Object? json) {
-    final part = readMap(json);
+  /// Reads the Stocks stores of a backup ([stores], in the current
+  /// version): the database's records, whose stock ids are the ids of the
+  /// file's own stocks. Throws [BackupException] when they aren't what the
+  /// database keeps. A uuid (or a symbol) that comes twice is taken once.
+  factory StocksBackup.fromStores(Map<String, List<BackupRecord>> stores) {
+    final symbols = <int, String>{};
     final stocks = <String, Stock>{};
-    for (final item in readList(part, 'stocks')) {
-      final stock = readMap(item);
-      final symbol = readString(stock, 'symbol');
+    for (final record in stores[stocksStore] ?? const <BackupRecord>[]) {
+      final value = record.value;
+      final symbol = readString(value, 'symbol');
+      symbols[intKeyOf(record)] = symbol;
       stocks.putIfAbsent(
         symbol,
         () => Stock(
           symbol: symbol,
-          name: readText(stock, 'name'),
-          exchange: readText(stock, 'exchange'),
-          currency: readString(stock, 'currency'),
+          name: readText(value, 'name'),
+          exchange: readText(value, 'exchange'),
+          currency: readString(value, 'currency'),
         ),
       );
     }
-    String? symbolIn(Map<String, Object?> item) {
-      final symbol = readOptionalString(item, 'stock');
-      if (symbol != null && !stocks.containsKey(symbol)) damaged();
-      return symbol;
-    }
+    String symbolOf(Object? stockId) => switch (stockId) {
+      final int id => symbols[id] ?? damaged(),
+      _ => damaged(),
+    };
 
     final purchases = <String, BackupPurchase>{};
-    for (final element in readList(part, 'purchases')) {
-      final item = readMap(element);
-      final uuid = readString(item, 'uuid');
+    for (final record in stores[purchasesStore] ?? const <BackupRecord>[]) {
+      intKeyOf(record);
+      final value = record.value;
+      final uuid = readString(value, 'uuid');
       purchases.putIfAbsent(
         uuid,
         () => BackupPurchase(
           uuid: uuid,
-          symbol: symbolIn(item) ?? damaged(),
-          date: readDate(item, 'date'),
-          amount: readPositive(item, 'amount'),
-          shares: readPositive(item, 'shares'),
+          symbol: symbolOf(value['stockId']),
+          date: readDate(value, 'date'),
+          amount: readPositive(value, 'amount'),
+          shares: readPositive(value, 'shares'),
         ),
       );
+    }
+
+    // A screen's record is keyed `overview` or `stock:<the stock's id>`.
+    final screens = <ChartScope, Map<String, Object?>>{};
+    for (final record in stores[chartsStore] ?? const <BackupRecord>[]) {
+      final scope = switch (record.key) {
+        final String key => ChartScope.fromKey(key),
+        _ => null,
+      };
+      if (scope == null ||
+          !(scope.isOverview || symbols.containsKey(scope.stockId))) {
+        damaged();
+      }
+      screens[scope] = record.value;
     }
     final charts = <String, BackupChart>{};
-    for (final element in readList(part, 'charts')) {
-      final item = readMap(element);
-      final uuid = readString(item, 'uuid');
-      charts.putIfAbsent(
-        uuid,
-        () => BackupChart(
-          symbol: symbolIn(item),
-          chart: ChartSpec(
-            readNamed(ChartKind.values, item['kind']),
-            uuid: uuid,
-            period: readNamed(ChartPeriod.values, item['period']),
+    for (final scope in [
+      const ChartScope.overview(),
+      for (final id in [...symbols.keys]..sort()) ChartScope.stock(id),
+    ]) {
+      final screen = screens[scope];
+      if (screen == null) continue;
+      for (final element in readList(screen, 'charts')) {
+        final item = readMap(element);
+        final uuid = readString(item, 'uuid');
+        charts.putIfAbsent(
+          uuid,
+          () => BackupChart(
+            symbol: scope.isOverview ? null : symbols[scope.stockId],
+            chart: ChartSpec(
+              readNamed(ChartKind.values, item['kind']),
+              uuid: uuid,
+              period: readNamed(ChartPeriod.values, item['period']),
+            ),
           ),
-        ),
-      );
+        );
+      }
     }
+
     final projections = <String, BackupProjection>{};
-    for (final element in readList(part, 'projections')) {
-      final item = readMap(element);
-      final uuid = readString(item, 'uuid');
+    for (final record in stores[projectionsStore] ?? const <BackupRecord>[]) {
+      intKeyOf(record);
+      final value = record.value;
+      final uuid = readString(value, 'uuid');
       projections.putIfAbsent(
         uuid,
         () => BackupProjection(
-          symbol: symbolIn(item),
+          symbol: switch (value['stockId']) {
+            null => null,
+            final stockId => symbolOf(stockId),
+          },
           projection: Projection(
             uuid: uuid,
-            name: readText(item, 'name'),
-            targetDate: readDate(item, 'targetDate'),
-            method: readNamed(GrowthMethod.values, item['method']),
-            fixedRate: switch (item['fixedRate']) {
+            name: readText(value, 'name'),
+            targetDate: readDate(value, 'targetDate'),
+            method: readNamed(GrowthMethod.values, value['method']),
+            fixedRate: switch (value['fixedRate']) {
               null => null,
               final num rate when rate.isFinite => rate.toDouble(),
               _ => damaged(),
             },
-            monthly: switch (item['monthly']) {
+            monthly: switch (value['monthly']) {
               null => 0,
               final num monthly when monthly.isFinite && monthly >= 0 =>
                 monthly.toDouble(),
@@ -227,13 +216,44 @@ class StocksBackup {
     );
   }
 
-  /// A file without a Stocks part.
-  static const empty = StocksBackup(
-    stocks: [],
-    purchases: [],
-    charts: [],
-    projections: [],
-  );
+  /// The database's stores that hold Stocks' data for the user, which a
+  /// backup carries (the fetched prices aren't in it).
+  static const stocksStore = 'stocks';
+  static const purchasesStore = 'purchases';
+  static const chartsStore = 'charts';
+  static const projectionsStore = 'projections';
+
+  /// [data]'s records in the Stocks stores, keyed and saved exactly as the
+  /// database keeps them, for an export. Only what reads back: purchases
+  /// and charts of the stocks that are there, projections of the overall or
+  /// of such a stock.
+  static Map<String, List<BackupRecord>> storesOf(StocksData data) {
+    final ids = {for (final stock in data.stocks) stock.id};
+    return {
+      stocksStore: [
+        for (final stock in data.stocks)
+          BackupRecord(stock.id!, stock.toJson()),
+      ],
+      purchasesStore: [
+        for (final purchase in data.purchases)
+          if (ids.contains(purchase.stockId))
+            BackupRecord(purchase.id!, purchase.toJson()),
+      ],
+      chartsStore: [
+        for (final scope in [
+          const ChartScope.overview(),
+          for (final stock in data.stocks) ChartScope.stock(stock.id!),
+        ])
+          if (data.charts[scope] case final charts?)
+            BackupRecord(scope.key, ChartSpec.listToJson(charts)),
+      ],
+      projectionsStore: [
+        for (final projection in data.projections)
+          if (projection.stockId == null || ids.contains(projection.stockId))
+            BackupRecord(projection.id!, projection.toJson()),
+      ],
+    };
+  }
 
   /// Without ids, which belong to a device.
   final List<Stock> stocks;
@@ -242,49 +262,6 @@ class StocksBackup {
   /// The overview's charts first, then each stock's, each screen in order.
   final List<BackupChart> charts;
   final List<BackupProjection> projections;
-
-  Map<String, Object?> toJson() => {
-    'stocks': [
-      for (final stock in stocks)
-        {
-          'symbol': stock.symbol,
-          'name': stock.name,
-          'exchange': stock.exchange,
-          'currency': stock.currency,
-        },
-    ],
-    'purchases': [
-      for (final purchase in purchases)
-        {
-          'uuid': purchase.uuid,
-          'stock': purchase.symbol,
-          'date': purchase.date.toString(),
-          'amount': purchase.amount,
-          'shares': purchase.shares,
-        },
-    ],
-    'charts': [
-      for (final item in charts)
-        {
-          'uuid': item.chart.uuid,
-          'stock': item.symbol,
-          'kind': item.chart.kind.name,
-          'period': item.chart.period.name,
-        },
-    ],
-    'projections': [
-      for (final item in projections)
-        {
-          'uuid': item.projection.uuid,
-          'name': item.projection.name,
-          'stock': item.symbol,
-          'targetDate': item.projection.targetDate.toString(),
-          'method': item.projection.method.name,
-          'fixedRate': item.projection.fixedRate,
-          'monthly': item.projection.monthly,
-        },
-    ],
-  };
 }
 
 /// What importing a backup would add to this device and what it leaves.

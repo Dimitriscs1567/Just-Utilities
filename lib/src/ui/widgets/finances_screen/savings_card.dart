@@ -6,10 +6,10 @@ import '../../../providers/formats_providers.dart';
 import '../../../providers/today_providers.dart';
 import '../../theme/app_theme.dart';
 
-/// The Savings tab's card: the latest balance and what its month added,
-/// the latest year's savings (a month on average, the share of net pay),
-/// and a month on average since the first balance. One-offs are left out
-/// of the savings.
+/// The Savings tab's card: the latest balance and what its month saved
+/// (naming the part saved elsewhere), the latest year's savings (a month on
+/// average, the share of net pay), and a month on average since the first
+/// balance. One-offs are left out of the savings.
 class SavingsCard extends ConsumerWidget {
   const SavingsCard({required this.summary, required this.currency, super.key});
 
@@ -26,7 +26,7 @@ class SavingsCard extends ConsumerWidget {
       color: theme.colorScheme.onSurfaceVariant,
     );
     final latest = summary.latest;
-    final change = latest.change;
+    final saved = latest.saved;
     final year = summary.year;
     final perMonth = summary.sinceStart.perMonth;
 
@@ -44,14 +44,30 @@ class SavingsCard extends ConsumerWidget {
               formats.wholeMoney(latest.amount, currency),
               style: theme.textTheme.headlineSmall,
             ),
-            if (change != null)
-              Text(
-                '${formats.signedWholeMoney(change, currency)} in '
-                '${formats.monthName(latest.month)}'
-                '${latest.oneOff ? ' · one-off' : ''}',
-                style: theme.textTheme.bodyLarge?.copyWith(
-                  color: finance.forValue(change),
+            if (saved != null)
+              Text.rich(
+                TextSpan(
+                  children: [
+                    TextSpan(
+                      text:
+                          '${formats.signedWholeMoney(saved, currency)} in '
+                          '${formats.monthName(latest.month)}'
+                          '${latest.oneOff ? ' · one-off' : ''}',
+                      style: TextStyle(color: finance.forValue(saved)),
+                    ),
+                    if (latest.otherSavings > 0)
+                      TextSpan(
+                        text:
+                            ' · '
+                            '${formats.wholeMoney(latest.otherSavings, currency)}'
+                            ' elsewhere',
+                        style: TextStyle(
+                          color: theme.colorScheme.onSurfaceVariant,
+                        ),
+                      ),
+                  ],
                 ),
+                style: theme.textTheme.bodyLarge,
               ),
             if (!year.total.isEmpty) ...[
               const SizedBox(height: 6),

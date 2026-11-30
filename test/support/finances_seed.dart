@@ -14,6 +14,7 @@ Balance balance(
   String month,
   double amount, {
   FinanceCurrency currency = FinanceCurrency.sek,
+  double otherSavings = 0,
   bool oneOff = false,
   String note = '',
 }) => Balance(
@@ -21,6 +22,7 @@ Balance balance(
   month: YearMonth.parse(month),
   amount: amount,
   currency: currency,
+  otherSavings: otherSavings,
   oneOff: oneOff,
   note: note,
 );
