@@ -2,9 +2,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../../models/chart_spec.dart';
-import '../../providers/price_refresh.dart';
-import '../../providers/stocks_providers.dart';
+import '../../models/stocks/chart_spec.dart';
+import '../../providers/stocks/price_refresh.dart';
+import '../../providers/stocks/stocks_providers.dart';
 import '../widgets/shared/centered_list_view.dart';
 import '../widgets/shared/charts_and_projections.dart';
 import '../widgets/shared/empty_state.dart';

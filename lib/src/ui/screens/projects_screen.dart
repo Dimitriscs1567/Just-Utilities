@@ -2,9 +2,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../../models/projects_chart.dart';
-import '../../providers/project_actions.dart';
-import '../../providers/projects_providers.dart';
+import '../../models/projects/projects_chart.dart';
+import '../../providers/projects/project_actions.dart';
+import '../../providers/projects/projects_providers.dart';
 import '../widgets/projects_screen/company_card.dart';
 import '../widgets/projects_screen/projects_totals_card.dart';
 import '../widgets/shared/centered_list_view.dart';

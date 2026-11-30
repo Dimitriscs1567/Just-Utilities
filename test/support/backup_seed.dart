@@ -1,12 +1,12 @@
 import 'dart:typed_data';
 
-import 'package:just_utilities/src/models/backup_file.dart';
-import 'package:just_utilities/src/models/finances_backup.dart';
-import 'package:just_utilities/src/models/projects_backup.dart';
-import 'package:just_utilities/src/models/stocks_backup.dart';
-import 'package:just_utilities/src/repositories/finances_repository.dart';
-import 'package:just_utilities/src/repositories/projects_repository.dart';
-import 'package:just_utilities/src/repositories/stocks_repository.dart';
+import 'package:just_utilities/src/models/finances/finances_backup.dart';
+import 'package:just_utilities/src/models/projects/projects_backup.dart';
+import 'package:just_utilities/src/models/shared/backup_file.dart';
+import 'package:just_utilities/src/models/stocks/stocks_backup.dart';
+import 'package:just_utilities/src/repositories/finances/finances_repository.dart';
+import 'package:just_utilities/src/repositories/projects/projects_repository.dart';
+import 'package:just_utilities/src/repositories/stocks/stocks_repository.dart';
 import 'package:just_utilities/src/services/backup/backup_codec.dart';
 import 'package:just_utilities/src/services/database/app_database.dart';
 import 'package:just_utilities/src/services/database/memory_databases.dart';

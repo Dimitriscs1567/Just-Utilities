@@ -2,10 +2,10 @@ import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../../../models/chart_period.dart';
-import '../../../models/chart_spec.dart';
-import '../../../providers/formats_providers.dart';
-import '../../../providers/stocks_providers.dart';
+import '../../../models/shared/chart_period.dart';
+import '../../../models/stocks/chart_spec.dart';
+import '../../../providers/shared/formats_providers.dart';
+import '../../../providers/stocks/stocks_providers.dart';
 import '../../theme/app_theme.dart';
 import 'date_line_chart.dart';
 import 'empty_chart_message.dart';

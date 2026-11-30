@@ -1,7 +1,7 @@
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:just_utilities/src/models/backup_file.dart';
+import 'package:just_utilities/src/models/shared/backup_file.dart';
 import 'package:just_utilities/src/services/backup/backup_codec.dart';
 import 'package:just_utilities/src/services/migrations/migrations.dart';
 

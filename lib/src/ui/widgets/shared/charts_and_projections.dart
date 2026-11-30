@@ -2,9 +2,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../../../models/chart_spec.dart';
-import '../../../models/holdings.dart';
-import '../../../providers/stocks_providers.dart';
+import '../../../models/stocks/chart_spec.dart';
+import '../../../models/stocks/holdings.dart';
+import '../../../providers/stocks/stocks_providers.dart';
 import 'charts_section.dart';
 import 'projections_card.dart';
 

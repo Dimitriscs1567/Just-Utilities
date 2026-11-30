@@ -1,10 +1,10 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../../../models/projects_math.dart';
-import '../../../models/year_month.dart';
-import '../../../providers/formats_providers.dart';
-import '../../../providers/today_providers.dart';
+import '../../../models/projects/projects_math.dart';
+import '../../../models/shared/year_month.dart';
+import '../../../providers/shared/formats_providers.dart';
+import '../../../providers/shared/today_providers.dart';
 
 /// The overview's totals, in the totals' currency: what's still owed, what
 /// the work earned and what's been paid, and this month's hours and money.

@@ -1,7 +1,7 @@
 import 'dart:convert';
 import 'dart:typed_data';
 
-import '../../models/backup_file.dart';
+import '../../models/shared/backup_file.dart';
 import '../migrations/migrations.dart';
 
 /// The first version whose files carry the database's stores, in the

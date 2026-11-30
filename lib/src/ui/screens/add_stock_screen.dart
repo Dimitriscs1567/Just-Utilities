@@ -4,14 +4,14 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../../models/local_date.dart';
-import '../../models/symbol_match.dart';
-import '../../models/yahoo_chart.dart';
-import '../../models/yahoo_exception.dart';
-import '../../providers/formats_providers.dart';
-import '../../providers/price_refresh.dart';
-import '../../providers/stock_actions.dart';
-import '../../providers/stocks_providers.dart';
+import '../../models/shared/local_date.dart';
+import '../../models/stocks/symbol_match.dart';
+import '../../models/stocks/yahoo_chart.dart';
+import '../../models/stocks/yahoo_exception.dart';
+import '../../providers/shared/formats_providers.dart';
+import '../../providers/stocks/price_refresh.dart';
+import '../../providers/stocks/stock_actions.dart';
+import '../../providers/stocks/stocks_providers.dart';
 
 /// Searches Yahoo Finance as you type; every result loads its price, and one
 /// tap adds it and opens it.

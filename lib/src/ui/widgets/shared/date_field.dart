@@ -1,8 +1,8 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../../../models/local_date.dart';
-import '../../../providers/formats_providers.dart';
+import '../../../models/shared/local_date.dart';
+import '../../../providers/shared/formats_providers.dart';
 
 /// A form's date ("25 Nov 2026"); tapping it opens the date picker, which
 /// stops at [last].

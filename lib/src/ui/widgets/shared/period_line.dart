@@ -1,9 +1,9 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../../../models/chart_period.dart';
-import '../../../models/year_month.dart';
-import '../../../providers/formats_providers.dart';
+import '../../../models/shared/chart_period.dart';
+import '../../../models/shared/year_month.dart';
+import '../../../providers/shared/formats_providers.dart';
 
 /// What a chart's period covers above the chart: "Past year", or "Since
 /// Jan 2020" for everything, in grey, then [figures] (each with its color,

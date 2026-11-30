@@ -1,13 +1,13 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:just_utilities/src/models/fx_rates.dart';
-import 'package:just_utilities/src/models/holdings.dart';
-import 'package:just_utilities/src/models/local_date.dart';
-import 'package:just_utilities/src/models/price_history.dart';
-import 'package:just_utilities/src/models/purchase.dart';
-import 'package:just_utilities/src/models/quote.dart';
-import 'package:just_utilities/src/models/split.dart';
-import 'package:just_utilities/src/models/stock.dart';
-import 'package:just_utilities/src/models/yearly_earnings.dart';
+import 'package:just_utilities/src/models/shared/fx_rates.dart';
+import 'package:just_utilities/src/models/shared/local_date.dart';
+import 'package:just_utilities/src/models/stocks/holdings.dart';
+import 'package:just_utilities/src/models/stocks/price_history.dart';
+import 'package:just_utilities/src/models/stocks/purchase.dart';
+import 'package:just_utilities/src/models/stocks/quote.dart';
+import 'package:just_utilities/src/models/stocks/split.dart';
+import 'package:just_utilities/src/models/stocks/stock.dart';
+import 'package:just_utilities/src/models/stocks/yearly_earnings.dart';
 import 'package:just_utilities/src/utils/ids.dart';
 
 import '../support/sheet_data.dart';

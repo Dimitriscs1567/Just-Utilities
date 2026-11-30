@@ -1,10 +1,10 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../../../models/hours_entry.dart';
-import '../../../models/project.dart';
-import '../../../models/year_month.dart';
-import '../../../providers/formats_providers.dart';
+import '../../../models/projects/hours_entry.dart';
+import '../../../models/projects/project.dart';
+import '../../../models/shared/year_month.dart';
+import '../../../providers/shared/formats_providers.dart';
 import '../../../utils/formatting.dart';
 import 'row_menu.dart';
 

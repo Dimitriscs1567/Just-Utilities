@@ -1,7 +1,7 @@
 import 'package:intl/intl.dart';
 
-import '../models/local_date.dart';
-import '../models/year_month.dart';
+import '../models/shared/local_date.dart';
+import '../models/shared/year_month.dart';
 
 /// How amounts, percentages, shares and dates are written: numbers in
 /// [locale]'s format, dates in English.

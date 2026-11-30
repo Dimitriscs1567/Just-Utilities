@@ -4,11 +4,11 @@ import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../../../models/chart_period.dart';
-import '../../../models/projects_math.dart';
-import '../../../models/year_month.dart';
-import '../../../providers/formats_providers.dart';
-import '../../../providers/today_providers.dart';
+import '../../../models/projects/projects_math.dart';
+import '../../../models/shared/chart_period.dart';
+import '../../../models/shared/year_month.dart';
+import '../../../providers/shared/formats_providers.dart';
+import '../../../providers/shared/today_providers.dart';
 import 'allocation_chart.dart' show seriesColor;
 import 'date_line_chart.dart';
 import 'month_bar_chart.dart';

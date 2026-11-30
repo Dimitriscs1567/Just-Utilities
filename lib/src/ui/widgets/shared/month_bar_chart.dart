@@ -4,8 +4,8 @@ import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../../../models/year_month.dart';
-import '../../../providers/formats_providers.dart';
+import '../../../models/shared/year_month.dart';
+import '../../../providers/shared/formats_providers.dart';
 import '../../theme/app_theme.dart';
 
 /// One bar a month in the app's style: amber up, red down, values on the

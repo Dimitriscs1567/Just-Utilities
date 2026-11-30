@@ -2,10 +2,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../../models/projects_chart.dart';
-import '../../models/projects_math.dart';
-import '../../providers/formats_providers.dart';
-import '../../providers/projects_providers.dart';
+import '../../models/projects/projects_chart.dart';
+import '../../models/projects/projects_math.dart';
+import '../../providers/projects/projects_providers.dart';
+import '../../providers/shared/formats_providers.dart';
 import '../theme/app_theme.dart';
 import '../widgets/shared/centered_list_view.dart';
 import '../widgets/shared/empty_state.dart';

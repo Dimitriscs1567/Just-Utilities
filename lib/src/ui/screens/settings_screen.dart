@@ -1,7 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../../providers/preferences_providers.dart';
+import '../../providers/shared/preferences_providers.dart';
 import '../widgets/settings_screen/backup_card.dart';
 
 /// App-wide settings: the theme mode, and the backup.

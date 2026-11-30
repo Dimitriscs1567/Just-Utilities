@@ -1,8 +1,8 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../../../models/year_month.dart';
-import '../../../providers/formats_providers.dart';
+import '../../../models/shared/year_month.dart';
+import '../../../providers/shared/formats_providers.dart';
 
 /// A form's month ("October 2026"); a tap opens a month picker that stops
 /// at [last].

@@ -1,10 +1,10 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../../../models/projects_chart.dart';
-import '../../../models/projects_math.dart';
-import '../../../providers/project_actions.dart';
-import '../../../providers/projects_providers.dart';
+import '../../../models/projects/projects_chart.dart';
+import '../../../models/projects/projects_math.dart';
+import '../../../providers/projects/project_actions.dart';
+import '../../../providers/projects/projects_providers.dart';
 import 'charts_editor.dart';
 import 'date_line_chart.dart';
 import 'projects_charts.dart';

@@ -1,12 +1,12 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:just_utilities/src/models/balance.dart';
-import 'package:just_utilities/src/models/chart_period.dart';
-import 'package:just_utilities/src/models/finance_currency.dart';
-import 'package:just_utilities/src/models/finances_math.dart';
-import 'package:just_utilities/src/models/fx_rates.dart';
-import 'package:just_utilities/src/models/local_date.dart';
-import 'package:just_utilities/src/models/salary.dart';
-import 'package:just_utilities/src/models/year_month.dart';
+import 'package:just_utilities/src/models/finances/balance.dart';
+import 'package:just_utilities/src/models/finances/finances_math.dart';
+import 'package:just_utilities/src/models/finances/salary.dart';
+import 'package:just_utilities/src/models/shared/chart_period.dart';
+import 'package:just_utilities/src/models/shared/finance_currency.dart';
+import 'package:just_utilities/src/models/shared/fx_rates.dart';
+import 'package:just_utilities/src/models/shared/local_date.dart';
+import 'package:just_utilities/src/models/shared/year_month.dart';
 
 import '../support/finances_seed.dart';
 

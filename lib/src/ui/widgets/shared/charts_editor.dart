@@ -1,6 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
-import '../../../models/chart_period.dart';
+import '../../../models/shared/chart_period.dart';
 
 /// What [ChartsEditor] needs to show one chart.
 class EditableChart {

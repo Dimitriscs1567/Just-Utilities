@@ -1,8 +1,8 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../../../models/chart_spec.dart';
-import '../../../providers/stocks_providers.dart';
+import '../../../models/stocks/chart_spec.dart';
+import '../../../providers/stocks/stocks_providers.dart';
 import 'date_line_chart.dart';
 
 /// What a chart with nothing to draw says on [scope]'s screen: to add

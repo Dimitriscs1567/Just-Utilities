@@ -1,8 +1,8 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../../../models/finance_currency.dart';
-import '../../../providers/formats_providers.dart';
+import '../../../models/shared/finance_currency.dart';
+import '../../../providers/shared/formats_providers.dart';
 
 /// The app bar's "SEK ▾": the currency a utility's totals and charts are
 /// in ([current]). Everything keeps the currency it was typed in; the other

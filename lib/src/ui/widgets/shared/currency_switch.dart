@@ -1,6 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
-import '../../../models/finance_currency.dart';
+import '../../../models/shared/finance_currency.dart';
 
 /// SEK | EUR: the currency a form's amounts are in.
 class CurrencySwitch extends StatelessWidget {

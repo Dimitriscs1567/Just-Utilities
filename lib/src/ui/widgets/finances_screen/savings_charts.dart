@@ -3,11 +3,11 @@ import 'dart:math' as math;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../../../models/chart_period.dart';
-import '../../../models/finances_math.dart';
-import '../../../models/year_month.dart';
-import '../../../providers/formats_providers.dart';
-import '../../../providers/today_providers.dart';
+import '../../../models/finances/finances_math.dart';
+import '../../../models/shared/chart_period.dart';
+import '../../../models/shared/year_month.dart';
+import '../../../providers/shared/formats_providers.dart';
+import '../../../providers/shared/today_providers.dart';
 import '../../theme/app_theme.dart';
 import '../shared/date_line_chart.dart';
 import '../shared/month_bar_chart.dart';

@@ -2,10 +2,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../../../models/company.dart';
-import '../../../models/payment.dart';
-import '../../../models/year_month.dart';
-import '../../../providers/formats_providers.dart';
+import '../../../models/projects/company.dart';
+import '../../../models/projects/payment.dart';
+import '../../../models/shared/year_month.dart';
+import '../../../providers/shared/formats_providers.dart';
 import '../shared/projects_deletes.dart';
 import '../shared/row_menu.dart';
 

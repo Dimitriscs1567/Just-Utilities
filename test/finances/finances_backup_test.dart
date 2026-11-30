@@ -1,13 +1,13 @@
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:just_utilities/src/models/backup_file.dart';
-import 'package:just_utilities/src/models/balance.dart';
-import 'package:just_utilities/src/models/finance_chart.dart';
-import 'package:just_utilities/src/models/finance_currency.dart';
-import 'package:just_utilities/src/models/finances_backup.dart';
-import 'package:just_utilities/src/models/finances_settings.dart';
-import 'package:just_utilities/src/repositories/finances_repository.dart';
+import 'package:just_utilities/src/models/finances/balance.dart';
+import 'package:just_utilities/src/models/finances/finance_chart.dart';
+import 'package:just_utilities/src/models/finances/finances_backup.dart';
+import 'package:just_utilities/src/models/finances/finances_settings.dart';
+import 'package:just_utilities/src/models/shared/backup_file.dart';
+import 'package:just_utilities/src/models/shared/finance_currency.dart';
+import 'package:just_utilities/src/repositories/finances/finances_repository.dart';
 import 'package:just_utilities/src/services/database/app_database.dart';
 import 'package:just_utilities/src/services/database/memory_databases.dart';
 import 'package:just_utilities/src/services/migrations/migrations.dart';

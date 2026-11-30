@@ -1,13 +1,13 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:just_utilities/src/models/company.dart';
-import 'package:just_utilities/src/models/finance_currency.dart';
-import 'package:just_utilities/src/models/fx_rates.dart';
-import 'package:just_utilities/src/models/hours_entry.dart';
-import 'package:just_utilities/src/models/local_date.dart';
-import 'package:just_utilities/src/models/payment.dart';
-import 'package:just_utilities/src/models/project.dart';
-import 'package:just_utilities/src/models/projects_math.dart';
-import 'package:just_utilities/src/models/year_month.dart';
+import 'package:just_utilities/src/models/projects/company.dart';
+import 'package:just_utilities/src/models/projects/hours_entry.dart';
+import 'package:just_utilities/src/models/projects/payment.dart';
+import 'package:just_utilities/src/models/projects/project.dart';
+import 'package:just_utilities/src/models/projects/projects_math.dart';
+import 'package:just_utilities/src/models/shared/finance_currency.dart';
+import 'package:just_utilities/src/models/shared/fx_rates.dart';
+import 'package:just_utilities/src/models/shared/local_date.dart';
+import 'package:just_utilities/src/models/shared/year_month.dart';
 
 LocalDate d(String date) => LocalDate.parse(date);
 

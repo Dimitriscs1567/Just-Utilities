@@ -1,10 +1,10 @@
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:just_utilities/src/models/backup_file.dart';
-import 'package:just_utilities/src/models/projects_backup.dart';
-import 'package:just_utilities/src/models/projects_chart.dart';
-import 'package:just_utilities/src/repositories/projects_repository.dart';
+import 'package:just_utilities/src/models/projects/projects_backup.dart';
+import 'package:just_utilities/src/models/projects/projects_chart.dart';
+import 'package:just_utilities/src/models/shared/backup_file.dart';
+import 'package:just_utilities/src/repositories/projects/projects_repository.dart';
 import 'package:just_utilities/src/services/database/app_database.dart';
 import 'package:just_utilities/src/services/database/memory_databases.dart';
 import 'package:just_utilities/src/services/migrations/migrations.dart';

@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:just_utilities/src/repositories/stocks_repository.dart';
+import 'package:just_utilities/src/repositories/stocks/stocks_repository.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../support/fake_yahoo.dart';

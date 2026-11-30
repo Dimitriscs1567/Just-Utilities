@@ -1,9 +1,9 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../../../models/finances_math.dart';
-import '../../../providers/formats_providers.dart';
-import '../../../providers/today_providers.dart';
+import '../../../models/finances/finances_math.dart';
+import '../../../providers/shared/formats_providers.dart';
+import '../../../providers/shared/today_providers.dart';
 
 /// The Salary tab's card: the latest month's net, gross and tax, the latest
 /// year's, and the totals since the first salary. A total's tax % weighs

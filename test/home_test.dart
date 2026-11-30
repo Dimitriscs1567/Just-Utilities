@@ -1,7 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:just_utilities/src/models/utility.dart';
-import 'package:just_utilities/src/providers/utilities_providers.dart';
-import 'package:just_utilities/src/repositories/home_repository.dart';
+import 'package:just_utilities/src/models/shared/utility.dart';
+import 'package:just_utilities/src/providers/shared/utilities_providers.dart';
+import 'package:just_utilities/src/repositories/shared/home_repository.dart';
 import 'package:just_utilities/src/services/database/app_database.dart';
 import 'package:just_utilities/src/services/database/memory_databases.dart';
 import 'package:material_ui/material_ui.dart';

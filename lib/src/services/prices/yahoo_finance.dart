@@ -4,10 +4,10 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:http/http.dart' as http;
 
-import '../../models/local_date.dart';
-import '../../models/symbol_match.dart';
-import '../../models/yahoo_chart.dart';
-import '../../models/yahoo_exception.dart';
+import '../../models/shared/local_date.dart';
+import '../../models/stocks/symbol_match.dart';
+import '../../models/stocks/yahoo_chart.dart';
+import '../../models/stocks/yahoo_exception.dart';
 
 /// Where Yahoo Finance is reached: directly on native platforms, and on web
 /// through the app's own origin at `/yahoo`, which the web server forwards

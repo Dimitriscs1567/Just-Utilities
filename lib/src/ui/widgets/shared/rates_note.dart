@@ -1,9 +1,9 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../../../providers/ecb_rates.dart';
-import '../../../providers/exchange_rates_providers.dart';
-import '../../../providers/formats_providers.dart';
+import '../../../providers/shared/ecb_rates.dart';
+import '../../../providers/shared/exchange_rates_providers.dart';
+import '../../../providers/shared/formats_providers.dart';
 import 'refresh_status.dart';
 
 /// When a utility converts something into its totals' currency

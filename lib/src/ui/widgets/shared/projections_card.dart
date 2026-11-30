@@ -2,13 +2,13 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../../../models/chart_spec.dart';
-import '../../../models/projection.dart';
-import '../../../models/projection_math.dart';
-import '../../../providers/formats_providers.dart';
-import '../../../providers/stock_actions.dart';
-import '../../../providers/stocks_providers.dart';
-import '../../../providers/today_providers.dart';
+import '../../../models/stocks/chart_spec.dart';
+import '../../../models/stocks/projection.dart';
+import '../../../models/stocks/projection_math.dart';
+import '../../../providers/shared/formats_providers.dart';
+import '../../../providers/shared/today_providers.dart';
+import '../../../providers/stocks/stock_actions.dart';
+import '../../../providers/stocks/stocks_providers.dart';
 import '../../../utils/formatting.dart';
 import 'confirm_dialog.dart';
 

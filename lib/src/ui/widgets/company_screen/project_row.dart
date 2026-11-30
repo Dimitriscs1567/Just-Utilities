@@ -2,9 +2,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../../../models/company.dart';
-import '../../../models/projects_math.dart';
-import '../../../providers/formats_providers.dart';
+import '../../../models/projects/company.dart';
+import '../../../models/projects/projects_math.dart';
+import '../../../providers/shared/formats_providers.dart';
 import '../../theme/app_theme.dart';
 import '../shared/paid_bar.dart';
 import '../shared/projects_deletes.dart';

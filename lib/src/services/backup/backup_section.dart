@@ -1,4 +1,4 @@
-import '../../models/backup_file.dart';
+import '../../models/shared/backup_file.dart';
 
 /// A utility's part of the backup: the database's stores that hold its
 /// user's data, which the file carries record for record.

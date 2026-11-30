@@ -1,11 +1,11 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../../../models/backup_file.dart';
-import '../../../models/local_date.dart';
-import '../../../providers/backup_providers.dart';
-import '../../../providers/formats_providers.dart';
-import '../../../providers/utilities_providers.dart';
+import '../../../models/shared/backup_file.dart';
+import '../../../models/shared/local_date.dart';
+import '../../../providers/shared/backup_providers.dart';
+import '../../../providers/shared/formats_providers.dart';
+import '../../../providers/shared/utilities_providers.dart';
 import '../../../utils/formatting.dart';
 
 /// Settings → Backup: export everything through the share sheet, and import

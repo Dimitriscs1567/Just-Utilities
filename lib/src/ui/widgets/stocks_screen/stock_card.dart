@@ -1,8 +1,8 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../../../models/holdings.dart';
-import '../../../providers/formats_providers.dart';
+import '../../../models/stocks/holdings.dart';
+import '../../../providers/shared/formats_providers.dart';
 import '../../theme/app_theme.dart';
 
 /// One stock on the overview: its ticker and current price, its name, value

@@ -1,6 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
-import '../../../models/utility.dart';
+import '../../../models/shared/utility.dart';
 
 /// A utility's icon on its tinted square, as on its tile; greyed when
 /// [enabled] is false.

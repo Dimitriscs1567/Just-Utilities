@@ -2,8 +2,8 @@ import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
-import 'package:just_utilities/src/models/fx_rates.dart';
-import 'package:just_utilities/src/models/local_date.dart';
+import 'package:just_utilities/src/models/shared/fx_rates.dart';
+import 'package:just_utilities/src/models/shared/local_date.dart';
 import 'package:just_utilities/src/services/prices/frankfurter.dart';
 
 import '../support/fake_yahoo.dart';

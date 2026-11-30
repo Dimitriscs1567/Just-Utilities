@@ -2,10 +2,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../../models/company.dart';
-import '../../models/finance_currency.dart';
-import '../../providers/project_actions.dart';
-import '../../providers/projects_providers.dart';
+import '../../models/projects/company.dart';
+import '../../models/shared/finance_currency.dart';
+import '../../providers/projects/project_actions.dart';
+import '../../providers/projects/projects_providers.dart';
 import '../../utils/ids.dart';
 import '../widgets/shared/centered_list_view.dart';
 import '../widgets/shared/confirm_dialog.dart';

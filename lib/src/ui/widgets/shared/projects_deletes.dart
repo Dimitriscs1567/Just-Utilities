@@ -1,11 +1,11 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../../../models/company.dart';
-import '../../../models/payment.dart';
-import '../../../models/projects_math.dart';
-import '../../../providers/formats_providers.dart';
-import '../../../providers/project_actions.dart';
+import '../../../models/projects/company.dart';
+import '../../../models/projects/payment.dart';
+import '../../../models/projects/projects_math.dart';
+import '../../../providers/projects/project_actions.dart';
+import '../../../providers/shared/formats_providers.dart';
 import '../../../utils/formatting.dart';
 import 'confirm_dialog.dart';
 import 'hours_list.dart';

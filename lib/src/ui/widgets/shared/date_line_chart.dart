@@ -4,9 +4,9 @@ import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../../../models/local_date.dart';
-import '../../../models/year_month.dart';
-import '../../../providers/formats_providers.dart';
+import '../../../models/shared/local_date.dart';
+import '../../../models/shared/year_month.dart';
+import '../../../providers/shared/formats_providers.dart';
 
 /// One line of a [DateLineChart].
 class DateLine {

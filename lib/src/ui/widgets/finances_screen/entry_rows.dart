@@ -1,10 +1,10 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../../../models/balance.dart';
-import '../../../models/finances_math.dart';
-import '../../../models/salary.dart';
-import '../../../providers/formats_providers.dart';
+import '../../../models/finances/balance.dart';
+import '../../../models/finances/finances_math.dart';
+import '../../../models/finances/salary.dart';
+import '../../../providers/shared/formats_providers.dart';
 import '../../theme/app_theme.dart';
 
 enum _RowAction { edit, delete }

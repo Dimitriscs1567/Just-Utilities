@@ -1,9 +1,9 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
-import 'providers/preferences_providers.dart';
-import 'providers/router_provider.dart';
-import 'providers/utilities_providers.dart';
+import 'providers/shared/preferences_providers.dart';
+import 'providers/shared/router_provider.dart';
+import 'providers/shared/utilities_providers.dart';
 import 'ui/theme/app_theme.dart';
 
 class JustUtilitiesApp extends ConsumerWidget {

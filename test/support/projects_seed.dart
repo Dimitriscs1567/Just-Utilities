@@ -1,12 +1,12 @@
-import 'package:just_utilities/src/models/company.dart';
-import 'package:just_utilities/src/models/finance_currency.dart';
-import 'package:just_utilities/src/models/hours_entry.dart';
-import 'package:just_utilities/src/models/local_date.dart';
-import 'package:just_utilities/src/models/payment.dart';
-import 'package:just_utilities/src/models/project.dart';
-import 'package:just_utilities/src/models/projects_chart.dart';
-import 'package:just_utilities/src/models/projects_settings.dart';
-import 'package:just_utilities/src/repositories/projects_repository.dart';
+import 'package:just_utilities/src/models/projects/company.dart';
+import 'package:just_utilities/src/models/projects/hours_entry.dart';
+import 'package:just_utilities/src/models/projects/payment.dart';
+import 'package:just_utilities/src/models/projects/project.dart';
+import 'package:just_utilities/src/models/projects/projects_chart.dart';
+import 'package:just_utilities/src/models/projects/projects_settings.dart';
+import 'package:just_utilities/src/models/shared/finance_currency.dart';
+import 'package:just_utilities/src/models/shared/local_date.dart';
+import 'package:just_utilities/src/repositories/projects/projects_repository.dart';
 import 'package:just_utilities/src/services/database/app_database.dart';
 import 'package:just_utilities/src/utils/ids.dart';
 

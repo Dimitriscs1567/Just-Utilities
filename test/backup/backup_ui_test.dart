@@ -2,12 +2,12 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:just_utilities/src/models/chart_spec.dart';
-import 'package:just_utilities/src/models/local_date.dart';
-import 'package:just_utilities/src/models/projection.dart';
-import 'package:just_utilities/src/providers/utilities_providers.dart';
-import 'package:just_utilities/src/repositories/home_repository.dart';
-import 'package:just_utilities/src/repositories/stocks_repository.dart';
+import 'package:just_utilities/src/models/shared/local_date.dart';
+import 'package:just_utilities/src/models/stocks/chart_spec.dart';
+import 'package:just_utilities/src/models/stocks/projection.dart';
+import 'package:just_utilities/src/providers/shared/utilities_providers.dart';
+import 'package:just_utilities/src/repositories/shared/home_repository.dart';
+import 'package:just_utilities/src/repositories/stocks/stocks_repository.dart';
 import 'package:just_utilities/src/services/database/app_database.dart';
 import 'package:just_utilities/src/services/migrations/migrations.dart';
 import 'package:just_utilities/src/utils/ids.dart';

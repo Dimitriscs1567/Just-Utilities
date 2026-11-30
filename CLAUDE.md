@@ -237,10 +237,15 @@ Agreed with the user on 2026-11-28. These are the spec.
   "Backups and database should have the exact same schema and
   migrations", and one migration service for both instead of two similar
   folders).
-- **Folder layout** (the user's, 2026-11-29; see Architecture): by kind,
-  not by utility, every folder flat. `models/` holds every model,
-  `repositories/` every repository, `providers/` every Riverpod provider,
-  notifier and action class (the user's name for it), `ui/` the screens
+- **Folder layout** (the user's, 2026-11-29; see Architecture): by kind
+  first. `models/` holds every model, `repositories/` every repository,
+  `providers/` every Riverpod provider, notifier and action class (the
+  user's name for it), **each in a folder per utility** (the user,
+  2026-11-30: "Models providers and repositories should be in folders
+  with the name of the utility they are used in. If they are used
+  everywhere then in a shared folder"; until then every folder was flat):
+  `stocks/`, `finances/`, `projects/`, and `shared/` for what more than
+  one utility or the app itself uses. `ui/` the screens
   (`ui/screens/`) and widgets (`ui/widgets/shared/` for widgets of more
   than one screen, `ui/widgets/<screen>/` for one screen's), and
   `services/` one subfolder each for the database, the backup, the
@@ -896,7 +901,7 @@ Named to the user; ask before changing the *behavior* they describe.
   (the database stayed at 2). Other savings changed the format of
   balances: version 3, whose migration merges `otherSavings: 0` into every
   `balances` record. Reading backups strictly is shared
-  (`models/backup_json.dart`, with `intKeyOf` for int-keyed stores); a
+  (`models/shared/backup_json.dart`, with `intKeyOf` for int-keyed stores); a
   balance without `otherSavings` is "damaged".
 - A backup older than `firstBackupVersion` (3) says "It's from an older
   version of Just Utilities (backup version 1), which this version can't
@@ -990,43 +995,46 @@ lib/
     utils/              small helpers: formatting.dart (Formats,
                         parseDecimal, joinWithAnd), ids.dart (newUuid),
                         text.dart (singleSpaced)
-    models/             every model, one per file: Stock, Purchase, Quote,
-                        Split, PriceHistory, FxRates (+ toEuro,
-                        convertMoney), Projection (+ GrowthMethod),
-                        ChartSpec (+ ChartScope, ChartKind), ChartPeriod,
-                        Utility (+ its home order), LocalDate, YearMonth,
-                        BackupFile (+ BackupException), backup_json.dart
-                        (strict reading of a part), StocksBackup (+
+    models/             every model, one per file, and the calculations
+                        with their results, in a folder per utility:
+      shared/           LocalDate, YearMonth, ChartPeriod, FxRates (+
+                        toEuro, convertMoney), FinanceCurrency (Finances'
+                        and Projects' SEK | EUR), Utility (+ its home
+                        order), BackupFile (+ BackupException),
+                        backup_json.dart (strict reading of a part)
+      stocks/           Stock, Purchase, Quote, Split, PriceHistory,
+                        Projection (+ GrowthMethod), ChartSpec (+
+                        ChartScope, ChartKind), StocksBackup (+
                         StocksData, StocksImport, …), SymbolMatch,
-                        YahooChart, YahooException, FinanceCurrency,
-                        Balance, Salary, FinancesSettings, FinanceChart (+
-                        FinancesTab, FinanceChartKind), FinancesBackup (+
-                        FinancesData, FinancesImport), Company, Project,
-                        HoursEntry, Payment, ProjectsSettings,
-                        ProjectsChart (+ ProjectsScope,
+                        YahooChart, YahooException; holdings.dart
+                        (StockHolding, Portfolio, …),
+                        projection_math.dart, earnings.dart,
+                        yearly_earnings.dart, chart_series.dart
+      finances/         Balance, Salary, FinancesSettings, FinanceChart
+                        (+ FinancesTab, FinanceChartKind), FinancesBackup
+                        (+ FinancesData, FinancesImport);
+                        finances_math.dart (FinanceConverter,
+                        SavingsMonth, SavingsTotal, SalaryTotal,
+                        FinancesFigures, …)
+      projects/         Company, Project, HoursEntry, Payment,
+                        ProjectsSettings, ProjectsChart (+ ProjectsScope,
                         ProjectsChartKind), ProjectsBackup (+
                         ProjectsData, ProjectsImport, BackupProject, …);
-                        and the
-                        calculations with their results: holdings.dart
-                        (StockHolding, Portfolio, …), projection_math.dart,
-                        earnings.dart, yearly_earnings.dart,
-                        chart_series.dart, finances_math.dart
-                        (FinanceConverter, SavingsMonth, SavingsTotal,
-                        SalaryTotal, FinancesFigures, …),
                         projects_math.dart (fillInOrder, CompanyWork,
                         CompanyStatus, ProjectStatus, PaymentEffect,
                         ProjectsSeries, runningTotal, monthlyTotals,
                         yearlyTotals, ProjectsFigures, …)
-    repositories/       every repository: StocksRepository (the user's
-                        Stocks data), PriceCache (what Stocks' refreshes
-                        fetched), ExchangeRates (the latest ECB rates,
-                        shared), FinancesRepository (the user's Finances
-                        data), ProjectsRepository (the user's Projects
-                        data), HomeRepository (the home list), all on
-                        AppDatabase; AppPreferences (the theme, on
-                        shared_preferences)
+    repositories/       every repository, on AppDatabase (AppPreferences
+                        on shared_preferences):
+      shared/           HomeRepository (the home list), ExchangeRates
+                        (the latest ECB rates), AppPreferences (the
+                        theme)
+      stocks/           StocksRepository (the user's Stocks data),
+                        PriceCache (what Stocks' refreshes fetched)
+      finances/         FinancesRepository (the user's Finances data)
+      projects/         ProjectsRepository (the user's Projects data)
     providers/          every provider, notifier and action class:
-                        database_provider, preferences_providers (theme
+      shared/           database_provider, preferences_providers (theme
                         mode), formats_providers, today_providers,
                         router_provider, utilities_providers (the
                         `utilities` list, utilitiesProvider,
@@ -1035,17 +1043,17 @@ lib/
                         (HomeUtilities), backup_providers (BackupActions,
                         PendingImport, backupFilesProvider),
                         exchange_rates_providers (exchangeRatesProvider,
-                        frankfurterProvider, fxRatesProvider),
-                        stocks_providers, price_refresh (PriceRefresher),
+                        frankfurterProvider, fxRatesProvider), ecb_rates
+                        (EcbRates, ratesNeededProvider: the ECB rates for
+                        Finances and Projects)
+      stocks/           stocks_providers, price_refresh (PriceRefresher),
                         stock_actions (StockActions),
-                        stocks_backup_section (StocksBackupSection),
-                        finances_providers (balances, salaries, charts,
+                        stocks_backup_section (StocksBackupSection)
+      finances/         finances_providers (balances, salaries, charts,
                         the totals' currency, financesFiguresProvider),
                         finance_actions (FinanceActions),
-                        finances_backup_section (FinancesBackupSection),
-                        ecb_rates (EcbRates, ratesNeededProvider: the ECB
-                        rates for Finances and Projects),
-                        projects_providers (companies, projects, hours,
+                        finances_backup_section (FinancesBackupSection)
+      projects/         projects_providers (companies, projects, hours,
                         payments, charts, the totals' currency,
                         projectsFiguresProvider, projectsSeriesProvider),
                         project_actions (ProjectActions),
@@ -1130,6 +1138,13 @@ web_dev_config.yaml     dev server proxy for /yahoo/
 
 ### Where things go
 
+- `models/`, `repositories/` and `providers/` each have a folder per
+  utility (`stocks/`, `finances/`, `projects/`) for what only that utility
+  uses, and `shared/` for what more than one utility or the app itself
+  uses (dates, months, chart periods, the ECB rates, the SEK | EUR
+  currency, home, backup, preferences, the router, the list of
+  utilities). A file moves to `shared/` once a second utility needs it; a
+  new utility gets its own folder in each.
 - `models/`: every model (a file per concept), and the calculations that
   produce models; `utils/`: small helpers models and others share.
 - `repositories/`: every repository; they read and write through the
@@ -1148,7 +1163,12 @@ web_dev_config.yaml     dev server proxy for /yahoo/
 - Imports go one way: `ui` → `providers` and `models` (never repositories
   or services); `providers` → repositories, services, models;
   `repositories` → models and `services/database`; `services` → models
-  (routing → the screens); `models` → `utils`.
+  (routing → the screens); `models` → `utils`. A utility's folders import
+  their own utility's and `shared/` ones, never another utility's;
+  `shared/` imports no utility's, except
+  `providers/shared/utilities_providers.dart` (every utility's entry,
+  start-up providers and backup part) and `providers/shared/ecb_rates.dart`
+  (whether Finances or Projects needs the rates).
 
 ### Database
 
@@ -1255,7 +1275,7 @@ stores:
 `financesFiguresProvider` gives `FinancesFigures`: the balances and
 salaries as typed, and in the totals' currency (`savings`, `pay`: null
 while a rate is missing). The cards and charts work from it with
-`models/finances_math.dart` (`SavingsTotal`, `savingsYears`,
+`models/finances/finances_math.dart` (`SavingsTotal`, `savingsYears`,
 `SavingsSummary`, `SalaryTotal`, `salaryYears`, `SalarySummary`,
 `shareOfNetPayByMonth`, `monthInPeriod`), checked in
 `test/finances/finances_math_test.dart` with made-up figures (the user's
@@ -1290,7 +1310,7 @@ stores:
 `deleteProject` deletes the project's hours and its page's charts in the
 same transaction; `deleteCompany` its projects (so), payments and page's
 charts. Nothing about payments is stored per project:
-`CompanyWork.statusOn(date)` (`models/projects_math.dart`) works out each
+`CompanyWork.statusOn(date)` (`models/projects/projects_math.dart`) works out each
 project's price by then (hours × rate, or the fixed price once started)
 and fills the prices in start order with the company's payments up to
 then (`fillInOrder`), giving `CompanyStatus` / `ProjectStatus` (price,
@@ -1354,7 +1374,7 @@ from); ids that aren't numbers show "Page not found", ids that aren't there
 - Text: `Formats` (`formatsProvider`) writes every amount, percent, share
   count, date and time; never format numbers by hand.
 
-### Holdings (`models/holdings.dart`)
+### Holdings (`models/stocks/holdings.dart`)
 
 - `adjustedShares(purchase, splits)`: shares × the ratio of every split
   dated **after** the purchase (a split's date is its ex-date, which already
@@ -1386,22 +1406,22 @@ from); ids that aren't numbers show "Page not found", ids that aren't there
   `ChartsEditor` (the Edit mode, Finances' too);
   `ProjectionsCard(scope)` lists the projections whose `stockId` matches
   the scope and opens `ProjectionFormScreen`.
-- `models/earnings.dart`: `earningsBetween` (holdings, from, to) gives
+- `models/stocks/earnings.dart`: `earningsBetween` (holdings, from, to) gives
   `Earnings`: what was earned (value at the end − value at the start −
   money added) and the investment's own, time-weighted `growth`. Yearly
   earnings use it per year; `periodEarningsProvider((scope, period))`
   per chart period (the line above Profit % over time). Checked against
   hand-worked figures in `test/stocks/earnings_test.dart`.
-- `models/projection_math.dart`: `ProjectionBase` (value, invested,
+- `models/stocks/projection_math.dart`: `ProjectionBase` (value, invested,
   amount-weighted average days held) gives each method's yearly rate;
   `project` returns a `ProjectionOutcome` (the rate and the target date's
   value, or why not); `projectionCurve` gives the chart's monthly points.
   Checked against the sheet's three methods in
   `test/stocks/projection_math_test.dart`.
-- `models/yearly_earnings.dart`: `holdingYears` (one stock, its currency;
+- `models/stocks/yearly_earnings.dart`: `holdingYears` (one stock, its currency;
   null when a needed close is missing) and `portfolioYears` (€ at today's
   rates), each year with its `growth`.
-- `models/chart_series.dart`: `valueSeries`, `priceWithBuys`,
+- `models/stocks/chart_series.dart`: `valueSeries`, `priceWithBuys`,
   `profitPerBuy`, `allocation`, and `thin` (at most `maxChartPoints`).
 - Date-dependent code reads `todayProvider`, never `LocalDate.today()`, so
   tests can fix the date. Only what's fetched (the price refresh, the
@@ -1438,19 +1458,19 @@ keeps it (`BackupRecord`: key and value):
 ```
 
 - Each utility's part is a `BackupSection` in `backupSectionsProvider`
-  (`providers/utilities_providers.dart`), keyed by its utility's id, which
+  (`providers/shared/utilities_providers.dart`), keyed by its utility's id, which
   exports its stores and plans an import from the file's stores. Stocks
   is `StocksBackupSection`, whose pure-Dart side is
-  `models/stocks_backup.dart` (`StocksBackup.storesOf` (export: the
+  `models/stocks/stocks_backup.dart` (`StocksBackup.storesOf` (export: the
   records from `StocksData`, through the models) / `fromStores` (reading,
   each item naming its stock by symbol), the store names,
   `StocksImport.plan`) and whose writes are `StocksRepository.data()` /
   `importBackup(plan)`. Finances is `FinancesBackupSection`
-  (`models/finances_backup.dart`: `FinancesBackup.storesOf` /
+  (`models/finances/finances_backup.dart`: `FinancesBackup.storesOf` /
   `fromStores`, `FinancesImport.plan`; writes:
   `FinancesRepository.data()` / `importBackup(plan)`); a tab's charts are
   the record keyed by the tab, and `settings` is null until the chip is
-  used. Projects is `ProjectsBackupSection` (`models/projects_backup.dart`:
+  used. Projects is `ProjectsBackupSection` (`models/projects/projects_backup.dart`:
   `ProjectsBackup.storesOf` / `fromStores`, each project, line of hours,
   payment and chart naming its company or project by uuid,
   `ProjectsImport.plan`; writes: `ProjectsRepository.data()` /
@@ -1487,7 +1507,7 @@ gives the same stack. A utility's routes redirect to `/` while it isn't on
 home (`redirect` reads `homeUtilitiesProvider`). Unknown paths show
 `NotFoundScreen` with "Go home". A new utility adds its
 `GoRoute` (nested under `/`) in `services/routing/app_routes.dart` and a
-`Utility` entry in `providers/utilities_providers.dart` (and its backup
+`Utility` entry in `providers/shared/utilities_providers.dart` (and its backup
 part: see Backup).
 
 ### Theme

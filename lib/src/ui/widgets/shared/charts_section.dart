@@ -1,11 +1,11 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../../../models/chart_period.dart';
-import '../../../models/chart_spec.dart';
-import '../../../models/holdings.dart';
-import '../../../providers/stock_actions.dart';
-import '../../../providers/stocks_providers.dart';
+import '../../../models/shared/chart_period.dart';
+import '../../../models/stocks/chart_spec.dart';
+import '../../../models/stocks/holdings.dart';
+import '../../../providers/stocks/stock_actions.dart';
+import '../../../providers/stocks/stocks_providers.dart';
 import 'allocation_chart.dart';
 import 'charts_editor.dart';
 import 'projections_chart.dart';

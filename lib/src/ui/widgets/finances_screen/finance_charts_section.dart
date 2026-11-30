@@ -1,10 +1,10 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../../../models/finance_chart.dart';
-import '../../../models/finances_math.dart';
-import '../../../providers/finance_actions.dart';
-import '../../../providers/finances_providers.dart';
+import '../../../models/finances/finance_chart.dart';
+import '../../../models/finances/finances_math.dart';
+import '../../../providers/finances/finance_actions.dart';
+import '../../../providers/finances/finances_providers.dart';
 import '../shared/charts_editor.dart';
 import '../shared/date_line_chart.dart';
 import 'salary_charts.dart';

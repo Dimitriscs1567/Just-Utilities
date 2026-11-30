@@ -3,7 +3,7 @@ import 'dart:convert';
 
 import 'package:http/http.dart' as http;
 
-import '../../models/fx_rates.dart';
+import '../../models/shared/fx_rates.dart';
 
 /// A failed rates request; [message] can be shown to the user.
 class FxException implements Exception {

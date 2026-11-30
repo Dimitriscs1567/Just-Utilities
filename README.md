@@ -247,6 +247,10 @@ lib/src/models/                  every model (what's saved or parsed)
 lib/src/repositories/            every repository (reads and writes data)
 lib/src/providers/               every Riverpod provider, notifier and
                                  action class
+                                 (each of these three has a folder per
+                                 utility, stocks/, finances/ and
+                                 projects/, and shared/ for what more
+                                 than one utility or the app uses)
 lib/src/services/database/       the database: the only folder that knows
                                  which engine it is (sembast)
 lib/src/services/migrations/     the format changes, run on the database

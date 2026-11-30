@@ -1,6 +1,6 @@
 import 'package:go_router/go_router.dart';
 
-import '../../models/finance_chart.dart';
+import '../../models/finances/finance_chart.dart';
 import '../../ui/screens/balance_form_screen.dart';
 import '../../ui/screens/finances_screen.dart';
 import '../../ui/screens/not_found_screen.dart';
