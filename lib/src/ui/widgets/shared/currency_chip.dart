@@ -2,27 +2,30 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../models/finance_currency.dart';
-import '../../../providers/finance_actions.dart';
-import '../../../providers/finances_providers.dart';
 import '../../../providers/formats_providers.dart';
 
-/// The app bar's "SEK ▾": the currency the totals and charts are in. Every
-/// amount keeps the currency it was typed in; the other one is converted at
-/// today's ECB rate.
+/// The app bar's "SEK ▾": the currency a utility's totals and charts are
+/// in ([current]). Everything keeps the currency it was typed in; the other
+/// one is converted at today's ECB rate.
 class CurrencyChip extends ConsumerWidget {
-  const CurrencyChip({super.key});
+  const CurrencyChip({
+    required this.current,
+    required this.onSelected,
+    super.key,
+  });
+
+  final FinanceCurrency current;
+  final ValueChanged<FinanceCurrency> onSelected;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final formats = ref.watch(formatsProvider);
-    final current = ref.watch(financesCurrencyProvider);
     return PopupMenuButton<FinanceCurrency>(
       tooltip: 'Currency of the totals',
       initialValue: current,
-      onSelected: (currency) =>
-          ref.read(financeActionsProvider).setCurrency(currency),
+      onSelected: onSelected,
       itemBuilder: (context) => [
         PopupMenuItem<FinanceCurrency>(
           enabled: false,

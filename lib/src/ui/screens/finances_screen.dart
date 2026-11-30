@@ -6,20 +6,18 @@ import '../../models/balance.dart';
 import '../../models/finance_chart.dart';
 import '../../models/finances_math.dart';
 import '../../models/salary.dart';
-import '../../providers/exchange_rates_providers.dart';
 import '../../providers/finance_actions.dart';
 import '../../providers/finances_providers.dart';
-import '../../providers/finances_rates.dart';
 import '../../providers/formats_providers.dart';
-import '../widgets/finances_screen/currency_chip.dart';
 import '../widgets/finances_screen/entry_rows.dart';
 import '../widgets/finances_screen/finance_charts_section.dart';
 import '../widgets/finances_screen/salary_card.dart';
 import '../widgets/finances_screen/savings_card.dart';
 import '../widgets/shared/centered_list_view.dart';
 import '../widgets/shared/confirm_dialog.dart';
+import '../widgets/shared/currency_chip.dart';
 import '../widgets/shared/empty_state.dart';
-import '../widgets/shared/refresh_status.dart';
+import '../widgets/shared/rates_note.dart';
 
 /// Finances: the Savings tab (month-end balances) and the Salary tab, each
 /// with its card, charts and list; the totals' currency is on the app
@@ -56,7 +54,12 @@ class _FinancesScreenState extends ConsumerState<FinancesScreen>
     return Scaffold(
       appBar: AppBar(
         title: const Text('Finances'),
-        actions: const [CurrencyChip()],
+        actions: [
+          CurrencyChip(
+            current: ref.watch(financesCurrencyProvider),
+            onSelected: ref.read(financeActionsProvider).setCurrency,
+          ),
+        ],
         bottom: TabBar(
           controller: _tabs,
           tabs: [for (final tab in FinancesTab.values) Tab(text: tab.title)],
@@ -280,62 +283,16 @@ class _EntriesCard extends StatelessWidget {
   }
 }
 
-/// When some amount isn't in the totals' currency: the ECB rate it's
-/// converted at, or why there's none yet.
+/// The ECB rate Finances converts at, when some amount isn't in the totals'
+/// currency.
 class _RatesNote extends ConsumerWidget {
   const _RatesNote({required this.figures});
 
   final FinancesFigures figures;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    if (!ref.watch(financesNeedRatesProvider)) return const SizedBox.shrink();
-    final theme = Theme.of(context);
-    final formats = ref.watch(formatsProvider);
-    final fetch = ref.watch(financesRatesProvider);
-    final rates = ref.watch(fxRatesProvider).value;
-    final missing = figures.savings == null || figures.pay == null;
-    final secondary = theme.textTheme.bodySmall?.copyWith(
-      color: theme.colorScheme.onSurfaceVariant,
-    );
-
-    if (!missing && rates != null) {
-      final sek = rates.perEuro['SEK'];
-      return Padding(
-        padding: const EdgeInsets.only(bottom: 8),
-        child: Text(
-          'Converted at the ECB rate of ${formats.date(rates.date)}'
-          '${sek == null ? '' : ': 1 € = ${formats.input(sek)} kr'}.',
-          style: secondary,
-        ),
-      );
-    }
-    final failure = fetch.failure;
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 12),
-      child: failure == null
-          ? Text("Fetching today's ECB rate…", style: secondary)
-          : Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                ProblemBanner(
-                  lines: [
-                    "Couldn't fetch today's ECB rate: $failure. Amounts in "
-                        "the other currency can't be converted until it's "
-                        'here.',
-                  ],
-                ),
-                Align(
-                  alignment: AlignmentDirectional.centerEnd,
-                  child: TextButton(
-                    onPressed: fetch.fetching
-                        ? null
-                        : ref.read(financesRatesProvider.notifier).retry,
-                    child: const Text('Try again'),
-                  ),
-                ),
-              ],
-            ),
-    );
-  }
+  Widget build(BuildContext context, WidgetRef ref) => RatesNote(
+    needed: ref.watch(financesNeedRatesProvider),
+    missing: figures.savings == null || figures.pay == null,
+  );
 }

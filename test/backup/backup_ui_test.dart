@@ -99,6 +99,12 @@ void main() {
       'salaries',
       'financesCharts',
       'financesSettings',
+      'companies',
+      'projects',
+      'hours',
+      'payments',
+      'projectsCharts',
+      'projectsSettings',
     ]);
     expect(stores['purchases'], hasLength(18));
     expect((stores['purchases']! as List<Object?>).first, {

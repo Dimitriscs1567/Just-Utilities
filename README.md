@@ -81,22 +81,60 @@ salary.
   Stocks, a tab starts with none: **Add chart** stands in their place.
 - Edit or delete a balance or salary from its ⋮ menu.
 
+### Projects
+
+The work you do for other companies: each **company**, its **projects**,
+the **hours** you work on them and the **payments** the company makes.
+
+- A company has one currency, **EUR or SEK**: its projects' rates and
+  prices and its payments are all in it (changing it relabels them;
+  nothing is converted).
+- A project is billed **by the hour** (its price is its hours × its rate)
+  or at a **fixed price** (its hours are still logged, without changing
+  the price). It has a **start date**.
+- Log hours with their date, the hours (1.5 for an hour and a half) and
+  what you worked on; the form shows what they cost.
+- A company's **payments fill its projects in the order they started**,
+  each until it's paid in full (its price so far). Hours logged later on
+  an older project raise its price, so money moves back to it from newer
+  ones; money beyond every price shows as **paid ahead** and covers the
+  next hours. A fixed price is owed from its start date. The payment form
+  shows what a payment pays, project by project.
+- The **overview** has the totals (still owed; earned and paid; this
+  month's hours and money) in one currency picked on the chip in the app
+  bar, the other converted at today's ECB rate; then a card per company
+  with what it owes and its projects that still owe (the paid-off ones on
+  one grey line). **Log hours** starts on the project of your latest
+  hours.
+- A **company's page** has three tabs: **Projects** (what it owes, each
+  project in start order with a paid bar, and its charts), **Hours** (every
+  line of hours by month) and **Payments** (its payments by month).
+- A **project's page** shows its rate or price, start date, what it costs,
+  what's paid and left, its charts and its hours by month.
+- Charts you pick, arrange and give a period, on the overview, a company's
+  Projects tab and a project's page: earned and paid over time, hours per
+  month, earned per month, paid per month, per year, hours by project.
+- Every project, line of hours and payment has a ⋮ menu with Edit and
+  Delete. Deleting a project deletes its hours; deleting a company deletes
+  its projects, hours and payments (both ask first).
+
 ## Backup
 
 Settings → Backup has two rows:
 
 - **Export backup** shares one JSON file with everything
   (`just_utilities_backup_<date>.json`): Stocks' stocks, purchases, charts
-  and projections, and Finances' balances, salaries, charts and currency of
-  the totals. The file holds those stores of the database record for
+  and projections, Finances' balances, salaries, charts and currency of
+  the totals, and Projects' companies, projects, hours, payments, charts
+  and currency of the totals. The file holds those stores of the database record for
   record, exactly as the database keeps them. It opens the share sheet
   (Drive, mail, Quick Share or AirDrop, Files, …); Linux, whose share sheet
   can't take files, opens a Save dialog, and a browser that can't share
   files downloads it. Prices aren't in the file: they're fetched again.
 - **Import backup** picks such a file and, before changing anything, says
-  what it will add. It adds every purchase, chart, projection, balance and
-  salary whose id this device doesn't have (stocks are matched by their
-  symbol) and never removes or changes anything here: something edited
+  what it will add. It adds every purchase, chart, projection, balance,
+  salary, company, project, line of hours and payment whose id this device
+  doesn't have (stocks are matched by their symbol) and never removes or changes anything here: something edited
   here keeps its edit, and something deleted here comes back if the backup
   still has it. A chart is left out when its screen or tab already shows
   that kind, and a balance or salary when this device has another one for
@@ -215,7 +253,7 @@ lib/src/services/migrations/     the format changes, run on the database
                                  and on backups alike
 lib/src/services/backup/         backup files: reading, writing, sharing
 lib/src/services/prices/         Yahoo Finance and the ECB rates (Stocks'
-                                 overall, Finances' totals)
+                                 overall, Finances' and Projects' totals)
 lib/src/services/routing/        go_router routes
 lib/src/ui/screens/              every screen
 lib/src/ui/widgets/shared/       widgets used by more than one screen

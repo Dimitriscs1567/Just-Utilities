@@ -9,8 +9,8 @@ import '../../../models/local_date.dart';
 import '../../../providers/formats_providers.dart';
 import '../../../providers/today_providers.dart';
 import '../shared/date_line_chart.dart';
-import 'finance_year_row.dart';
-import 'period_line.dart';
+import '../shared/period_line.dart';
+import '../shared/year_row.dart';
 
 /// The salaries of [months] in [period]; a message instead when there are
 /// none.
@@ -176,7 +176,7 @@ class SalaryPerYearChart extends ConsumerWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         for (final year in years)
-          FinanceYearRow(
+          YearRow(
             label: year.year == thisYear
                 ? '${year.year} so far'
                 : '${year.year}',

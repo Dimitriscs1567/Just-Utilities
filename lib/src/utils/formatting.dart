@@ -49,6 +49,20 @@ class Formats {
     return _sign(rounded) + wholeMoney(rounded.abs(), currency);
   }
 
+  /// An amount with cents only when it has any, the region's way: €7,000,
+  /// €112.50 (7 000 kr, 112,50 kr).
+  String amount(double value, String currency) =>
+      (value * 100).round() % 100 == 0
+      ? wholeMoney(value, currency)
+      : money(value, currency);
+
+  /// Hours with up to two decimals: 1.5 h, 140 h (1,5 h in sv_SE).
+  String hours(double hours) => '${_minus(_hours.format(hours))} h';
+
+  late final _hours = NumberFormat.decimalPattern(locale)
+    ..minimumFractionDigits = 0
+    ..maximumFractionDigits = 2;
+
   NumberFormat _wholeCurrency(String currency) => _wholeCurrencies.putIfAbsent(
     currency,
     () => NumberFormat.simpleCurrency(
@@ -101,6 +115,9 @@ class Formats {
   /// 25 Nov 2026.
   String date(LocalDate date) => _date.format(date.startUtc);
 
+  /// 25 Nov.
+  String dayMonth(LocalDate date) => _dayMonth.format(date.startUtc);
+
   /// A whole number for a chart's axis: 8,000 (8.000 in el_GR).
   String axisNumber(double value) => _minus(_whole.format(value));
 
@@ -133,6 +150,10 @@ class Formats {
   String monthName(YearMonth month) =>
       _monthName.format(month.firstDay.startUtc);
 
+  /// October.
+  String longMonthName(YearMonth month) =>
+      _longMonthName.format(month.firstDay.startUtc);
+
   late final _whole = NumberFormat.decimalPatternDigits(
     locale: locale,
     decimalDigits: 0,
@@ -142,6 +163,7 @@ class Formats {
   static final _monthYearLong = DateFormat('MMM y', 'en_US');
   static final _longMonthYear = DateFormat('MMMM y', 'en_US');
   static final _monthName = DateFormat('MMM', 'en_US');
+  static final _longMonthName = DateFormat('MMMM', 'en_US');
 
   /// A time in the device's 12- or 24-hour style: 09:14 or 9:14 AM.
   String time(DateTime time, {required bool use24h}) =>

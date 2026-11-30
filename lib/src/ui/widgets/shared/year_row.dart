@@ -1,12 +1,12 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../shared/year_bar.dart';
+import 'year_bar.dart';
 
 /// One year in a chart of years: its name, a bar as long as its share of
 /// the largest year, the amount, and under them a line of details.
-class FinanceYearRow extends ConsumerWidget {
-  const FinanceYearRow({
+class YearRow extends ConsumerWidget {
+  const YearRow({
     required this.label,
     required this.fraction,
     required this.color,

@@ -2,8 +2,10 @@ import 'dart:typed_data';
 
 import 'package:just_utilities/src/models/backup_file.dart';
 import 'package:just_utilities/src/models/finances_backup.dart';
+import 'package:just_utilities/src/models/projects_backup.dart';
 import 'package:just_utilities/src/models/stocks_backup.dart';
 import 'package:just_utilities/src/repositories/finances_repository.dart';
+import 'package:just_utilities/src/repositories/projects_repository.dart';
 import 'package:just_utilities/src/repositories/stocks_repository.dart';
 import 'package:just_utilities/src/services/backup/backup_codec.dart';
 import 'package:just_utilities/src/services/database/app_database.dart';
@@ -20,6 +22,7 @@ Future<Map<String, List<BackupRecord>>> backupStores(
     return {
       ...StocksBackup.storesOf(await StocksRepository(db).data()),
       ...FinancesBackup.storesOf(await FinancesRepository(db).data()),
+      ...ProjectsBackup.storesOf(await ProjectsRepository(db).data()),
     };
   } finally {
     await db.close();

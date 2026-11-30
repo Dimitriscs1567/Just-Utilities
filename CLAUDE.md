@@ -157,6 +157,15 @@ Widget test gotchas:
   lists are long: `tall: true`.
 - The balance form has two text fields (balance, other savings; three
   with a one-off's note): `find.byType(TextFormField).first` / `.at(1)`.
+- Projects' tests open it with `home: ['projects']` and a `location`,
+  seeded by `seedProjects()` (`test/support/projects_seed.dart`, in a new
+  database: Acme is company 1, Nordic AB 2; Website, App, Support and
+  Shop are projects 1–4), with `fx` answering 11 kr a euro. A company's
+  tabs are found inside the `TabBar` (`tab('Hours')`): "Hours" and
+  "Payments" can be texts on the page too.
+- The project form's text fields are Name and the rate (or price); the
+  hours form's are Hours and What you worked on; the payment form has
+  one, the amount.
 
 Yahoo Finance (`services/prices/yahoo_finance.dart`):
 - `GET /v8/finance/chart/{symbol}?period1&period2&interval=1d&events=split`
@@ -505,6 +514,100 @@ user's sheets `Economics.xlsx`, 82 month-end balances from Jan 2020, and
   first month counts as a change of 0; Salary's tax % average leaves out
   Jun – Oct 2026 and averages the months' percentages.
 
+**Projects utility** (the third utility; agreed 2026-11-30, from the
+user's sheets `Projects Price.xlsx`, a sheet per project with each day's
+date, hours, task and cost = hours × the project's rate, and `Projects
+Payments.xlsx`, each project's price, paid and remaining; all in €)
+- Named **Projects** (the user's pick of Projects, Freelance, Clients and
+  Timesheet); its tile says "Hours, rates and payments". It keeps the work
+  the user does for other companies: **companies**, their **projects**,
+  the **hours** logged on each (date, hours, what was worked on) and the
+  **payments** each company makes.
+- **A company has one currency**, EUR or SEK, picked on the company: its
+  projects' rates and prices and its payments are all in it (chosen over
+  "each payment in EUR or SEK, filling the company's projects in that
+  currency" and "every project, converted at today's rate"). Changing it
+  relabels the amounts; nothing is converted.
+- **A project is billed by the hour or at a fixed price** (asked because
+  Green Sites, 5,000 € in the payments sheet, has no hours sheet; not
+  chosen: hourly only, or fixed-amount lines next to the hours). An hourly
+  project's price is its hours × its rate; a fixed-price project's price
+  is typed, and its hours are still logged (what was worked on) without
+  changing it.
+- **One rate per project**: changing it re-prices all its hours, like the
+  sheet's Cost = Hours × the one rate (not chosen: logged hours keep the
+  rate they were logged at).
+- **A project has a typed start date** (today at first; not chosen: the
+  date of its first hours).
+- **Payments fill projects in start order** (the user's rule): a
+  company's payments are added up and fill its projects in the order they
+  started (on the same date: the one added first), each until it's paid
+  in full, i.e. up to its price so far. Hours logged later on an older
+  project raise its price, so money moves back to it from newer ones. A
+  company that has paid more than all its projects cost so far shows the
+  rest as "… paid ahead", which covers the next hours. A fixed-price
+  project owes its whole price from its start date. (The payments sheet
+  does the same: 11,000 € paid Green Sites, then 6,000 € of Lead Your
+  Way.)
+- **Totals across companies** are in one currency picked on a chip in the
+  app bar ("EUR ▾"), like Finances, the other converted at today's ECB
+  rate (not chosen: a total per currency). Each company and project stays
+  in its own currency.
+- **Charts like in Stocks and Finances**: none at first, "Add chart" picks
+  a kind, Edit removes and reorders, each chart has its own period. Kinds:
+  Earned and paid (over time; the gap is what's owed), Hours per month,
+  Earned per month (what each month's hours are worth; a fixed price
+  counts in its start month), Paid per month, Per year (hours, earned and
+  paid each year), Hours by project. On the overview, on a company's
+  Projects tab and on a project's page (which has no Paid per month or
+  Hours by project).
+- **Layout A** of three ("Companies"; not chosen: B, tabs for projects,
+  hours and payments on the main screen; C, hours first), with the user's
+  changes to the confirmation mockup (2026-11-30):
+  - **Overview**: a totals card (still owed; earned and paid; this
+    month's hours and money), a card per company (what it owes, a paid
+    bar, "11 000 € of 18 750 € paid", its projects that still owe with
+    what each has left, and the paid-off ones on one grey line, "Paid in
+    full: Green Sites"), "Add company" and "Add chart", and a floating
+    "Log hours" (on the project of the last hours logged).
+  - **A company's page has three tabs** (the user's change): **Projects**
+    (still owed and a paid bar, every project in start order with its
+    start date, hours, price, a paid bar and what's left or "Paid in
+    full", then the charts; button "Add project"), **Hours** (every line
+    of the company's hours by month, newest first, each month with its
+    hours and money; a line shows what was worked on, its date and
+    project, its hours and money; button "Log hours") and **Payments**
+    (payments by month, each month with its total; button "Add payment").
+    The app bar's ⋮ has Edit company and Delete company.
+  - **A project's page**: its company, rate (or fixed price) and start
+    date, its price, a paid bar with its hours, paid and what's left; its
+    charts; its hours by month; button "Log hours"; ⋮ Edit project,
+    Delete project.
+  - **Every project, hours and payment row has a ⋮** with Edit and Delete
+    (the user asked); deleting asks first.
+  - **Forms**: Log hours (project, date, hours, "What you worked on";
+    shows "2,5 h × 50 €/h = 125 €"); a payment (date, amount; shows what
+    it pays, in start order: "Lead Your Way: 1 000 € · now paid in full",
+    "Step Up: 2 000 € · 950 € left"); a project (company, name, start
+    date, By the hour | Fixed price, the rate or the price, "In AI4's
+    currency, EUR"); a company (name, SEK | EUR).
+  - Deleting a project deletes its hours (the company's payments then
+    fill its other projects); deleting a company deletes its projects,
+    hours and payments ("Delete AI4? This deletes its 5 projects, 91 lines
+    of hours and 2 payments from this device. It can't be undone.").
+- **The user's history**: a backup file made from both sheets, kept in
+  Downloads (**not in the project**) and imported with Settings → Import
+  backup: the company AI4 (EUR) with Green Sites (a fixed price of
+  5,000 €, from 1 Mar 2025, the user's date), Lead Your Way, Step Up,
+  General Improvements (the payments sheet's "General") and Cogni Train
+  (50 €/h, each from its first hours' date), every line of hours, and
+  AI4's payments: 5,000 € on 20 Oct 2025 and 6,000 € on 20 Aug 2026 (the
+  user's dates). The user's figures stay out of the repository: tests
+  use made-up ones.
+- Problems found in the sheets (told to the user): Green Sites has no
+  hours, Cogni Train isn't in the payments sheet, the payments have no
+  dates, and neither sheet names the companies.
+
 **Open points**: none.
 
 ### Implementation choices (made by Claude)
@@ -774,15 +877,21 @@ Named to the user; ask before changing the *behavior* they describe.
   time the period's tax %. Salary per year shows a year's month count only
   when it isn't 12.
 - The ECB rates are shared (`ExchangeRates`, `fxRatesProvider`): Stocks'
-  refresh saves them when a stock isn't in €, and Finances fetches them
-  (`FinancesRates`, started with the app) once a run, as soon as an amount
-  isn't in the totals' currency, with "Try again" after a failure. While a
-  needed rate is missing the cards wait and the charts say so; with one,
-  a line under the tabs says "Converted at the ECB rate of 27 Nov 2026:
-  1 € = 11.208 kr." Removing a utility keeps the rates.
-- Stocks and Finances share the chart editor (`ChartsEditor<C, K>`,
-  `pickChart`), `ChartPeriod` (a file of its own) and the yearly bars
-  (`YearBar`).
+  refresh saves them when a stock isn't in €, and `EcbRates`
+  (`ecbRatesProvider`, started with the app; it was Finances' own
+  `FinancesRates` until Projects came) fetches them once a run, as soon as
+  Finances or Projects needs them (`ratesNeededProvider`: an amount or a
+  company not in its utility's totals' currency), with "Try again" after a
+  failure. While a needed rate is missing the cards wait and the charts
+  say so; with one, a line (`RatesNote`, shared) says "Converted at the
+  ECB rate of 27 Nov 2026: 1 € = 11.208 kr." Removing a utility keeps the
+  rates.
+- The utilities share the chart editor (`ChartsEditor<C, K>`,
+  `pickChart`), `ChartPeriod` (a file of its own), the yearly bars
+  (`YearBar`, in rows: `YearRow`, which was `FinanceYearRow`), the month
+  bars (`MonthBarChart`), the line above a chart (`PeriodLine`) and the
+  totals' chip (`CurrencyChip`, given the currency and what picking one
+  does); Finances' and Projects' forms share `CurrencySwitch`.
 - No version went up when Finances came (step 8): its stores were new
   (the database stayed at 2). Other savings changed the format of
   balances: version 3, whose migration merges `otherSavings: 0` into every
@@ -800,6 +909,73 @@ Named to the user; ask before changing the *behavior* they describe.
   for that month."); more than three are only counted.
 - Finances opens on its Salary tab under a salary's form
   (`/finances/salaries/…`), so closing the form leads back there.
+- Projects' tile is a briefcase (`Icons.work_outline`), "Hours, rates and
+  payments". A company's currency is a `FinanceCurrency` (EUR or SEK,
+  `CurrencySwitch`); a new company starts in the totals' currency, and
+  editing its currency says "Changing it relabels AI4's rates, prices and
+  payments; nothing is converted." Company names needn't be unique.
+- Until the chip is used, Projects' totals are in the currency of the
+  company with the latest hours (else the first company's, else EUR),
+  `projectsCurrencyProvider`; the pick is kept in the database
+  (`projectsSettings`), as a backup carries it.
+- Projects writes a company's own amounts with cents only when they have
+  any (`Formats.amount`: €7,000, €112.50), the overview's converted totals
+  and the charts in whole units (`wholeMoney`), and hours with up to two
+  decimals (`Formats.hours`: 1.5 h).
+- A line of hours is above 0 and at most 24 hours, and "What you worked
+  on" is required. Hours, payments and start dates can't be in the future
+  (the pickers stop at today); new ones are dated today.
+- Log hours on the overview starts on the project of the latest hours
+  added (on a company's Hours tab, of that company's projects; on a
+  project's page, that project). Its dropdown lists every project ("App ·
+  Acme" with more than one company), so a line can move to another
+  project. The overview shows Log hours once there's a project; a
+  company's Hours tab once it has one.
+- A new company opens its page after Save (its projects come next); the
+  other forms close back to where they were opened. Leaving a changed form
+  asks "Discard changes?".
+- The overview lists companies in the order they were added; a project
+  that costs nothing yet says "No hours yet" (and isn't "paid in full").
+  "Add company" and, until the overview has a chart, "Add chart" stand
+  side by side under the cards.
+- A company's page FAB follows its tab: Add project, Log hours, Add
+  payment. It opens on Hours under `…/:companyId/hours/…` and on Payments
+  under `…/:companyId/payments/…`, so closing a form leads back there. A
+  project's page is under its company's (`…/:companyId/projects/:id`), so
+  back leads to the company; it finds the project by its own id.
+- Deleting from a company's or a project's page leaves for the overview
+  or the company's page first, then deletes (like the stock page).
+  Deleting a project names its lines of hours and, when it had money,
+  says the company's payments then fill its other projects.
+- The payment form lists each project the payment reaches, what it pays
+  and what's left after ("now paid in full"), and what's paid ahead; an
+  edited payment shows what it pays without its old amount.
+- Projects' charts: Earned and paid draws running totals as steps (on
+  each day something changes, the day before's total and the day's), from
+  the period's start (the day before the first event for All); per-month
+  bars have every month from the first with something (or the period's
+  start) to this month, empty ones at 0, with the period's total and a
+  month on average above (Earned and paid: what the period earned and was
+  paid); Hours by project (a ring and a list) has a period too; Per year
+  shows each year's earnings as a bar with its hours and payments. A fixed
+  price counts as earned on its start date (also in the overview's "this
+  month"). A project's "paid" over time is its part of its company's
+  payments on each day something changed, so it can go down when an older
+  project's price grows.
+- No version went up when Projects came: its stores were new (as with
+  Finances in step 8).
+- Projects' import names up to three new companies, projects and charts
+  ("1 company: AI4"; a chart "on the overview" or "on AI4's page"), the
+  months of the lines of hours and payments it adds ("91 lines of hours,
+  Mar 2025 – Nov 2026"), and up to three charts left out; more are only
+  counted. A project, line of hours or payment joins the company or
+  project of its uuid, here already or added with it; a chart its screen
+  (by its company's or project's uuid) when that screen lacks the kind.
+- The user's history file (`just_utilities_projects_import.json`, made
+  2026-11-30 from both sheets, version 3) was checked with a temporary
+  test against the payments sheet: 275 h, €18,750 earned, €11,000 paid,
+  Green Sites paid in full, Lead Your Way €1,000 left, €7,750 owed (Cogni
+  Train's €250 included); imported in the browser pane it shows the same.
 
 ## Architecture
 
@@ -825,17 +1001,27 @@ lib/
                         YahooChart, YahooException, FinanceCurrency,
                         Balance, Salary, FinancesSettings, FinanceChart (+
                         FinancesTab, FinanceChartKind), FinancesBackup (+
-                        FinancesData, FinancesImport); and the
+                        FinancesData, FinancesImport), Company, Project,
+                        HoursEntry, Payment, ProjectsSettings,
+                        ProjectsChart (+ ProjectsScope,
+                        ProjectsChartKind), ProjectsBackup (+
+                        ProjectsData, ProjectsImport, BackupProject, …);
+                        and the
                         calculations with their results: holdings.dart
                         (StockHolding, Portfolio, …), projection_math.dart,
                         earnings.dart, yearly_earnings.dart,
                         chart_series.dart, finances_math.dart
                         (FinanceConverter, SavingsMonth, SavingsTotal,
-                        SalaryTotal, FinancesFigures, …)
+                        SalaryTotal, FinancesFigures, …),
+                        projects_math.dart (fillInOrder, CompanyWork,
+                        CompanyStatus, ProjectStatus, PaymentEffect,
+                        ProjectsSeries, runningTotal, monthlyTotals,
+                        yearlyTotals, ProjectsFigures, …)
     repositories/       every repository: StocksRepository (the user's
                         Stocks data), PriceCache (what Stocks' refreshes
                         fetched), ExchangeRates (the latest ECB rates,
                         shared), FinancesRepository (the user's Finances
+                        data), ProjectsRepository (the user's Projects
                         data), HomeRepository (the home list), all on
                         AppDatabase; AppPreferences (the theme, on
                         shared_preferences)
@@ -855,9 +1041,15 @@ lib/
                         stocks_backup_section (StocksBackupSection),
                         finances_providers (balances, salaries, charts,
                         the totals' currency, financesFiguresProvider),
-                        finances_rates (FinancesRates), finance_actions
-                        (FinanceActions), finances_backup_section
-                        (FinancesBackupSection)
+                        finance_actions (FinanceActions),
+                        finances_backup_section (FinancesBackupSection),
+                        ecb_rates (EcbRates, ratesNeededProvider: the ECB
+                        rates for Finances and Projects),
+                        projects_providers (companies, projects, hours,
+                        payments, charts, the totals' currency,
+                        projectsFiguresProvider, projectsSeriesProvider),
+                        project_actions (ProjectActions),
+                        projects_backup_section (ProjectsBackupSection)
     services/
       database/         all that knows the database engine:
                         app_database.dart (the interface: AppDatabase;
@@ -885,7 +1077,8 @@ lib/
       prices/           yahoo_finance.dart (YahooFinance: search, chart),
                         frankfurter.dart (Frankfurter: ECB rates)
       routing/          app_routes.dart (every screen's route),
-                        stocks_routes.dart, finances_routes.dart
+                        stocks_routes.dart, finances_routes.dart,
+                        projects_routes.dart
     ui/
       screens/          every screen: home_screen (launcher grid, ⋮ Move
                         left / Move right / Remove from home, the dashed
@@ -894,7 +1087,12 @@ lib/
                         stock_screen, add_stock_screen,
                         purchase_form_screen, projection_form_screen,
                         finances_screen (Savings and Salary tabs),
-                        balance_form_screen, salary_form_screen
+                        balance_form_screen, salary_form_screen,
+                        projects_screen (overview), company_screen
+                        (Projects, Hours and Payments tabs; CompanyTab),
+                        project_screen, company_form_screen,
+                        project_form_screen, hours_form_screen,
+                        payment_form_screen
       widgets/
         shared/         widgets of more than one screen:
                         CenteredListView, EmptyState, confirmDelete /
@@ -903,17 +1101,25 @@ lib/
                         ChartsEditor (+ pickChart: the Edit mode),
                         ChartsSection (Stocks' charts), ProjectionsCard,
                         DateLineChart (+ ChartLegend, ChartMessage),
-                        EmptyChartMessage, YearBar and the Stocks chart
-                        widgets (value, purchase, yearly earnings,
-                        allocation, projections); MonthField,
-                        CurrencySwitch (the Finances forms)
+                        EmptyChartMessage, YearBar, YearRow,
+                        MonthBarChart, PeriodLine, CurrencyChip,
+                        RatesNote, and the Stocks chart widgets (value,
+                        purchase, yearly earnings, allocation,
+                        projections); MonthField, CurrencySwitch (the
+                        Finances and Projects forms), DateField; and
+                        Projects': PaidBar, RowMenu (⋮ Edit / Delete),
+                        HoursList (lines of hours by month),
+                        ProjectsChartsSection (+ AddProjectsChartButton),
+                        the Projects charts, projects_deletes.dart (the
+                        delete questions)
         settings_screen/  BackupCard
         stocks_screen/  OverallCard, StockCard
         stock_screen/   PurchaseRow
-        finances_screen/  CurrencyChip, SavingsCard, SalaryCard,
-                        BalanceRow / SalaryRow, FinanceChartsSection, the
-                        savings and salary charts, MonthBarChart,
-                        PeriodLine, FinanceYearRow
+        finances_screen/  SavingsCard, SalaryCard, BalanceRow /
+                        SalaryRow, FinanceChartsSection, the savings and
+                        salary charts
+        projects_screen/  ProjectsTotalsCard, CompanyCard
+        company_screen/  ProjectRow, PaymentsList
       theme/            app_theme.dart: buildAppTheme, AppPalette,
                         FinanceColors (gain / loss ThemeExtension)
 tool/app_icon/          icon generator (a test, so dart:ui can draw)
@@ -1023,10 +1229,10 @@ quote, history and splits in one transaction; `forget(symbol)` drops them).
 
 `fxRates` (key `latest`): `{date, perEuro: {code: rate}, fetchedAt}`, the
 latest ECB rates (`ExchangeRates`, `fxRatesProvider`), shared by Stocks'
-overall and Finances' totals. They can be fetched again, so they aren't in
-a backup, and removing a utility keeps them. `PriceRefresher` saves them
-when a stock isn't in €, `FinancesRates` when an amount isn't in the
-totals' currency.
+overall, Finances' totals and Projects' totals. They can be fetched again,
+so they aren't in a backup, and removing a utility keeps them.
+`PriceRefresher` saves them when a stock isn't in €, `EcbRates` when
+Finances or Projects needs them (`ratesNeededProvider`).
 
 ### Finances data
 
@@ -1060,6 +1266,49 @@ the shared `ChartsEditor`. Routes (nested under `/finances`):
 `balances/new`, `balances/:balanceId`, `salaries/new`,
 `salaries/:salaryId`; ids that aren't numbers show "Page not found", ids
 that aren't there "This balance / salary isn't here".
+
+### Projects data
+
+`ProjectsRepository.deleteAll` (Remove from home) empties Projects'
+stores:
+
+- `companies` (int key): `{uuid, name, currency: 'SEK' | 'EUR'}`, in the
+  order they were added.
+- `projects` (int key): `{uuid, companyId, name, start: 'yyyy-MM-dd',
+  rate, fixedPrice}`, exactly one of `rate` (by the hour) and
+  `fixedPrice` set, the other null; in the company's currency.
+- `hours` (int key): `{uuid, projectId, date, hours, task}`, sorted by
+  date, then key; what a line costs is never stored (hours × the
+  project's rate, so a new rate re-prices them all).
+- `payments` (int key): `{uuid, companyId, date, amount}`, sorted by date.
+- `projectsCharts` (string key `overview`, `company:<id>` or
+  `project:<id>`): `{charts: [{uuid, kind, period}]}`
+  (`ProjectsChartKind` / `ChartPeriod` names), a screen's charts in order.
+- `projectsSettings` (key `settings`): `{currency}`, the totals' currency
+  once picked on the chip.
+
+`deleteProject` deletes the project's hours and its page's charts in the
+same transaction; `deleteCompany` its projects (so), payments and page's
+charts. Nothing about payments is stored per project:
+`CompanyWork.statusOn(date)` (`models/projects_math.dart`) works out each
+project's price by then (hours × rate, or the fixed price once started)
+and fills the prices in start order with the company's payments up to
+then (`fillInOrder`), giving `CompanyStatus` / `ProjectStatus` (price,
+paid, left, `paidInFull`; owed and `ahead`). `projectsFiguresProvider`
+gives `ProjectsFigures`: every company's work and status today, and the
+overview's totals and chart series in the totals' currency (null while a
+rate is missing); `projectsSeriesProvider(scope)` a screen's
+`ProjectsSeries` (hours, earned and paid as dated amounts). Checked in
+`test/projects/projects_math_test.dart` with made-up figures (the user's
+own were checked once against the sheets: see Implementation choices).
+Changes go through `ProjectActions` (`projectActionsProvider`). Routes
+(nested under `/projects`): `hours/new`, `companies/new`,
+`companies/:companyId` (+ `edit`, `projects/new`, `hours/new`,
+`hours/:entryId`, `payments/new`, `payments/:paymentId`) and
+`companies/:companyId/projects/:projectId` (+ `edit`, `hours/new`,
+`hours/:entryId`); ids that aren't numbers show "Page not found", ids
+that aren't there "This company / project / payment isn't here" or
+"These hours aren't here".
 
 ### Prices
 
@@ -1177,7 +1426,13 @@ keeps it (`BackupRecord`: key and value):
     "balances": [{"key": 1, "value": {"uuid": "…", "month": "2026-05", "amount": 70000, "currency": "SEK", "otherSavings": 3000, "oneOff": false, "note": ""}}],
     "salaries": [{"key": 1, "value": {"uuid": "…", "month": "2026-05", "net": 32000, "gross": 44000, "currency": "SEK"}}],
     "financesCharts": [{"key": "savings", "value": {"charts": [{"uuid": "…", "kind": "savingsPerMonth", "period": "year1"}]}}],
-    "financesSettings": [{"key": "settings", "value": {"currency": "SEK"}}]
+    "financesSettings": [{"key": "settings", "value": {"currency": "SEK"}}],
+    "companies": [{"key": 1, "value": {"uuid": "…", "name": "Acme", "currency": "EUR"}}],
+    "projects": [{"key": 1, "value": {"uuid": "…", "companyId": 1, "name": "App", "start": "2026-02-01", "rate": 60, "fixedPrice": null}}],
+    "hours": [{"key": 1, "value": {"uuid": "…", "projectId": 1, "date": "2026-02-03", "hours": 1.5, "task": "Sign-in screen"}}],
+    "payments": [{"key": 1, "value": {"uuid": "…", "companyId": 1, "date": "2026-03-01", "amount": 3000}}],
+    "projectsCharts": [{"key": "company:1", "value": {"charts": [{"uuid": "…", "kind": "paidPerMonth", "period": "all"}]}}],
+    "projectsSettings": [{"key": "settings", "value": {"currency": "EUR"}}]
   }
 }
 ```
@@ -1195,7 +1450,11 @@ keeps it (`BackupRecord`: key and value):
   `fromStores`, `FinancesImport.plan`; writes:
   `FinancesRepository.data()` / `importBackup(plan)`); a tab's charts are
   the record keyed by the tab, and `settings` is null until the chip is
-  used.
+  used. Projects is `ProjectsBackupSection` (`models/projects_backup.dart`:
+  `ProjectsBackup.storesOf` / `fromStores`, each project, line of hours,
+  payment and chart naming its company or project by uuid,
+  `ProjectsImport.plan`; writes: `ProjectsRepository.data()` /
+  `importBackup(plan)`, which maps the uuids to this device's ids).
 - `BackupActions.export` builds the file from every section's stores and
   hands it to `BackupFiles` (`backupFilesProvider`: share_plus, or
   file_picker's Save dialog on Linux). `pickImport` → `read(bytes)`
@@ -1288,6 +1547,11 @@ files.
   April, no salary in April, no other savings; `balance(…, otherSavings:)`
   makes some); the user's own Finances figures stay out of the
   repository.
+- `test/support/projects_seed.dart` has made-up companies (Acme in EUR:
+  a fixed-price project, two hourly ones, two payments, €510 owed;
+  Nordic AB in SEK: one hourly project, 2,000 kr owed) and builders
+  (`company`, `hourly`, `fixed`, `hours`, `payment`); the user's own
+  Projects figures stay out of the repository.
 - `test/support/sheet_data.dart` has the user's 18 VUAA purchases;
   `test/support/fake_yahoo.dart` builds Yahoo-shaped chart responses and a
   recording `MockClient`; `test/stocks/fixtures/` has two real Yahoo

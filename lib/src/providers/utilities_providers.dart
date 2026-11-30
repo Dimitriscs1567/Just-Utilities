@@ -4,10 +4,12 @@ import 'package:material_ui/material_ui.dart';
 
 import '../models/utility.dart';
 import '../services/backup/backup_section.dart';
+import 'ecb_rates.dart';
 import 'finance_actions.dart';
 import 'finances_backup_section.dart';
-import 'finances_rates.dart';
 import 'price_refresh.dart';
+import 'project_actions.dart';
+import 'projects_backup_section.dart';
 import 'stock_actions.dart';
 import 'stocks_backup_section.dart';
 
@@ -31,30 +33,44 @@ final utilities = <Utility>[
     summary: financesSummary,
     deleteData: (ref) => ref.read(financeActionsProvider).deleteEverything(),
   ),
+  Utility(
+    id: 'projects',
+    name: 'Projects',
+    description: 'Hours, rates and payments',
+    icon: Icons.work_outline,
+    path: '/projects',
+    summary: projectsSummary,
+    deleteData: (ref) => ref.read(projectActionsProvider).deleteEverything(),
+  ),
 ];
 
 /// [utilities], for the screens (tests add made-up ones).
 final utilitiesProvider = Provider<List<Utility>>((ref) => utilities);
 
 /// Providers the utilities start with the app; they stay alive for the
-/// app's lifetime. Stocks fetches its prices once at every start; Finances
-/// fetches the ECB rates when it needs them.
+/// app's lifetime. Stocks fetches its prices once at every start; the ECB
+/// rates are fetched when Finances or Projects needs them.
 final startupProviders = <ProviderListenable<Object?>>[
   priceRefreshProvider,
-  financesRatesProvider,
+  ecbRatesProvider,
 ];
 
 /// Each utility's part of the backup (its stores), keyed by its utility's
 /// [Utility.id].
 final backupSectionsProvider = Provider<List<BackupSection>>(
-  (ref) => [StocksBackupSection(ref), FinancesBackupSection(ref)],
+  (ref) => [
+    StocksBackupSection(ref),
+    FinancesBackupSection(ref),
+    ProjectsBackupSection(ref),
+  ],
 );
 
 /// What a backup holds now, for Settings: "1 stock", "18 purchases",
-/// "82 balances". Null while it loads.
+/// "82 balances", "5 projects". Null while it loads.
 final backupSummaryProvider = Provider<List<String>?>((ref) {
   final stocks = ref.watch(stocksBackupSummaryProvider);
   final finances = ref.watch(financesBackupSummaryProvider);
-  if (stocks == null || finances == null) return null;
-  return [...stocks, ...finances];
+  final projects = ref.watch(projectsBackupSummaryProvider);
+  if (stocks == null || finances == null || projects == null) return null;
+  return [...stocks, ...finances, ...projects];
 });

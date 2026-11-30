@@ -10,9 +10,9 @@ import '../../../providers/formats_providers.dart';
 import '../../../providers/today_providers.dart';
 import '../../theme/app_theme.dart';
 import '../shared/date_line_chart.dart';
-import 'finance_year_row.dart';
-import 'month_bar_chart.dart';
-import 'period_line.dart';
+import '../shared/month_bar_chart.dart';
+import '../shared/period_line.dart';
+import '../shared/year_row.dart';
 
 /// The balance at the end of each month of the period.
 class BalanceOverTimeChart extends ConsumerWidget {
@@ -173,7 +173,7 @@ class SavingsPerYearChart extends ConsumerWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         for (final year in years)
-          FinanceYearRow(
+          YearRow(
             label: year.year == thisYear
                 ? '${year.year} so far'
                 : '${year.year}',
