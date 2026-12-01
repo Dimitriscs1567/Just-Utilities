@@ -72,7 +72,7 @@ Versions resolved on 2026-11-28 (Flutter 3.50.1, Dart 3.14.0):
 | Package | Version | Notes |
 | --- | --- | --- |
 | material_ui | 1.11 | **Import `package:material_ui/material_ui.dart`, never `package:flutter/material.dart`.** Material moved out of the framework in Flutter 3.47; go_router already uses `material_ui`, and mixing both gives two different `ThemeData` types. Theme classes are the `…ThemeData` ones (`CardThemeData`, `InputDecorationThemeData`). Current APIs: radio tiles go inside a `RadioGroup` (their own `groupValue`/`onChanged` are deprecated), `DropdownButtonFormField(initialValue:)`, and `ReorderableListView(onReorderItem:)`, whose target index already allows for the moved item (`onReorder` is deprecated). |
-| flutter_riverpod | 3.5 | No code generation. `Notifier`/`NotifierProvider`; values loaded before `runApp` are provided with `overrideWithValue`. **Providers nobody listens to are paused**, and `container.read(p.future)` doesn't listen, so a stream provider read that way never gets a value: listen first (see `value()` in `test/stocks/price_refresh_test.dart`). Less common types (`ProviderListenable`) come from `package:flutter_riverpod/misc.dart`. `ref.mounted` after awaits in notifiers. A `Provider` notifies only when its new value `!=` the old one, so `ref.invalidateSelf()` / `ref.invalidate` are cheap when nothing changed. Family keys need value equality (`ChartScope` overrides `==`; records have it). |
+| flutter_riverpod | 3.5 | No code generation. `Notifier`/`NotifierProvider`; values loaded before `runApp` are provided with `overrideWithValue`. **Providers nobody listens to are paused**, and `container.read(p.future)` doesn't listen, so a stream provider read that way never gets a value: listen first (see `value()` in `test/stocks/price_refresh_test.dart`). Less common types (`ProviderListenable`) come from `package:flutter_riverpod/misc.dart`. `ref.mounted` after awaits in notifiers. A `Provider` notifies only when its new value `!=` the old one, so `ref.invalidateSelf()` / `ref.invalidate` are cheap when nothing changed. Family keys need value equality (`ChartScope` overrides `==`; records have it). **A provider that throws is retried by itself** (up to 10 times, with backoff): `retry: (_, _) => null` turns that off where a failure should show at once with "Try again" (`ecbRatesOnProvider`), which also leaves no retry timer pending in a widget test. |
 | go_router | 18.1 | Every screen is nested under `/` (see Routing). |
 | shared_preferences | 2.5 | `SharedPreferencesWithCache` with an allow-list of keys. Tests use `InMemorySharedPreferencesAsync` from `shared_preferences_platform_interface` (dev dependency). |
 | sembast / sembast_web | 3.10 / 2.4 | `sembast_io` on native, `sembast_web` (IndexedDB) on web, picked by a conditional import on `dart.library.js_interop` (`services/database/`). **Only `services/database/` imports sembast**: everything else uses its `AppDatabase` interface. Tests open in-memory databases with `MemoryDatabases` (sembast's memory factory). A deleted int key can be handed to the next new record, so delete dependent records in the same transaction. |
@@ -166,6 +166,24 @@ Widget test gotchas:
 - The project form's text fields are Name and the rate (or price); the
   hours form's are Hours and What you worked on; the payment form has
   one, the amount.
+- Rent's tests open it with `home: ['rent']` and a `location`, seeded by
+  `seedRent()` (`test/support/rent_seed.dart`, in a new database:
+  Apartment is rent 1, Studio 2; Apartment's payments are 1–3, the 800 €
+  one is 3), with `ecb()` (`test/rent/rent_ui_test.dart`) answering
+  today's rates with 11 kr a euro and a date's with 11.25 (from 27 Nov
+  2026). The rent form's text fields are Name and the rent; the change
+  and payment forms have one, the amount. Its forms close with a
+  `CloseButton`, which `tester.pageBack()` doesn't find: tap
+  `find.byType(CloseButton)`. The app bar's ⋮ is "Rent options", the Rent
+  tab's first row's "First month options".
+
+Frankfurter (`services/prices/frankfurter.dart`, checked 2026-12-01):
+- `GET https://api.frankfurter.dev/v1/latest?base=EUR` gives the latest
+  ECB rates; `GET /v1/<yyyy-MM-dd>?base=EUR` a date's, which are the
+  last working day's on or before it: a Saturday gives Friday's, 25 Dec
+  gives 24 Dec, a day whose rates aren't out yet (before about 16:00 CET)
+  or a future one the latest. Both answer `{"amount", "base", "date",
+  "rates"}`, and `date` says which day the rates are from.
 
 Yahoo Finance (`services/prices/yahoo_finance.dart`):
 - `GET /v8/finance/chart/{symbol}?period1&period2&interval=1d&events=split`
@@ -404,7 +422,8 @@ with 18 monthly VUAA purchases from 2025-06-30 was the model)
   as on the database. The user's answers: a backup carries **the user's
   data only, as before** (Stocks' stocks, purchases, charts, projections;
   Finances' balances, salaries, charts, currency of the totals; not the
-  fetched prices and ECB rates, nor the home list), and **files from
+  fetched prices and ECB rates, nor the home list; since then Projects'
+  and Rent's parts too), and **files from
   before** (versions 1 and 2, laid out per utility, like the Finances
   history file made from the sheets) **are refused**, not converted: "Can't
   import this file", with a new backup to be made from an up-to-date app.
@@ -612,6 +631,75 @@ Payments.xlsx`, each project's price, paid and remaining; all in €)
 - Problems found in the sheets (told to the user): Green Sites has no
   hours, Cogni Train isn't in the payments sheet, the payments have no
   dates, and neither sheet names the companies.
+
+**Rent utility** (the fourth utility; asked and agreed 2026-12-01)
+- The user's request: "one more utility called Rent. Very simple." A
+  **rent** has a name, a **first month** and a rent a month in **EUR or
+  SEK**; **payments** can be in either currency, and one in the rent's
+  other currency is **saved converted into the rent's currency at that
+  date's rate** (the ECB's); payments **cover the months oldest first,
+  like Projects**; an **optional end**, else a **new month shows on the
+  1st**; after two months away, **both months are there on opening**; the
+  rent can **change from a month forward**.
+- The user's answers, one question at a time: payments in **EUR or SEK**
+  (the same SEK | EUR switch; not chosen: any ECB currency); **a totals
+  card with a chip** like Projects, other rents at today's ECB rate (not
+  chosen, though recommended: no totals); **charts with Add chart** like
+  the other utilities (not chosen, though recommended: none), and **all
+  four kinds**: Rent and paid (running totals; the gap is what's unpaid),
+  Paid per month, Per year (each year's rent and payments), Rent per
+  month; the end is a **last month**, charged in full (not chosen: a date
+  with the last month charged by days).
+- **Layout B** of three ("Tabs"; not chosen: A, one page with the rent,
+  charts, months and payments; C, a year grid of month tiles), confirmed
+  with the confirmation mockup unchanged (2026-12-01):
+  - **Overview**: the totals card (Unpaid; rent and paid so far, and
+    what's paid ahead; this month's rent due) in the chip's currency, the
+    "Converted at the ECB rate of …" line when needed, a card per rent
+    (what's unpaid, a paid bar, "145 471 kr of 155 600 kr paid · until Feb
+    2027", its unpaid months newest first with what's left of each, and
+    "Paid in full: Sep 2025 – Oct 2026" on one grey line), "Add rent" and
+    "Add chart", the charts, and a floating "Add payment".
+  - **A rent's page has three tabs**: **Months** (Unpaid, "9 800 kr a
+    month · since Sep 2025", a paid bar, the charts, every month newest
+    first with its rent or "9 471 kr of 9 800 kr paid" and what's left or
+    "Paid"), **Payments** (by month with each month's total; a converted
+    payment reads "850 € = 9 471 kr", "27 Oct 2026 · ECB 1 € = 11.142 kr")
+    and **Rent** ("Rent per month": from each change on, newest first, and
+    the first month's; button **Change rent**). The app bar's ⋮ has Edit
+    rent and Delete rent. Months and Payments' button is Add payment.
+  - **Forms**: Add payment (rent, date, SEK | EUR, amount, "= 9 807 kr at
+    the ECB rate of 30 Nov 2026: 1 € = 11.208 kr", and what it pays oldest
+    month first: "November 2026: 329 kr · now paid in full", "December
+    2026: 9 478 kr · 322 kr left"); Add rent (name, SEK | EUR, rent per
+    month, first month, "Last month (optional)" with "Leave it empty while
+    the rent goes on: a new month comes on each 1st.", "Its currency can't
+    change once it has payments."); Change rent (from, rent per month,
+    "From January 2027 on: 10 100 kr a month instead of 9 800 kr."; a
+    month with a change already says so).
+  - "Delete Apartment? This deletes its 16 payments and 1 rent change from
+    this device. It can't be undone."; the home tile is a **key**,
+    "Monthly rent and payments".
+- The rules shown with the mockup (confirmed with it): **months are
+  worked out from the rent, not stored**, each due from its 1st, so the
+  months that came while the app was closed are there at once and a new
+  one appears on its 1st even while it's open; payments add up and **fill
+  the months oldest first**, each up to its rent, money beyond the months
+  due so far is **paid ahead** and pays the next months as they come, and
+  a payment can be dated before the first month but not in the future; a
+  payment in the other currency is converted at **the ECB rate of its
+  date** (on a weekend, a holiday, or before the day's rates are out at
+  about 16:00 CET, the last rate before it) and **saved with it**;
+  changing its date, currency, amount or rent converts it again;
+  **without a connection Save waits** for the rate ("Try again"); a
+  change sets the rent **from a month on until the next change, one a
+  month**, the first month's rent being the rent's own (Edit rent); **a
+  rent's currency can't change once it has payments**; totals at today's
+  ECB rate as in Projects; Add payment on the overview starts on **the
+  rent of the latest payment, in its currency**; every row has a ⋮ with
+  Edit and Delete, deleting asks first, and deleting a rent deletes its
+  payments and changes; backups carry Rent; Remove from home deletes it
+  all.
 
 **Open points**: none.
 
@@ -981,6 +1069,83 @@ Named to the user; ask before changing the *behavior* they describe.
   test against the payments sheet: 275 h, €18,750 earned, €11,000 paid,
   Green Sites paid in full, Lead Your Way €1,000 left, €7,750 owed (Cogni
   Train's €250 included); imported in the browser pane it shows the same.
+- Rent's tile is a key (`Icons.key_outlined`), "Monthly rent and
+  payments". No version went up when Rent came: its stores were new (as
+  with Finances and Projects).
+- A payment in its rent's other currency keeps its `conversion`
+  (`RentConversion`): the amount in the rent's currency to the cent, the
+  rate (the rent's currency per one of the payment's, through the euro)
+  and the ECB day of the rate; one in the rent's currency has none. The
+  rate is fetched in the form (`ecbRatesOnProvider`: Frankfurter's rates
+  of the payment's date, not stored, not retried by itself) and shown as
+  "= 9 807 kr at the ECB rate of 30 Nov 2026: 1 € = 11.208 kr"; lists
+  show "ECB 1 € = 11.208 kr", with the rate's day when it isn't the
+  payment's ("… of 27 Nov"). An edited payment keeps its saved rate while
+  its date, currency and its rent's currency stay (a new amount is
+  converted at it: no request); otherwise it's fetched for the new date.
+  When the rate can't be fetched the form says why with "Try again", and
+  Save does nothing.
+- A new payment starts in the currency of its rent's latest payment (else
+  the rent's); picking another rent in its dropdown doesn't change the
+  currency. Its date can't be in the future; it can be before the rent's
+  first month (it's paid ahead).
+- Until the chip is used, Rent's totals are in the currency of the rent
+  with the latest payment (else the first rent's, else EUR); the pick is
+  kept in the database (`rentSettings`). `ratesNeededProvider` includes
+  Rent (a rent not in the totals' currency).
+- A rent's first month can be in the future (it "Starts Jan 2027"; its
+  card says what it costs from then), and starts on this month in the
+  form; its last month and a change's month can be any later month (the
+  pickers reach 50 years ahead). The first month can't move to or past
+  its first change, nor past its last month; the last month's picker
+  starts at the first month. A change's month is after the first month and
+  not after the last (a one-month rent can't change: edit the rent); a new
+  change starts on next month. A month with a change says so ("January
+  2027 has a change already; edit that one instead.") and Save waits. A
+  change dated on or before the first month (only an import could bring
+  one) doesn't count, and the import leaves such ones out.
+- Money paid beyond everything due is "paid ahead" until the last month
+  has come, "overpaid" after (the rent card and the Months tab); "X of Y
+  paid" counts only what's due (`paidOfDue`).
+- The overview's rent card names up to three unpaid months, newest first,
+  then "2 more months unpaid, since Jan 2026"; the paid-off months (always
+  the oldest, as payments fill them first) are one range, "Paid in full:
+  Sep 2026 – Nov 2026".
+- The Months tab is the card, then the charts ("Add chart" until there's
+  one), then the months, one card a year headed by the year and its rent,
+  as Stocks and Finances put a card, charts, then the list.
+- The Rent tab's first row (the first month's rent) has a ⋮ with Edit
+  only, which opens Edit rent; changes after the last month say "After
+  the last month". Edit rent's rent field says "From the first month until
+  <first change>, when it changes" when there's a change.
+- Rent's charts: Rent and paid draws the running totals (rent amber, paid
+  indigo) as Projects' Earned and paid does; Paid per month and Rent per
+  month are the shared `MoneyPerMonthChart` (which moved out of Projects'
+  charts); Per year is each year's rent as a bar, with what was paid in it
+  ("2026 so far" outlined).
+- Rent's forms have Save at the bottom, like the app's other forms (the
+  mockup drew it in the app bar). A new rent opens its page after Save;
+  the other forms close back to where they were opened. A rent's page
+  keeps its tab under a form; opened directly, it opens on Payments under
+  `…/:rentId/payments/…` and on Rent under `…/:rentId/changes/…`.
+- Rent's import names up to three new rents and charts, the months of the
+  rent changes and payments it adds ("7 payments, Jul 2026 – Nov 2026"),
+  and what it leaves out: a change for a month its rent has another for
+  here (or not after the rent's first month here), a rent's payments and
+  changes when the rent is in another currency here than in the backup
+  ("Studio's 4 payments, as it's in SEK on this device and in EUR in the
+  backup."), and charts whose screen shows their kind. Reading is strict:
+  a last month before the first, a change not after its rent's first
+  month or in a month that has another, a payment converted though it's
+  in its rent's currency (or not though it isn't) make the file damaged.
+- Shared now (a second utility needed them): `fillInOrder`
+  (`models/shared/fill_in_order.dart`), `DatedAmount`, `runningTotal`,
+  `monthlyTotals`, `totalFrom` (`models/shared/dated_amounts.dart`),
+  `MoneyPerMonthChart` and `chartMonths`
+  (`ui/widgets/shared/money_per_month_chart.dart`). `MonthField` got a
+  `label`, an earliest month (`first`), `helperText` and an optional month
+  (`onCleared`, `emptyText`: a ✕ empties it); `CurrencySwitch` can be
+  locked (`enabled`); `RowMenu`'s Delete is optional.
 
 ## Architecture
 
@@ -998,10 +1163,14 @@ lib/
     models/             every model, one per file, and the calculations
                         with their results, in a folder per utility:
       shared/           LocalDate, YearMonth, ChartPeriod, FxRates (+
-                        toEuro, convertMoney), FinanceCurrency (Finances'
-                        and Projects' SEK | EUR), Utility (+ its home
-                        order), BackupFile (+ BackupException),
-                        backup_json.dart (strict reading of a part)
+                        toEuro, convertMoney), FinanceCurrency (Finances',
+                        Projects' and Rent's SEK | EUR), Utility (+ its
+                        home order), BackupFile (+ BackupException),
+                        backup_json.dart (strict reading of a part),
+                        fill_in_order.dart (fillInOrder: Projects' and
+                        Rent's payments), dated_amounts.dart
+                        (DatedAmount, runningTotal, monthlyTotals,
+                        totalFrom: their charts)
       stocks/           Stock, Purchase, Quote, Split, PriceHistory,
                         Projection (+ GrowthMethod), ChartSpec (+
                         ChartScope, ChartKind), StocksBackup (+
@@ -1020,10 +1189,16 @@ lib/
                         ProjectsSettings, ProjectsChart (+ ProjectsScope,
                         ProjectsChartKind), ProjectsBackup (+
                         ProjectsData, ProjectsImport, BackupProject, …);
-                        projects_math.dart (fillInOrder, CompanyWork,
-                        CompanyStatus, ProjectStatus, PaymentEffect,
-                        ProjectsSeries, runningTotal, monthlyTotals,
+                        projects_math.dart (CompanyWork, CompanyStatus,
+                        ProjectStatus, PaymentEffect, ProjectsSeries,
                         yearlyTotals, ProjectsFigures, …)
+      rent/             Rent, RentChange, RentPayment (+ RentConversion),
+                        RentSettings, RentChart (+ RentScope,
+                        RentChartKind), RentBackup (+ RentData,
+                        RentImport, BackupRentChange, …); rent_math.dart
+                        (RentWork, RentStatus, MonthStatus,
+                        RentPaymentEffect, RentSeries, rentYears,
+                        RentTotals, RentFigures, rentsWork)
     repositories/       every repository, on AppDatabase (AppPreferences
                         on shared_preferences):
       shared/           HomeRepository (the home list), ExchangeRates
@@ -1033,6 +1208,7 @@ lib/
                         PriceCache (what Stocks' refreshes fetched)
       finances/         FinancesRepository (the user's Finances data)
       projects/         ProjectsRepository (the user's Projects data)
+      rent/             RentRepository (the user's Rent data)
     providers/          every provider, notifier and action class:
       shared/           database_provider, preferences_providers (theme
                         mode), formats_providers, today_providers,
@@ -1043,9 +1219,10 @@ lib/
                         (HomeUtilities), backup_providers (BackupActions,
                         PendingImport, backupFilesProvider),
                         exchange_rates_providers (exchangeRatesProvider,
-                        frankfurterProvider, fxRatesProvider), ecb_rates
+                        frankfurterProvider, fxRatesProvider,
+                        ecbRatesOnProvider: a date's rates), ecb_rates
                         (EcbRates, ratesNeededProvider: the ECB rates for
-                        Finances and Projects)
+                        Finances, Projects and Rent)
       stocks/           stocks_providers, price_refresh (PriceRefresher),
                         stock_actions (StockActions),
                         stocks_backup_section (StocksBackupSection)
@@ -1058,6 +1235,10 @@ lib/
                         projectsFiguresProvider, projectsSeriesProvider),
                         project_actions (ProjectActions),
                         projects_backup_section (ProjectsBackupSection)
+      rent/             rent_providers (rents, changes, payments, charts,
+                        the totals' currency, rentFiguresProvider,
+                        rentSeriesProvider), rent_actions (RentActions),
+                        rent_backup_section (RentBackupSection)
     services/
       database/         all that knows the database engine:
                         app_database.dart (the interface: AppDatabase;
@@ -1083,10 +1264,11 @@ lib/
                         (BackupSection / SectionImport: a utility's
                         stores)
       prices/           yahoo_finance.dart (YahooFinance: search, chart),
-                        frankfurter.dart (Frankfurter: ECB rates)
+                        frankfurter.dart (Frankfurter: the latest ECB
+                        rates, and a date's)
       routing/          app_routes.dart (every screen's route),
                         stocks_routes.dart, finances_routes.dart,
-                        projects_routes.dart
+                        projects_routes.dart, rent_routes.dart
     ui/
       screens/          every screen: home_screen (launcher grid, ⋮ Move
                         left / Move right / Remove from home, the dashed
@@ -1100,7 +1282,10 @@ lib/
                         (Projects, Hours and Payments tabs; CompanyTab),
                         project_screen, company_form_screen,
                         project_form_screen, hours_form_screen,
-                        payment_form_screen
+                        payment_form_screen, rents_screen (Rent's
+                        overview), rent_screen (Months, Payments and Rent
+                        tabs; RentTab), rent_form_screen,
+                        rent_change_form_screen, rent_payment_form_screen
       widgets/
         shared/         widgets of more than one screen:
                         CenteredListView, EmptyState, confirmDelete /
@@ -1114,12 +1299,15 @@ lib/
                         RatesNote, and the Stocks chart widgets (value,
                         purchase, yearly earnings, allocation,
                         projections); MonthField, CurrencySwitch (the
-                        Finances and Projects forms), DateField; and
-                        Projects': PaidBar, RowMenu (⋮ Edit / Delete),
-                        HoursList (lines of hours by month),
+                        Finances, Projects and Rent forms), DateField;
+                        Projects' and Rent's: PaidBar, RowMenu (⋮ Edit /
+                        Delete), MoneyPerMonthChart (+ chartMonths);
+                        Projects': HoursList (lines of hours by month),
                         ProjectsChartsSection (+ AddProjectsChartButton),
                         the Projects charts, projects_deletes.dart (the
-                        delete questions)
+                        delete questions); Rent's: RentChartsSection (+
+                        AddRentChartButton), rent_charts.dart
+                        (RentAndPaidChart, RentPerYearChart)
         settings_screen/  BackupCard
         stocks_screen/  OverallCard, StockCard
         stock_screen/   PurchaseRow
@@ -1128,6 +1316,10 @@ lib/
                         salary charts
         projects_screen/  ProjectsTotalsCard, CompanyCard
         company_screen/  ProjectRow, PaymentsList
+        rents_screen/   RentTotalsCard, RentCard
+        rent_screen/    RentMonthsList, RentPaymentsList,
+                        RentChangesCard, rent_deletes.dart (the delete
+                        questions, paymentAmount)
       theme/            app_theme.dart: buildAppTheme, AppPalette,
                         FinanceColors (gain / loss ThemeExtension)
 tool/app_icon/          icon generator (a test, so dart:ui can draw)
@@ -1139,8 +1331,8 @@ web_dev_config.yaml     dev server proxy for /yahoo/
 ### Where things go
 
 - `models/`, `repositories/` and `providers/` each have a folder per
-  utility (`stocks/`, `finances/`, `projects/`) for what only that utility
-  uses, and `shared/` for what more than one utility or the app itself
+  utility (`stocks/`, `finances/`, `projects/`, `rent/`) for what only
+  that utility uses, and `shared/` for what more than one utility or the app itself
   uses (dates, months, chart periods, the ECB rates, the SEK | EUR
   currency, home, backup, preferences, the router, the list of
   utilities). A file moves to `shared/` once a second utility needs it; a
@@ -1168,15 +1360,16 @@ web_dev_config.yaml     dev server proxy for /yahoo/
   `shared/` imports no utility's, except
   `providers/shared/utilities_providers.dart` (every utility's entry,
   start-up providers and backup part) and `providers/shared/ecb_rates.dart`
-  (whether Finances or Projects needs the rates).
+  (whether Finances, Projects or Rent needs the rates).
 
 ### Database
 
 One database, `just_utilities.db` (app support directory; IndexedDB on
 web), at `schemaVersion` (stored with it): the newest migration's
-version, now 3, which backups share. Its collections are `home` (see Home), Stocks' (see
-Stocks data), Finances' (see Finances data) and the shared `fxRates` (see
-Exchange rates). The stored JSON is the on-device format, read and written
+version, now 3, which backups share. Its collections are `home` (see
+Home), Stocks' (see Stocks data), Finances' (see Finances data),
+Projects' (see Projects data), Rent's (see Rent data) and the shared
+`fxRates` (see Exchange rates). The stored JSON is the on-device format, read and written
 only through the models. Repositories see it as `AppDatabase`
 (`services/database/app_database.dart`): named collections
 (`Collection<int>` or `Collection<String>`) of JSON records, with `get`,
@@ -1249,10 +1442,12 @@ quote, history and splits in one transaction; `forget(symbol)` drops them).
 
 `fxRates` (key `latest`): `{date, perEuro: {code: rate}, fetchedAt}`, the
 latest ECB rates (`ExchangeRates`, `fxRatesProvider`), shared by Stocks'
-overall, Finances' totals and Projects' totals. They can be fetched again,
-so they aren't in a backup, and removing a utility keeps them.
+overall and Finances', Projects' and Rent's totals. They can be fetched
+again, so they aren't in a backup, and removing a utility keeps them.
 `PriceRefresher` saves them when a stock isn't in €, `EcbRates` when
-Finances or Projects needs them (`ratesNeededProvider`).
+Finances, Projects or Rent needs them (`ratesNeededProvider`). A date's
+rates (`ecbRatesOnProvider`, for a Rent payment in its rent's other
+currency) aren't stored: the payment keeps the rate it was converted at.
 
 ### Finances data
 
@@ -1329,6 +1524,49 @@ Changes go through `ProjectActions` (`projectActionsProvider`). Routes
 `hours/:entryId`); ids that aren't numbers show "Page not found", ids
 that aren't there "This company / project / payment isn't here" or
 "These hours aren't here".
+
+### Rent data
+
+`RentRepository.deleteAll` (Remove from home) empties Rent's stores:
+
+- `rents` (int key): `{uuid, name, currency: 'SEK' | 'EUR', firstMonth:
+  'yyyy-MM', lastMonth (null while it goes on), amount}`, in the order
+  they were added; `amount` is the rent a month from the first month
+  until its first change.
+- `rentChanges` (int key): `{uuid, rentId, month, amount}`, sorted by
+  month, then key: the rent from that month on, in the rent's currency;
+  one a month, after the first month.
+- `rentPayments` (int key): `{uuid, rentId, date, amount, currency,
+  converted, rate, rateDate}`, sorted by date. `converted` (to the cent),
+  `rate` (the rent's currency per one of the payment's) and `rateDate`
+  (the ECB day of the rate) are set exactly when `currency` isn't the
+  rent's, else null.
+- `rentCharts` (string key `overview` or `rent:<id>`): `{charts: [{uuid,
+  kind, period}]}` (`RentChartKind` / `ChartPeriod` names), a screen's
+  charts in order.
+- `rentSettings` (key `settings`): `{currency}`, the totals' currency once
+  picked on the chip.
+
+`deleteRent` deletes the rent's changes, payments and page's charts in
+the same transaction. Months aren't stored: `RentWork.monthsBy(date)`
+(`models/rent/rent_math.dart`) gives the months due by a day (the first
+month to that day's month, or the last month), `rentOf(month)` each
+month's rent (the latest change on or before it), and `statusOn(date)`
+fills the months oldest first with the rent's payments up to then (each
+in the rent's currency: `RentPayment.inRent`) through `fillInOrder`,
+giving `RentStatus` / `MonthStatus` (due, paid, unpaid, `ahead`,
+`paidInFull` months, `effectOf` a payment). `rentFiguresProvider` gives
+`RentFigures`: every rent's work and status today (`todayProvider`, so a
+new month appears on its 1st), and the overview's totals and chart series
+in the totals' currency (null while a rate is missing);
+`rentSeriesProvider(scope)` a screen's `RentSeries` (each month's rent on
+its 1st, payments on their days). Checked in `test/rent/rent_math_test.dart`
+with made-up figures. Changes go through `RentActions`
+(`rentActionsProvider`). Routes (nested under `/rent`): `new`,
+`payments/new` and `:rentId` (+ `edit`, `payments/new`,
+`payments/:paymentId`, `changes/new`, `changes/:changeId`); ids that
+aren't numbers show "Page not found", ids that aren't there "This rent /
+payment / change isn't here".
 
 ### Prices
 
@@ -1452,7 +1690,12 @@ keeps it (`BackupRecord`: key and value):
     "hours": [{"key": 1, "value": {"uuid": "…", "projectId": 1, "date": "2026-02-03", "hours": 1.5, "task": "Sign-in screen"}}],
     "payments": [{"key": 1, "value": {"uuid": "…", "companyId": 1, "date": "2026-03-01", "amount": 3000}}],
     "projectsCharts": [{"key": "company:1", "value": {"charts": [{"uuid": "…", "kind": "paidPerMonth", "period": "all"}]}}],
-    "projectsSettings": [{"key": "settings", "value": {"currency": "EUR"}}]
+    "projectsSettings": [{"key": "settings", "value": {"currency": "EUR"}}],
+    "rents": [{"key": 1, "value": {"uuid": "…", "name": "Apartment", "currency": "SEK", "firstMonth": "2026-08", "lastMonth": null, "amount": 9000}}],
+    "rentChanges": [{"key": 1, "value": {"uuid": "…", "rentId": 1, "month": "2026-10", "amount": 9500}}],
+    "rentPayments": [{"key": 3, "value": {"uuid": "…", "rentId": 1, "date": "2026-09-29", "amount": 800, "currency": "EUR", "converted": 9000, "rate": 11.25, "rateDate": "2026-09-29"}}],
+    "rentCharts": [{"key": "rent:1", "value": {"charts": [{"uuid": "…", "kind": "rentAndPaid", "period": "all"}]}}],
+    "rentSettings": [{"key": "settings", "value": {"currency": "SEK"}}]
   }
 }
 ```
@@ -1474,7 +1717,13 @@ keeps it (`BackupRecord`: key and value):
   `ProjectsBackup.storesOf` / `fromStores`, each project, line of hours,
   payment and chart naming its company or project by uuid,
   `ProjectsImport.plan`; writes: `ProjectsRepository.data()` /
-  `importBackup(plan)`, which maps the uuids to this device's ids).
+  `importBackup(plan)`, which maps the uuids to this device's ids). Rent
+  is `RentBackupSection` (`models/rent/rent_backup.dart`:
+  `RentBackup.storesOf` / `fromStores`, each change, payment and chart
+  naming its rent by uuid, `RentImport.plan` with what it leaves out:
+  `changesLeftOut` (`ChangeLeftOut`), `otherCurrency` (by rent uuid);
+  writes: `RentRepository.data()` / `importBackup(plan)`, which checks
+  the months and currencies again).
 - `BackupActions.export` builds the file from every section's stores and
   hands it to `BackupFiles` (`backupFilesProvider`: share_plus, or
   file_picker's Save dialog on Linux). `pickImport` → `read(bytes)`
@@ -1572,6 +1821,11 @@ files.
   Nordic AB in SEK: one hourly project, 2,000 kr owed) and builders
   (`company`, `hourly`, `fixed`, `hours`, `payment`); the user's own
   Projects figures stay out of the repository.
+- `test/support/rent_seed.dart` has made-up rents (Apartment in SEK from
+  Aug 2026, 9,000 kr then 9,500 kr from Oct, a payment of 800 € saved as
+  9,000 kr at 11.25, 10,000 kr unpaid on 28 Nov 2026; Studio in EUR, Sep
+  2026 – Feb 2027, 400 € paid ahead) and builders (`rent`, `rentChange`,
+  `rentPayment`).
 - `test/support/sheet_data.dart` has the user's 18 VUAA purchases;
   `test/support/fake_yahoo.dart` builds Yahoo-shaped chart responses and a
   recording `MockClient`; `test/stocks/fixtures/` has two real Yahoo

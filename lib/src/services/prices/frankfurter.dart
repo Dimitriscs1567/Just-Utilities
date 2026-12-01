@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:http/http.dart' as http;
 
 import '../../models/shared/fx_rates.dart';
+import '../../models/shared/local_date.dart';
 
 /// A failed rates request; [message] can be shown to the user.
 class FxException implements Exception {
@@ -22,16 +23,24 @@ class Frankfurter {
 
   final http.Client _client;
 
-  static final _latest = Uri.parse(
-    'https://api.frankfurter.dev/v1/latest?base=EUR',
-  );
+  static const _api = 'https://api.frankfurter.dev/v1';
+  static final _latest = Uri.parse('$_api/latest?base=EUR');
   static const _timeout = Duration(seconds: 15);
 
   /// The latest rates for every currency the ECB publishes.
-  Future<FxRates> latest({DateTime? now}) async {
+  Future<FxRates> latest({DateTime? now}) => _fetch(_latest, now);
+
+  /// The rates of [date]: the ECB's of that day, or of the last working day
+  /// before it when it has none (a weekend, a holiday, or a day whose rates
+  /// aren't out yet: the ECB publishes them at about 16:00 CET).
+  /// [FxRates.date] says which day they're from.
+  Future<FxRates> onDate(LocalDate date, {DateTime? now}) =>
+      _fetch(Uri.parse('$_api/$date?base=EUR'), now);
+
+  Future<FxRates> _fetch(Uri uri, DateTime? now) async {
     final http.Response response;
     try {
-      response = await _client.get(_latest).timeout(_timeout);
+      response = await _client.get(uri).timeout(_timeout);
     } on TimeoutException {
       throw const FxException("The ECB rates didn't arrive");
     } on Exception {

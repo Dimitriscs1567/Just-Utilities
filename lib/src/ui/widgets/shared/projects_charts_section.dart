@@ -7,6 +7,7 @@ import '../../../providers/projects/project_actions.dart';
 import '../../../providers/projects/projects_providers.dart';
 import 'charts_editor.dart';
 import 'date_line_chart.dart';
+import 'money_per_month_chart.dart';
 import 'projects_charts.dart';
 
 /// The kinds of chart [scope]'s screen can still add: those it can show,

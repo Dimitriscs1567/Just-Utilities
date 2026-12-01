@@ -98,11 +98,13 @@ void main() {
 
     await tapAndSettle(tester, find.text('Finances'));
     await tapAndSettle(tester, find.text('Projects'));
-    await tapAndSettle(tester, find.text('Add 2'));
+    await tapAndSettle(tester, find.text('Rent'));
+    await tapAndSettle(tester, find.text('Add 3'));
     expect(find.text('Finances'), findsOneWidget);
     expect(find.text('Projects'), findsOneWidget);
+    expect(find.text('Rent'), findsOneWidget);
     await tapAndSettle(tester, find.text('Add'));
-    expect(find.text('On home'), findsNWidgets(3));
+    expect(find.text('On home'), findsNWidgets(4));
     expect(find.text('Every utility is on home.'), findsOneWidget);
   });
 

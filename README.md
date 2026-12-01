@@ -118,6 +118,42 @@ the **hours** you work on them and the **payments** the company makes.
   Delete. Deleting a project deletes its hours; deleting a company deletes
   its projects, hours and payments (both ask first).
 
+### Rent
+
+Rents and what's paid for them, month by month.
+
+- A **rent** has a name, a currency (**EUR or SEK**), what it costs a
+  month, a **first month** and an optional **last month**. Each month is
+  due from its 1st: without a last month a new month comes on each 1st,
+  and months that came while the app was closed are all there when it
+  opens (months aren't stored; they're worked out from the rent).
+- **Change rent** sets a new rent from a month on, until the next change
+  (one a month; the first month's rent is the rent's own, under Edit
+  rent).
+- **Payments** are in EUR or SEK. One in the rent's other currency is
+  saved with what it came to in the rent's currency at the **ECB rate of
+  its date** (on a weekend, a holiday, or before the day's rates are out,
+  the last rate before it), so later rates don't move it; without a
+  connection it waits for the rate. A rent's payments **fill its months
+  oldest first**; money beyond the months due so far is **paid ahead** and
+  pays the next months as they come. The payment form shows what it comes
+  to and what it pays, month by month.
+- The **overview** has the totals (unpaid; rent and paid so far; this
+  month's rent) in one currency picked on the chip in the app bar, the
+  other converted at today's ECB rate; then a card per rent with what's
+  unpaid, its unpaid months, and its paid-off months on one grey line.
+  **Add payment** starts on the rent of your latest payment.
+- A **rent's page** has three tabs: **Months** (what's unpaid, its
+  charts, every month by year with what's left of it), **Payments** (by
+  month, each converted one with its rate) and **Rent** (what it costs a
+  month from each change on; **Change rent**).
+- Charts you pick, arrange and give a period, on the overview and a rent's
+  Months tab: rent and paid over time, paid per month, per year, rent per
+  month.
+- Every payment and rent change has a ⋮ menu with Edit and Delete.
+  Deleting a rent deletes its payments and changes (it asks first). A
+  rent's currency can't change once it has payments.
+
 ## Backup
 
 Settings → Backup has two rows:
@@ -125,20 +161,25 @@ Settings → Backup has two rows:
 - **Export backup** shares one JSON file with everything
   (`just_utilities_backup_<date>.json`): Stocks' stocks, purchases, charts
   and projections, Finances' balances, salaries, charts and currency of
-  the totals, and Projects' companies, projects, hours, payments, charts
-  and currency of the totals. The file holds those stores of the database record for
-  record, exactly as the database keeps them. It opens the share sheet
+  the totals, Projects' companies, projects, hours, payments, charts and
+  currency of the totals, and Rent's rents, rent changes, payments (with
+  their conversions), charts and currency of the totals. The file holds
+  those stores of the database record for record, exactly as the database
+  keeps them. It opens the share sheet
   (Drive, mail, Quick Share or AirDrop, Files, …); Linux, whose share sheet
   can't take files, opens a Save dialog, and a browser that can't share
   files downloads it. Prices aren't in the file: they're fetched again.
 - **Import backup** picks such a file and, before changing anything, says
   what it will add. It adds every purchase, chart, projection, balance,
-  salary, company, project, line of hours and payment whose id this device
-  doesn't have (stocks are matched by their symbol) and never removes or changes anything here: something edited
-  here keeps its edit, and something deleted here comes back if the backup
-  still has it. A chart is left out when its screen or tab already shows
-  that kind, and a balance or salary when this device has another one for
-  its month. The backup's currency of the totals is taken only when this
+  salary, company, project, line of hours, payment, rent and rent change
+  whose id this device doesn't have (stocks are matched by their symbol)
+  and never removes or changes anything here: something edited here keeps
+  its edit, and something deleted here comes back if the backup still has
+  it. A chart is left out when its screen or tab already shows that kind,
+  a balance or salary when this device has another one for its month, a
+  rent change when its rent has another for that month here, and a rent's
+  payments and changes when the rent is in another currency here than in
+  the backup. The backup's currency of the totals is taken only when this
   device hasn't picked one. A utility the import adds something to is put
   on home.
 
@@ -248,8 +289,8 @@ lib/src/repositories/            every repository (reads and writes data)
 lib/src/providers/               every Riverpod provider, notifier and
                                  action class
                                  (each of these three has a folder per
-                                 utility, stocks/, finances/ and
-                                 projects/, and shared/ for what more
+                                 utility, stocks/, finances/, projects/
+                                 and rent/, and shared/ for what more
                                  than one utility or the app uses)
 lib/src/services/database/       the database: the only folder that knows
                                  which engine it is (sembast)
@@ -257,7 +298,8 @@ lib/src/services/migrations/     the format changes, run on the database
                                  and on backups alike
 lib/src/services/backup/         backup files: reading, writing, sharing
 lib/src/services/prices/         Yahoo Finance and the ECB rates (Stocks'
-                                 overall, Finances' and Projects' totals)
+                                 overall, Finances', Projects' and Rent's
+                                 totals, and a Rent payment's date)
 lib/src/services/routing/        go_router routes
 lib/src/ui/screens/              every screen
 lib/src/ui/widgets/shared/       widgets used by more than one screen

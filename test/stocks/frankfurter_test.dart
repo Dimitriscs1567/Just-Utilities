@@ -34,6 +34,33 @@ void main() {
     expect(rates.fetchedAt, now);
   });
 
+  test(
+    "reads a date's rates, which may be from the working day before",
+    () async {
+      final client = RecordingClient(
+        (_) async => http.Response(
+          jsonEncode({
+            'amount': 1.0,
+            'base': 'EUR',
+            'date': '2026-11-27',
+            'rates': {'SEK': 11.208},
+          }),
+          200,
+        ),
+      );
+
+      final rates = await Frankfurter(client: client)
+          .onDate(LocalDate.parse('2026-11-28'));
+
+      expect(
+        client.requests.single.toString(),
+        'https://api.frankfurter.dev/v1/2026-11-28?base=EUR',
+      );
+      expect(rates.date, LocalDate.parse('2026-11-27'));
+      expect(rates.perEuro, {'SEK': 11.208});
+    },
+  );
+
   test('reports a failed request', () async {
     final client = RecordingClient((_) async => http.Response('', 503));
 

@@ -2,10 +2,12 @@ import 'dart:typed_data';
 
 import 'package:just_utilities/src/models/finances/finances_backup.dart';
 import 'package:just_utilities/src/models/projects/projects_backup.dart';
+import 'package:just_utilities/src/models/rent/rent_backup.dart';
 import 'package:just_utilities/src/models/shared/backup_file.dart';
 import 'package:just_utilities/src/models/stocks/stocks_backup.dart';
 import 'package:just_utilities/src/repositories/finances/finances_repository.dart';
 import 'package:just_utilities/src/repositories/projects/projects_repository.dart';
+import 'package:just_utilities/src/repositories/rent/rent_repository.dart';
 import 'package:just_utilities/src/repositories/stocks/stocks_repository.dart';
 import 'package:just_utilities/src/services/backup/backup_codec.dart';
 import 'package:just_utilities/src/services/database/app_database.dart';
@@ -23,6 +25,7 @@ Future<Map<String, List<BackupRecord>>> backupStores(
       ...StocksBackup.storesOf(await StocksRepository(db).data()),
       ...FinancesBackup.storesOf(await FinancesRepository(db).data()),
       ...ProjectsBackup.storesOf(await ProjectsRepository(db).data()),
+      ...RentBackup.storesOf(await RentRepository(db).data()),
     };
   } finally {
     await db.close();

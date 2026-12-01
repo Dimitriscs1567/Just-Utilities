@@ -4,6 +4,8 @@ import 'package:just_utilities/src/models/projects/hours_entry.dart';
 import 'package:just_utilities/src/models/projects/payment.dart';
 import 'package:just_utilities/src/models/projects/project.dart';
 import 'package:just_utilities/src/models/projects/projects_math.dart';
+import 'package:just_utilities/src/models/shared/dated_amounts.dart';
+import 'package:just_utilities/src/models/shared/fill_in_order.dart';
 import 'package:just_utilities/src/models/shared/finance_currency.dart';
 import 'package:just_utilities/src/models/shared/fx_rates.dart';
 import 'package:just_utilities/src/models/shared/local_date.dart';

@@ -4,15 +4,18 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../services/prices/frankfurter.dart';
 import '../finances/finances_providers.dart';
 import '../projects/projects_providers.dart';
+import '../rent/rent_providers.dart';
 import 'exchange_rates_providers.dart';
 
 /// Whether a utility shows something in a currency it isn't in, so it
 /// needs today's ECB rates: Finances (an amount not in its totals'
-/// currency) or Projects (a company not in its totals' currency).
+/// currency), Projects (a company not in its totals' currency) or Rent (a
+/// rent not in its totals' currency).
 final ratesNeededProvider = Provider<bool>(
   (ref) =>
       ref.watch(financesNeedRatesProvider) ||
-      ref.watch(projectsNeedRatesProvider),
+      ref.watch(projectsNeedRatesProvider) ||
+      ref.watch(rentNeedRatesProvider),
 );
 
 /// How fetching today's ECB rates went.

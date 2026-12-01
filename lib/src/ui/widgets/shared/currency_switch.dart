@@ -2,16 +2,19 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../models/shared/finance_currency.dart';
 
-/// SEK | EUR: the currency a form's amounts are in.
+/// SEK | EUR: the currency a form's amounts are in; it can't be changed
+/// while not [enabled].
 class CurrencySwitch extends StatelessWidget {
   const CurrencySwitch({
     required this.currency,
     required this.onChanged,
+    this.enabled = true,
     super.key,
   });
 
   final FinanceCurrency currency;
   final ValueChanged<FinanceCurrency> onChanged;
+  final bool enabled;
 
   @override
   Widget build(BuildContext context) => SegmentedButton<FinanceCurrency>(
@@ -21,6 +24,8 @@ class CurrencySwitch extends StatelessWidget {
         ButtonSegment(value: currency, label: Text(currency.code)),
     ],
     selected: {currency},
-    onSelectionChanged: (selected) => onChanged(selected.single),
+    onSelectionChanged: enabled
+        ? (selected) => onChanged(selected.single)
+        : null,
   );
 }

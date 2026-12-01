@@ -8,6 +8,8 @@ import '../finances/finance_actions.dart';
 import '../finances/finances_backup_section.dart';
 import '../projects/project_actions.dart';
 import '../projects/projects_backup_section.dart';
+import '../rent/rent_actions.dart';
+import '../rent/rent_backup_section.dart';
 import '../stocks/price_refresh.dart';
 import '../stocks/stock_actions.dart';
 import '../stocks/stocks_backup_section.dart';
@@ -42,6 +44,15 @@ final utilities = <Utility>[
     summary: projectsSummary,
     deleteData: (ref) => ref.read(projectActionsProvider).deleteEverything(),
   ),
+  Utility(
+    id: 'rent',
+    name: 'Rent',
+    description: 'Monthly rent and payments',
+    icon: Icons.key_outlined,
+    path: '/rent',
+    summary: rentSummary,
+    deleteData: (ref) => ref.read(rentActionsProvider).deleteEverything(),
+  ),
 ];
 
 /// [utilities], for the screens (tests add made-up ones).
@@ -49,7 +60,7 @@ final utilitiesProvider = Provider<List<Utility>>((ref) => utilities);
 
 /// Providers the utilities start with the app; they stay alive for the
 /// app's lifetime. Stocks fetches its prices once at every start; the ECB
-/// rates are fetched when Finances or Projects needs them.
+/// rates are fetched when Finances, Projects or Rent needs them.
 final startupProviders = <ProviderListenable<Object?>>[
   priceRefreshProvider,
   ecbRatesProvider,
@@ -62,15 +73,19 @@ final backupSectionsProvider = Provider<List<BackupSection>>(
     StocksBackupSection(ref),
     FinancesBackupSection(ref),
     ProjectsBackupSection(ref),
+    RentBackupSection(ref),
   ],
 );
 
 /// What a backup holds now, for Settings: "1 stock", "18 purchases",
-/// "82 balances", "5 projects". Null while it loads.
+/// "82 balances", "5 projects", "2 rents". Null while it loads.
 final backupSummaryProvider = Provider<List<String>?>((ref) {
   final stocks = ref.watch(stocksBackupSummaryProvider);
   final finances = ref.watch(financesBackupSummaryProvider);
   final projects = ref.watch(projectsBackupSummaryProvider);
-  if (stocks == null || finances == null || projects == null) return null;
-  return [...stocks, ...finances, ...projects];
+  final rent = ref.watch(rentBackupSummaryProvider);
+  if (stocks == null || finances == null || projects == null || rent == null) {
+    return null;
+  }
+  return [...stocks, ...finances, ...projects, ...rent];
 });
