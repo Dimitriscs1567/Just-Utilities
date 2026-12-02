@@ -3,6 +3,7 @@ import 'package:just_utilities/src/models/rent/rent.dart';
 import 'package:just_utilities/src/models/rent/rent_change.dart';
 import 'package:just_utilities/src/models/rent/rent_math.dart';
 import 'package:just_utilities/src/models/rent/rent_payment.dart';
+import 'package:just_utilities/src/models/shared/ecb_conversion.dart';
 import 'package:just_utilities/src/models/shared/finance_currency.dart';
 import 'package:just_utilities/src/models/shared/fx_rates.dart';
 import 'package:just_utilities/src/models/shared/local_date.dart';
@@ -36,7 +37,7 @@ RentPayment pay(
   double amount, {
   int rentId = 1,
   FinanceCurrency currency = FinanceCurrency.sek,
-  RentConversion? conversion,
+  EcbConversion? conversion,
 }) => RentPayment(
   id: id,
   uuid: 'p$id',
@@ -57,11 +58,7 @@ final payments = [
     '2026-09-29',
     800,
     currency: FinanceCurrency.eur,
-    conversion: RentConversion(
-      amount: 9000,
-      rate: 11.25,
-      date: d('2026-09-29'),
-    ),
+    conversion: EcbConversion(amount: 9000, rate: 11.25, date: d('2026-09-29')),
   ),
 ];
 
@@ -259,7 +256,7 @@ void main() {
   });
 
   test('a conversion is at its date\'s ECB rate, to the cent, either way', () {
-    final euros = RentConversion.of(
+    final euros = EcbConversion.of(
       875,
       FinanceCurrency.eur,
       FinanceCurrency.sek,
@@ -271,7 +268,7 @@ void main() {
     expect(euros.perEuro(FinanceCurrency.eur), 11.208);
     expect(euros.withAmount(1000).amount, 11208);
 
-    final kronor = RentConversion.of(
+    final kronor = EcbConversion.of(
       5600,
       FinanceCurrency.sek,
       FinanceCurrency.eur,
@@ -281,7 +278,7 @@ void main() {
     expect(kronor.perEuro(FinanceCurrency.sek), closeTo(11.208, 1e-9));
 
     expect(
-      RentConversion.of(
+      EcbConversion.of(
         100,
         FinanceCurrency.sek,
         FinanceCurrency.eur,

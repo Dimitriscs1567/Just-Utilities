@@ -58,6 +58,14 @@ double readNonNegative(Map<String, Object?> json, String key) =>
       _ => damaged(),
     };
 
+/// A whole number of 0 or more: 1250, not 1250.5.
+int readWhole(Map<String, Object?> json, String key) => switch (json[key]) {
+  final num value
+      when value.isFinite && value >= 0 && value == value.roundToDouble() =>
+    value.toInt(),
+  _ => damaged(),
+};
+
 /// A `yyyy-MM-dd` date.
 LocalDate readDate(Map<String, Object?> json, String key) {
   try {

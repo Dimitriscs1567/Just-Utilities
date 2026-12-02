@@ -6,7 +6,8 @@ import '../../../providers/shared/formats_providers.dart';
 
 /// The app bar's "SEK ▾": the currency a utility's totals and charts are
 /// in ([current]). Everything keeps the currency it was typed in; the other
-/// one is converted at today's ECB rate.
+/// one is converted at an ECB rate (today's, or for a car's cost the rate
+/// of its purchase date, saved with it).
 class CurrencyChip extends ConsumerWidget {
   const CurrencyChip({
     required this.current,

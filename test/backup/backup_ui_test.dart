@@ -110,6 +110,12 @@ void main() {
       'rentPayments',
       'rentCharts',
       'rentSettings',
+      'cars',
+      'carKm',
+      'carTyres',
+      'carFittings',
+      'carsCharts',
+      'carsSettings',
     ]);
     expect(stores['purchases'], hasLength(18));
     expect((stores['purchases']! as List<Object?>).first, {

@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../models/rent/rent_math.dart';
 import '../../models/rent/rent_payment.dart';
+import '../../models/shared/ecb_conversion.dart';
 import '../../models/shared/finance_currency.dart';
 import '../../models/shared/local_date.dart';
 import '../../providers/rent/rent_actions.dart';
@@ -144,7 +145,7 @@ class _PaymentFormState extends ConsumerState<_PaymentForm> {
 
   /// The edited payment's saved conversion, while its rate still applies:
   /// the same date, the same currency, and a rent in the same currency.
-  RentConversion? get _savedConversion {
+  EcbConversion? get _savedConversion {
     final payment = widget.payment;
     final conversion = payment?.conversion;
     if (payment == null || conversion == null) return null;
@@ -190,13 +191,13 @@ class _PaymentFormState extends ConsumerState<_PaymentForm> {
     final amount = parseDecimal(_amount.text)!;
     final actions = ref.read(rentActionsProvider);
     setState(() => _saving = true);
-    RentConversion? conversion;
+    EcbConversion? conversion;
     if (_currency != rent.currency) {
       conversion = _savedConversion?.withAmount(amount);
       if (conversion == null) {
         try {
           final rates = await ref.read(ecbRatesOnProvider(_date).future);
-          conversion = RentConversion.of(
+          conversion = EcbConversion.of(
             amount,
             _currency,
             rent.currency,
@@ -249,11 +250,11 @@ class _PaymentFormState extends ConsumerState<_PaymentForm> {
     final rates = needsRate && saved == null
         ? ref.watch(ecbRatesOnProvider(_date))
         : null;
-    RentConversion? conversion;
+    EcbConversion? conversion;
     if (saved != null) {
       conversion = saved.withAmount(amount ?? 0);
     } else if (rates?.value case final rates?) {
-      conversion = RentConversion.of(
+      conversion = EcbConversion.of(
         amount ?? 0,
         _currency,
         rent.currency,

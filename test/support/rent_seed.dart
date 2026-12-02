@@ -3,6 +3,7 @@ import 'package:just_utilities/src/models/rent/rent_change.dart';
 import 'package:just_utilities/src/models/rent/rent_chart.dart';
 import 'package:just_utilities/src/models/rent/rent_payment.dart';
 import 'package:just_utilities/src/models/rent/rent_settings.dart';
+import 'package:just_utilities/src/models/shared/ecb_conversion.dart';
 import 'package:just_utilities/src/models/shared/finance_currency.dart';
 import 'package:just_utilities/src/models/shared/local_date.dart';
 import 'package:just_utilities/src/models/shared/year_month.dart';
@@ -39,7 +40,7 @@ RentPayment rentPayment(
   String date,
   double amount, {
   FinanceCurrency currency = FinanceCurrency.sek,
-  RentConversion? conversion,
+  EcbConversion? conversion,
 }) => RentPayment(
   uuid: newUuid(),
   rentId: rentId,
@@ -50,7 +51,7 @@ RentPayment rentPayment(
 );
 
 /// The 800 € paid for the apartment on 29 Sep 2026: 9,000 kr at 11.25.
-final apartmentEuros = RentConversion(
+final apartmentEuros = EcbConversion(
   amount: 9000,
   rate: 11.25,
   date: LocalDate.parse('2026-09-29'),

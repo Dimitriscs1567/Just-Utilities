@@ -1,0 +1,78 @@
+import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../../../models/cars/cars_math.dart';
+import '../../../models/cars/tyre_set.dart';
+import '../../../models/shared/year_month.dart';
+import '../../../providers/shared/formats_providers.dart';
+
+/// "Km in October before": the km [work]'s car did in [month] before a
+/// fitting, on [off] (the set it takes off; null for tyres not added here),
+/// which count for that set; the rest of the month's go to the set put on,
+/// of kind [putOn]. With the month's km known, it's at most what the
+/// month's other fittings (all but [exceptFitting]) leave.
+class KmBeforeField extends ConsumerWidget {
+  const KmBeforeField({
+    required this.controller,
+    required this.work,
+    required this.month,
+    required this.off,
+    required this.putOn,
+    this.exceptFitting,
+    super.key,
+  });
+
+  final TextEditingController controller;
+  final CarWork work;
+  final YearMonth month;
+  final TyreSet? off;
+  final TyreKind putOn;
+  final int? exceptFitting;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final formats = ref.watch(formatsProvider);
+    final name = formats.longMonthName(month);
+    final off = this.off;
+    final monthKm = work.entryOf(month)?.km;
+    final others = work
+        .fittingsIn(month)
+        .where((fitting) => fitting.id != exceptFitting)
+        .fold(0, (sum, fitting) => sum + fitting.kmBefore);
+    return TextFormField(
+      controller: controller,
+      keyboardType: TextInputType.number,
+      inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+      textInputAction: TextInputAction.done,
+      decoration: InputDecoration(
+        labelText: 'Km in $name before',
+        suffixText: 'km',
+        helperMaxLines: 4,
+        errorMaxLines: 3,
+        helperText: off == null
+            ? 'What the car did in $name before them, on tyres not added '
+                  "here; it counts for no tyres. The rest of $name's km go "
+                  'to the ${putOn.label} tyres.'
+            : 'What the ${off.kind.label} tyres (${off.name}) did in $name '
+                  "before the swap. The rest of $name's km go to the "
+                  '${putOn.label} tyres.',
+      ),
+      validator: (text) {
+        if (text == null || text.trim().isEmpty) {
+          return 'Enter the km, 0 if none';
+        }
+        final km = int.tryParse(text.trim());
+        if (km == null) return 'Enter a whole number, like 940';
+        if (monthKm != null && km > monthKm - others) {
+          return others == 0
+              ? "$name has ${formats.km(monthKm)} in all; it can't be more."
+              : '$name has ${formats.km(monthKm)}, ${formats.km(others)} of '
+                    "them before its other fittings; this can't be more "
+                    'than ${formats.km(monthKm - others)}.';
+        }
+        return null;
+      },
+    );
+  }
+}

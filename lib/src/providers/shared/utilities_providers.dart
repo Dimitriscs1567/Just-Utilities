@@ -4,6 +4,8 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../models/shared/utility.dart';
 import '../../services/backup/backup_section.dart';
+import '../cars/car_actions.dart';
+import '../cars/cars_backup_section.dart';
 import '../finances/finance_actions.dart';
 import '../finances/finances_backup_section.dart';
 import '../projects/project_actions.dart';
@@ -53,6 +55,15 @@ final utilities = <Utility>[
     summary: rentSummary,
     deleteData: (ref) => ref.read(rentActionsProvider).deleteEverything(),
   ),
+  Utility(
+    id: 'cars',
+    name: 'Cars',
+    description: 'Kilometers and tyres',
+    icon: Icons.directions_car_outlined,
+    path: '/cars',
+    summary: carsSummary,
+    deleteData: (ref) => ref.read(carActionsProvider).deleteEverything(),
+  ),
 ];
 
 /// [utilities], for the screens (tests add made-up ones).
@@ -74,18 +85,24 @@ final backupSectionsProvider = Provider<List<BackupSection>>(
     FinancesBackupSection(ref),
     ProjectsBackupSection(ref),
     RentBackupSection(ref),
+    CarsBackupSection(ref),
   ],
 );
 
 /// What a backup holds now, for Settings: "1 stock", "18 purchases",
-/// "82 balances", "5 projects", "2 rents". Null while it loads.
+/// "82 balances", "5 projects", "2 rents", "1 car". Null while it loads.
 final backupSummaryProvider = Provider<List<String>?>((ref) {
   final stocks = ref.watch(stocksBackupSummaryProvider);
   final finances = ref.watch(financesBackupSummaryProvider);
   final projects = ref.watch(projectsBackupSummaryProvider);
   final rent = ref.watch(rentBackupSummaryProvider);
-  if (stocks == null || finances == null || projects == null || rent == null) {
+  final cars = ref.watch(carsBackupSummaryProvider);
+  if (stocks == null ||
+      finances == null ||
+      projects == null ||
+      rent == null ||
+      cars == null) {
     return null;
   }
-  return [...stocks, ...finances, ...projects, ...rent];
+  return [...stocks, ...finances, ...projects, ...rent, ...cars];
 });

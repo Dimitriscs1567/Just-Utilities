@@ -137,6 +137,11 @@ Widget test gotchas:
   message, as the platform does (`test/core/today_test.dart`).
 - `pumpAndSettle` times out while anything animates for good, e.g. an
   indeterminate progress bar behind a dialog that waits for an answer.
+- go_router keys a page by its route's pattern (`/cars/:carId/km/:kmId`),
+  not its location, so a second `pumpApp` in one test keeps the first
+  app's form when both open the same route: give each its own test. A
+  test that ends right after opening a page may leave sembast's 0.1 ms
+  timer pending: `tester.pump(const Duration(milliseconds: 100))` last.
 - Backups go through `pumpApp(backupFiles: FakeBackupFiles(toPick: …))`
   (`test/support/fake_backup_files.dart`), which keeps what's exported
   and gives an import its file. A file "from another device" is made by
@@ -176,6 +181,17 @@ Widget test gotchas:
   `CloseButton`, which `tester.pageBack()` doesn't find: tap
   `find.byType(CloseButton)`. The app bar's ⋮ is "Rent options", the Rent
   tab's first row's "First month options".
+- Cars' tests open it with `home: ['cars']` and a `location`, seeded by
+  `seedCars()` (`test/support/cars_seed.dart`, in a new database: the
+  Volvo is car 1, its months Mar – Nov 2026 are km 1–9 (October is 8),
+  its winter tyres are tyre 1 and summer ones 2, its fittings 1–3; the
+  Toyota is car 2, its all-year tyres 3), with `ecb()`
+  (`test/cars/cars_ui_test.dart`) answering a date's rates with 11.5 kr a
+  euro (from 27 Nov 2026). The car form's text fields are Name, Licence
+  plate and Cost; the km form has one; the tyre form's are Name, Dimension
+  and Already done, then "Km in … before" when fitted mid-month; the
+  fitting form has only that one, when asked. The app bar's ⋮ is "Car
+  options", a kind card's "Summer tyre options".
 
 Frankfurter (`services/prices/frankfurter.dart`, checked 2026-12-01):
 - `GET https://api.frankfurter.dev/v1/latest?base=EUR` gives the latest
@@ -422,8 +438,8 @@ with 18 monthly VUAA purchases from 2025-06-30 was the model)
   as on the database. The user's answers: a backup carries **the user's
   data only, as before** (Stocks' stocks, purchases, charts, projections;
   Finances' balances, salaries, charts, currency of the totals; not the
-  fetched prices and ECB rates, nor the home list; since then Projects'
-  and Rent's parts too), and **files from
+  fetched prices and ECB rates, nor the home list; since then Projects',
+  Rent's and Cars' parts too), and **files from
   before** (versions 1 and 2, laid out per utility, like the Finances
   history file made from the sheets) **are refused**, not converted: "Can't
   import this file", with a new backup to be made from an up-to-date app.
@@ -699,6 +715,100 @@ Payments.xlsx`, each project's price, paid and remaining; all in €)
   rent of the latest payment, in its currency**; every row has a ⋮ with
   Edit and Delete, deleting asks first, and deleting a rent deletes its
   payments and changes; backups carry Rent; Remove from home deletes it
+  all.
+
+**Cars utility** (the fifth utility; asked and agreed 2026-12-02)
+- The user's request: a utility called **Cars**: add a car with a
+  **name, licence plate, date of purchase and cost**, the cost in **EUR or
+  SEK**, saving **the conversion rate of that date**; add **how many
+  kilometers were done each month**; **tyres**, one for summer, one for
+  winter and one all-year, **all optional**, each with its **dimension,
+  name, when it was fitted** and **the km it has done according to what's
+  fitted**, optionally **km already done** when added; **charts for
+  kilometers and tyres**.
+- The user's answers, one question at a time:
+  - a month's km are typed as **km driven that month** (not chosen: the
+    odometer at the month's end);
+  - a swap is a **fitting**: "Fit tyres" puts a set on from a date, the set
+    on before comes off then, and each set keeps when it was on, so its km
+    add up over every season; a new set's form has "Fitted on" for its
+    first time (not chosen: one "fitted on" date per set, changed at each
+    swap);
+  - when the tyres change in the middle of a month, **the user says how
+    many km the first set did that month** (the user's own answer, not
+    one of those offered: shared by days, all to the set on longest, all
+    to the set on at the month's end): a fitting holds the km the car did
+    that month before it, which count for the set that came off, and the
+    rest of the month's km go to the set put on;
+  - **new tyres of a kind keep the old set as a past set**, with its km
+    and dates, which the tyre charts still show; a car has one current set
+    of each kind (not chosen: editing the set, its km starting again);
+  - **a totals card with a chip**, like Projects and Rent, every car's
+    cost converted at **its own purchase date's rate** (so it never moves),
+    with the cars' km (not chosen: today's rate, as the other utilities;
+    no totals);
+  - charts, all kinds offered: **Km per month, Km per year, Total km over
+    time** (the overview, for every car, and a car's page), **Km by car**
+    (the overview), and on a car's page **Km per tyre set, Tyre km over
+    time, Km per month by tyres, Tyres on the car**.
+- **Layout B** of three ("Tabs"; not chosen: A, one page with the car, its
+  km, a Tyres card, the charts and the months; C, a timeline of months and
+  swaps together with one Add menu), confirmed with the confirmation
+  mockup unchanged (2026-12-02):
+  - **Overview**: the totals card ("Driven in 2026", its km, "November
+    1 890 km · 1 729 km a month", "2 cars · bought for 416 350 kr"), a card
+    per car (name and plate, "14 700 km in 2026 · 42 530 km since Mar
+    2024", the set on it now with its km and "On since 28 Oct"), "Add car",
+    "Add chart", the charts, and a floating "Add km".
+  - **A car's page has two tabs**: **Kilometers** (the car's plate, purchase
+    date, cost "= 25 225 €" and its ECB rate; "Driven in 2026", the latest
+    month, a month on average and the km since its first month; the
+    charts; its months by year, a month whose tyres changed saying
+    "Summer 940 km · winter 450 km"; Add km) and **Tyres** ("On the car
+    since 28 Oct" with the set's name, kind, dimension, km and this
+    season's; a card per kind (Summer, Winter, All-year) with its set and
+    "On since" / "Off since", or "Add tyres"; Past tyres; the charts; the
+    Fittings; Fit tyres). The app bar's ⋮ has Edit car and Delete car.
+  - **Forms**: Add car (name, licence plate, bought on, SEK | EUR, cost,
+    "= 25 225 € at the ECB rate of 15 Mar 2024: 1 € = 11.457 kr"); Add km
+    (car, month, km driven, "Summer tyres 940 km before 28 Oct · winter
+    tyres 450 km"); Fit tyres (tyres, date, "Km in October before" with
+    "What the summer tyres (Michelin Primacy 4) did in October before the
+    swap. The rest of October's km go to the winter tyres.", and the
+    month's split); Add tyres (Summer | Winter | All-year, name,
+    dimension, "Already done (optional)", "Fitted on (optional)", "These
+    replace the Michelin Primacy 4 (28 890 km), which move to past
+    tyres.").
+  - Tyre colors: **summer amber, winter indigo, all-year teal, past sets
+    lighter**; the home tile is a **car**, "Kilometers and tyres".
+- The rules shown with the mockup (confirmed with it): **one km entry per
+  car and month**, whole km, 0 or more, from the purchase month to this
+  month, a new one on the month after the car's latest, a month without
+  one counting nothing; **Fit tyres** puts a current set on from a date,
+  not before the purchase, not in the future, **one fitting a day**; in the
+  middle of a month (not the 1st, not the purchase day) it **asks the km
+  the car did that month before it**, which go to the set coming off, the
+  rest of the month to the set put on, and **a month's km can't be less
+  than what its fittings say**; **a set's km** are its already-done km
+  plus its share of every month it was on, **"this season"** since its
+  latest fitting; Edit tyres changes kind, name, dimension and already
+  done, fittings are edited in the Fittings list; **the current set of a
+  kind is the one fitted first most recently** (one not fitted yet counts
+  as newest), the older ones of that kind are **past tyres** and can't be
+  fitted, so new tyres move the old ones to past and an older set added
+  from history goes straight to past; **the cost keeps the ECB rate of
+  its purchase date** (or the working day before), like Rent's payments,
+  fetched again when the date or currency changes, Save waiting without a
+  connection; **the totals** in the chip's currency, each cost at its
+  saved rate, with this year's km, the latest month, a month on average
+  (this year's km ÷ its months with km), in the currency of the car
+  bought last until the chip is used; **charts** start with none, periods
+  on all but Km per year and Km per tyre set; **every month, tyre set and
+  fitting has a ⋮** with Edit and Delete, deleting asks; deleting a car
+  deletes its km, tyres and fittings ("Delete Volvo V60? This deletes its
+  33 months of km, 3 tyre sets and 7 fittings from this device. It can't
+  be undone."), deleting a set its fittings (the set on before staying on
+  until the next fitting); backups carry Cars; Remove from home deletes it
   all.
 
 **Open points**: none.
@@ -1146,6 +1256,113 @@ Named to the user; ask before changing the *behavior* they describe.
   `label`, an earliest month (`first`), `helperText` and an optional month
   (`onCleared`, `emptyText`: a ✕ empties it); `CurrencySwitch` can be
   locked (`enabled`); `RowMenu`'s Delete is optional.
+- Cars' tile is a car (`Icons.directions_car_outlined`), "Kilometers and
+  tyres". No version went up when Cars came: its stores were new (as with
+  Finances, Projects and Rent).
+- Kilometers are whole numbers everywhere (a month's km, a set's
+  "already done", a fitting's km before): the fields take digits only.
+- A car's cost is always saved with its conversion into the other of
+  EUR | SEK (`FinanceCurrency.other`): `EcbConversion` (Rent's
+  `RentConversion`, moved to `models/shared/ecb_conversion.dart` now that
+  two utilities use it), fetched for the purchase date with
+  `ecbRatesOnProvider` as Rent's payment form does. An edited car keeps
+  its saved rate while its purchase date and currency stay (a new cost is
+  converted at it: no request). The car's page shows "289 000 kr =
+  25 287,50 €" and "At the ECB rate of 13 Mar 2026: 1 € = 11,428571 kr".
+- The licence plate is required, free text typed in capitals, shown as a
+  small plate (`PlateChip`: a strip in the primary color and the text in
+  a frame). Names needn't be unique.
+- A car's purchase date can't be after its first month of km or its first
+  fitting: the date picker stops there and says so ("Not after …, as its
+  kilometers or tyres start then.").
+- A new month of km starts on the month after the car's latest one (this
+  month at most), or on last month when it has none, never before the
+  month it was bought (`CarWork.nextMonth`); picking another car in the
+  form starts a new month on that car's. A month with km says "October
+  2026 has km already; edit that one instead." and Save waits; a month
+  before the purchase says so too.
+- A month's km are shared out by `CarWork.sharesOf`: each fitting in it
+  gives the set it took off its km before, and the set on at the month's
+  end gets the rest (never below 0, none while the month has no km). A
+  fitting's km before count for the set that came off even while its
+  month has no km yet. Months before the car's first fitting count for no
+  set ("Other tyres", grey, in Km per month by tyres). The km form says
+  "Summer tyres 1,000 km before 28 Oct · winter tyres 400 km" for a month
+  with fittings, else "On the winter tyres (Nokian Hakkapeliitta R5)"; a
+  month's row in the list shows the split only when it has more than one
+  part.
+- Fittings: the km-before field ("Km in October before",
+  `KmBeforeField`, shared by Fit tyres and Add tyres) shows when the date
+  isn't a month's 1st nor the day the car was bought, and is required then
+  (0 allowed; saved as 0 when not asked). With the month's km known it's
+  at most the month's km less what its other fittings say ("November has
+  1,500 km in all; it can't be more."). A day with a fitting says "28 Oct
+  2026 has a fitting already; edit that one instead."; a set already on
+  then says "The … are on the car then already."; Save waits for both.
+  Fit tyres starts on today and on a current set that isn't on today
+  (summer, winter, all-year), and lists the current sets (and an edited
+  fitting's own set); it says the month's split as you type once the month
+  has km ("November: 1,500 km · winter 1,200 km · summer 300 km").
+- Add tyres starts on the kind in its path (`tyres/new/winter`: a kind
+  card's Add or New tyres), else the first kind without a set; "Fitted on (optional)" starts
+  empty ("Not fitted yet"). A new set and its first fitting are saved
+  together (`CarsRepository.addTyre(tyre, fitting: (id) => …)`). It says
+  what happens to the kind's current set: "These replace the … (9,100 km),
+  which move to past tyres." or, fitted before it, "These go to past
+  tyres, as the … were first fitted later." Edit tyres has no Fitted on
+  ("When they're on the car is in the Fittings list.").
+- "Current" isn't stored: `CarWork.current` picks, per kind, the set with
+  the latest first fitting, a set not fitted yet counting as newer (the
+  last added first); deleting a new set makes the previous one current
+  again. Past sets are listed the latest used first, with "Mar 2024 – Apr
+  2025" (or "Never fitted").
+- "This season" (the On the car card) is the set's km since its latest
+  fitting. A kind's card says "On since 28 Oct", "Off since 28 Oct" (the
+  day after its last stint) or "Not fitted yet"; dates in this year leave
+  the year out (`Formats.shortDate`).
+- Until the chip is used, Cars' totals are in the currency of the car
+  bought last (else EUR); the pick is kept in the database
+  (`carsSettings`). Cars needs no rates of today (`ratesNeededProvider`
+  doesn't include it): every cost has its own.
+- "A month on average" is over the months with an entry, in the cards,
+  Km per month's line and Km per year ("1,344 km a month · 9 months",
+  the count when it isn't 12). The totals card's "November 1,850 km" is the
+  latest month with km of any car ("November 2025 …" when it isn't this
+  year's).
+- Cars' charts: Km per month is the shared `MonthBarChart` (amber), with
+  the period's km and a month on average; Km per year is `YearRow`s
+  ("2026 so far" outlined); Total km over time a monthly `DateLineChart`
+  (each month on its 1st with the total so far), with the period's km and
+  the total; Km by car a ring and a list as Projects' Hours by project.
+  The tyre charts (`ui/widgets/shared/tyre_charts.dart`, `tyreColor`): Km
+  per tyre set is a bar a set (current by kind, then past), its
+  already-done km lighter; Tyre km over time a line a set that was on in
+  the period, rising through each share and flat between
+  (`CarWork.tyreLine`); Km per month by tyres stacked bars
+  (`_StackedMonthBars`, its tooltip naming each part); Tyres on the car a
+  track a set with its stints and four dates below.
+- A car's page FAB follows its tab: Add km on Kilometers; on Tyres, Fit
+  tyres, or Add tyres while the car has no set. A kind card's ⋮ has Edit,
+  "New <kind> tyres" and Delete; past sets, months and fittings have the
+  shared `RowMenu`. The page opens on Tyres under `…/:carId/tyres/…` and
+  `…/:carId/fittings/…`, so closing those forms leads back there.
+- The delete questions: a car names its months of km, tyre sets and
+  fittings; a month "Delete this month?" with "November 2026 · 1,500 km";
+  a set names its fittings ("the tyres on before each one stay on until
+  the next fitting"); a fitting says which tyres stay on then.
+- Cars' import names up to three new cars, tyre sets and charts ("1
+  chart: Km per tyre set on Volvo V60's Tyres tab"), the months of the km
+  and fittings it adds, and what it leaves out: a month of km or a fitting
+  whose car has another for that month or day here, or from before the
+  car was bought as it is here. Reading is strict: a month before its car
+  was bought or one its car has twice, km that aren't whole, a fitting
+  before its car was bought, on a day its car has another, or of another
+  car's tyres, a chart of another tab's kinds make the file damaged.
+- Shared now: `EcbConversion` (above), `FinanceCurrency.other`,
+  `Formats.km` (1,480 km) and `Formats.shortDate`, `readWhole` (backups'
+  whole numbers), `DateField` got an earliest date (`first`), an optional
+  date (`onCleared`, `emptyText`: a ✕ empties it) and `errorText`, like
+  `MonthField`.
 
 ## Architecture
 
@@ -1164,7 +1381,9 @@ lib/
                         with their results, in a folder per utility:
       shared/           LocalDate, YearMonth, ChartPeriod, FxRates (+
                         toEuro, convertMoney), FinanceCurrency (Finances',
-                        Projects' and Rent's SEK | EUR), Utility (+ its
+                        Projects', Rent's and Cars' SEK | EUR),
+                        EcbConversion (an amount converted at a day's ECB
+                        rate: Rent's payments, Cars' costs), Utility (+ its
                         home order), BackupFile (+ BackupException),
                         backup_json.dart (strict reading of a part),
                         fill_in_order.dart (fillInOrder: Projects' and
@@ -1199,6 +1418,14 @@ lib/
                         (RentWork, RentStatus, MonthStatus,
                         RentPaymentEffect, RentSeries, rentYears,
                         RentTotals, RentFigures, rentsWork)
+      cars/             Car, CarKm, TyreSet (+ TyreKind), TyreFitting,
+                        CarsSettings, CarsChart (+ CarsScope,
+                        CarsChartKind), CarsBackup (+ CarsData,
+                        CarsImport, BackupCarKm, BackupTyreSet,
+                        BackupFitting, CarsLeftOut, …); cars_math.dart
+                        (KmSummary, TyreShare, TyreStint, CarWork,
+                        carsWork, KmYear, kmYears, CarsTotals,
+                        CarsFigures)
     repositories/       every repository, on AppDatabase (AppPreferences
                         on shared_preferences):
       shared/           HomeRepository (the home list), ExchangeRates
@@ -1209,6 +1436,7 @@ lib/
       finances/         FinancesRepository (the user's Finances data)
       projects/         ProjectsRepository (the user's Projects data)
       rent/             RentRepository (the user's Rent data)
+      cars/             CarsRepository (the user's Cars data)
     providers/          every provider, notifier and action class:
       shared/           database_provider, preferences_providers (theme
                         mode), formats_providers, today_providers,
@@ -1239,6 +1467,10 @@ lib/
                         the totals' currency, rentFiguresProvider,
                         rentSeriesProvider), rent_actions (RentActions),
                         rent_backup_section (RentBackupSection)
+      cars/             cars_providers (cars, months of km, tyres,
+                        fittings, charts, the totals' currency,
+                        carsFiguresProvider), car_actions (CarActions),
+                        cars_backup_section (CarsBackupSection)
     services/
       database/         all that knows the database engine:
                         app_database.dart (the interface: AppDatabase;
@@ -1268,7 +1500,8 @@ lib/
                         rates, and a date's)
       routing/          app_routes.dart (every screen's route),
                         stocks_routes.dart, finances_routes.dart,
-                        projects_routes.dart, rent_routes.dart
+                        projects_routes.dart, rent_routes.dart,
+                        cars_routes.dart
     ui/
       screens/          every screen: home_screen (launcher grid, ⋮ Move
                         left / Move right / Remove from home, the dashed
@@ -1285,7 +1518,11 @@ lib/
                         payment_form_screen, rents_screen (Rent's
                         overview), rent_screen (Months, Payments and Rent
                         tabs; RentTab), rent_form_screen,
-                        rent_change_form_screen, rent_payment_form_screen
+                        rent_change_form_screen, rent_payment_form_screen,
+                        cars_screen (Cars' overview), car_screen
+                        (Kilometers and Tyres tabs; CarTab),
+                        car_form_screen, car_km_form_screen,
+                        tyre_form_screen, fitting_form_screen
       widgets/
         shared/         widgets of more than one screen:
                         CenteredListView, EmptyState, confirmDelete /
@@ -1307,7 +1544,13 @@ lib/
                         the Projects charts, projects_deletes.dart (the
                         delete questions); Rent's: RentChartsSection (+
                         AddRentChartButton), rent_charts.dart
-                        (RentAndPaidChart, RentPerYearChart)
+                        (RentAndPaidChart, RentPerYearChart); Cars':
+                        CarsChartsSection (+ AddCarsChartButton),
+                        cars_charts.dart (KmPerMonthChart, KmPerYearChart,
+                        TotalKmChart, KmByCarChart), tyre_charts.dart
+                        (tyreColor, KmPerTyreSetChart, TyreKmChart,
+                        KmByTyresChart, TyreTimelineChart), KmBeforeField
+                        (the two Cars forms), PlateChip
         settings_screen/  BackupCard
         stocks_screen/  OverallCard, StockCard
         stock_screen/   PurchaseRow
@@ -1320,6 +1563,11 @@ lib/
         rent_screen/    RentMonthsList, RentPaymentsList,
                         RentChangesCard, rent_deletes.dart (the delete
                         questions, paymentAmount)
+        cars_screen/    CarsTotalsCard, CarCard
+        car_screen/     KmMonthsList, tyre_cards.dart (OnTheCarCard,
+                        TyreKindCard, PastTyresCard), FittingsList,
+                        car_deletes.dart (the delete questions,
+                        sharesLine)
       theme/            app_theme.dart: buildAppTheme, AppPalette,
                         FinanceColors (gain / loss ThemeExtension)
 tool/app_icon/          icon generator (a test, so dart:ui can draw)
@@ -1331,12 +1579,12 @@ web_dev_config.yaml     dev server proxy for /yahoo/
 ### Where things go
 
 - `models/`, `repositories/` and `providers/` each have a folder per
-  utility (`stocks/`, `finances/`, `projects/`, `rent/`) for what only
-  that utility uses, and `shared/` for what more than one utility or the app itself
-  uses (dates, months, chart periods, the ECB rates, the SEK | EUR
-  currency, home, backup, preferences, the router, the list of
-  utilities). A file moves to `shared/` once a second utility needs it; a
-  new utility gets its own folder in each.
+  utility (`stocks/`, `finances/`, `projects/`, `rent/`, `cars/`) for what
+  only that utility uses, and `shared/` for what more than one utility or
+  the app itself uses (dates, months, chart periods, the ECB rates and a
+  conversion at one, the SEK | EUR currency, home, backup, preferences,
+  the router, the list of utilities). A file moves to `shared/` once a
+  second utility needs it; a new utility gets its own folder in each.
 - `models/`: every model (a file per concept), and the calculations that
   produce models; `utils/`: small helpers models and others share.
 - `repositories/`: every repository; they read and write through the
@@ -1368,8 +1616,8 @@ One database, `just_utilities.db` (app support directory; IndexedDB on
 web), at `schemaVersion` (stored with it): the newest migration's
 version, now 3, which backups share. Its collections are `home` (see
 Home), Stocks' (see Stocks data), Finances' (see Finances data),
-Projects' (see Projects data), Rent's (see Rent data) and the shared
-`fxRates` (see Exchange rates). The stored JSON is the on-device format, read and written
+Projects' (see Projects data), Rent's (see Rent data), Cars' (see Cars
+data) and the shared `fxRates` (see Exchange rates). The stored JSON is the on-device format, read and written
 only through the models. Repositories see it as `AppDatabase`
 (`services/database/app_database.dart`): named collections
 (`Collection<int>` or `Collection<String>`) of JSON records, with `get`,
@@ -1447,7 +1695,8 @@ again, so they aren't in a backup, and removing a utility keeps them.
 `PriceRefresher` saves them when a stock isn't in €, `EcbRates` when
 Finances, Projects or Rent needs them (`ratesNeededProvider`). A date's
 rates (`ecbRatesOnProvider`, for a Rent payment in its rent's other
-currency) aren't stored: the payment keeps the rate it was converted at.
+currency and a car's cost on its purchase date) aren't stored: the payment
+or the car keeps the rate it was converted at (`EcbConversion`).
 
 ### Finances data
 
@@ -1567,6 +1816,53 @@ with made-up figures. Changes go through `RentActions`
 `payments/:paymentId`, `changes/new`, `changes/:changeId`); ids that
 aren't numbers show "Page not found", ids that aren't there "This rent /
 payment / change isn't here".
+
+### Cars data
+
+`CarsRepository.deleteAll` (Remove from home) empties Cars' stores:
+
+- `cars` (int key): `{uuid, name, plate, bought: 'yyyy-MM-dd', cost,
+  currency: 'SEK' | 'EUR', converted, rate, rateDate}`, in the order they
+  were added. `converted` (to the cent) is the cost in the other currency,
+  `rate` that currency per one of the cost's, `rateDate` the ECB day of
+  the rate (the purchase date or the working day before); always set.
+- `carKm` (int key): `{uuid, carId, month: 'yyyy-MM', km}`, sorted by
+  month, then key; whole km, one a month per car, not before the month it
+  was bought.
+- `carTyres` (int key): `{uuid, carId, kind: 'summer' | 'winter' |
+  'allYear', name, dimension, earlierKm}`, in the order they were added;
+  `earlierKm` is what they had done before (0 or more). Which set is
+  current isn't stored (see Implementation choices).
+- `carFittings` (int key): `{uuid, carId, tyreId, date, kmBefore}`, sorted
+  by date: the set `tyreId` (of the same car) on from `date` until the
+  car's next fitting; one a day per car, not before it was bought.
+  `kmBefore` is the km the car did in `date`'s month before it (0 on a
+  month's 1st and on the purchase day).
+- `carsCharts` (string key `overview`, `car:<id>` (the Kilometers tab) or
+  `tyres:<id>` (the Tyres tab)): `{charts: [{uuid, kind, period}]}`
+  (`CarsChartKind` / `ChartPeriod` names), a screen's charts in order;
+  each screen takes only its kinds (`CarsScope.kinds`).
+- `carsSettings` (key `settings`): `{currency}`, the totals' currency once
+  picked on the chip.
+
+`deleteCar` deletes the car's months, sets, fittings and both tabs'
+charts in the same transaction; `deleteTyre` the set's fittings with it;
+`addTyre` adds a set with its first fitting. Nothing is stored per month
+or per set beyond that: `CarWork` (`models/cars/cars_math.dart`) works out
+which set is on when (`onAt`, `stints`), each month's shares
+(`sharesOf`, `shares`), a set's km (`tyreKm`, `seasonKm`, `tyreLine`) and
+the current and past sets (`current`, `past`); `KmSummary` a car's (or
+every car's) km by month, year and average. `carsFiguresProvider` gives
+`CarsFigures`: every car's work, and the overview's totals in the totals'
+currency (`CarsTotals`: each cost at its own rate, so nothing waits for
+today's rates). Checked in `test/cars/cars_math_test.dart` with made-up
+figures. Changes go through `CarActions` (`carActionsProvider`). Routes
+(nested under `/cars`): `new`, `km/new` and `:carId` (+ `edit`, `km/new`,
+`km/:kmId`, `tyres/new` (and `tyres/new/<kind>`), `tyres/:tyreId`,
+`fittings/new`,
+`fittings/:fittingId`); ids that aren't numbers show "Page not found",
+ids that aren't there "This car / month / fitting isn't here" or "These
+tyres aren't here".
 
 ### Prices
 
@@ -1695,7 +1991,13 @@ keeps it (`BackupRecord`: key and value):
     "rentChanges": [{"key": 1, "value": {"uuid": "…", "rentId": 1, "month": "2026-10", "amount": 9500}}],
     "rentPayments": [{"key": 3, "value": {"uuid": "…", "rentId": 1, "date": "2026-09-29", "amount": 800, "currency": "EUR", "converted": 9000, "rate": 11.25, "rateDate": "2026-09-29"}}],
     "rentCharts": [{"key": "rent:1", "value": {"charts": [{"uuid": "…", "kind": "rentAndPaid", "period": "all"}]}}],
-    "rentSettings": [{"key": "settings", "value": {"currency": "SEK"}}]
+    "rentSettings": [{"key": "settings", "value": {"currency": "SEK"}}],
+    "cars": [{"key": 1, "value": {"uuid": "…", "name": "Volvo V60", "plate": "KJL 47P", "bought": "2026-03-15", "cost": 289000, "currency": "SEK", "converted": 25287.5, "rate": 0.0875, "rateDate": "2026-03-13"}}],
+    "carKm": [{"key": 1, "value": {"uuid": "…", "carId": 1, "month": "2026-03", "km": 600}}],
+    "carTyres": [{"key": 1, "value": {"uuid": "…", "carId": 1, "kind": "winter", "name": "Nokian Hakkapeliitta R5", "dimension": "205/55 R16", "earlierKm": 8000}}],
+    "carFittings": [{"key": 2, "value": {"uuid": "…", "carId": 1, "tyreId": 2, "date": "2026-04-15", "kmBefore": 500}}],
+    "carsCharts": [{"key": "tyres:1", "value": {"charts": [{"uuid": "…", "kind": "kmPerTyreSet", "period": "all"}]}}],
+    "carsSettings": [{"key": "settings", "value": {"currency": "SEK"}}]
   }
 }
 ```
@@ -1723,7 +2025,13 @@ keeps it (`BackupRecord`: key and value):
   naming its rent by uuid, `RentImport.plan` with what it leaves out:
   `changesLeftOut` (`ChangeLeftOut`), `otherCurrency` (by rent uuid);
   writes: `RentRepository.data()` / `importBackup(plan)`, which checks
-  the months and currencies again).
+  the months and currencies again). Cars is `CarsBackupSection`
+  (`models/cars/cars_backup.dart`: `CarsBackup.storesOf` / `fromStores`,
+  each month, set and chart naming its car by uuid and each fitting its
+  car and set, `CarsImport.plan` with what it leaves out: `kmLeftOut` and
+  `fittingsLeftOut` (`CarsLeftOut`); writes: `CarsRepository.data()` /
+  `importBackup(plan)`, which checks the months, days and purchase dates
+  again).
 - `BackupActions.export` builds the file from every section's stores and
   hands it to `BackupFiles` (`backupFilesProvider`: share_plus, or
   file_picker's Save dialog on Linux). `pickImport` → `read(bytes)`
@@ -1826,6 +2134,12 @@ files.
   9,000 kr at 11.25, 10,000 kr unpaid on 28 Nov 2026; Studio in EUR, Sep
   2026 – Feb 2027, 400 € paid ahead) and builders (`rent`, `rentChange`,
   `rentPayment`).
+- `test/support/cars_seed.dart` has made-up cars (a Volvo bought 15 Mar
+  2026 for 289,000 kr, 12,100 km Mar – Nov 2026, winter tyres with 8,000
+  km before, summer ones from 15 Apr and winter again from 28 Oct, with
+  km before both swaps: winter 11,000 km, summer 9,100 km; a Toyota bought
+  in 2021 for 12,500 € with all-year tyres) and builders (`car`, `carKm`,
+  `tyreSet`, `fitting`).
 - `test/support/sheet_data.dart` has the user's 18 VUAA purchases;
   `test/support/fake_yahoo.dart` builds Yahoo-shaped chart responses and a
   recording `MockClient`; `test/stocks/fixtures/` has two real Yahoo

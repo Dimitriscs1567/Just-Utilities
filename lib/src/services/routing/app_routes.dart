@@ -3,6 +3,7 @@ import 'package:go_router/go_router.dart';
 import '../../ui/screens/add_utilities_screen.dart';
 import '../../ui/screens/home_screen.dart';
 import '../../ui/screens/settings_screen.dart';
+import 'cars_routes.dart';
 import 'finances_routes.dart';
 import 'projects_routes.dart';
 import 'rent_routes.dart';
@@ -29,6 +30,7 @@ final appRoutes = <RouteBase>[
       financesRoute,
       projectsRoute,
       rentRoute,
+      carsRoute,
     ],
   ),
 ];

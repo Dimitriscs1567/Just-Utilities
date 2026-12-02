@@ -1,6 +1,7 @@
 import '../shared/backup_file.dart';
 import '../shared/backup_json.dart';
 import '../shared/chart_period.dart';
+import '../shared/ecb_conversion.dart';
 import '../shared/finance_currency.dart';
 import '../shared/local_date.dart';
 import '../shared/year_month.dart';
@@ -73,7 +74,7 @@ class BackupRentPayment {
   final FinanceCurrency currency;
 
   /// Into its rent's currency in the backup; null when it's in that.
-  final RentConversion? conversion;
+  final EcbConversion? conversion;
 
   /// The payment on this device, where its rent is [rentId].
   RentPayment toPayment(int rentId) => RentPayment(
@@ -166,12 +167,12 @@ class RentBackup {
       final value = record.value;
       final rent = rentOf(value['rentId']);
       final currency = FinanceCurrency.fromCode(value['currency']) ?? damaged();
-      final RentConversion? conversion;
+      final EcbConversion? conversion;
       if (value['converted'] == null) {
         if (value['rate'] != null || value['rateDate'] != null) damaged();
         conversion = null;
       } else {
-        conversion = RentConversion(
+        conversion = EcbConversion(
           amount: readPositive(value, 'converted'),
           rate: readPositive(value, 'rate'),
           date: readDate(value, 'rateDate'),

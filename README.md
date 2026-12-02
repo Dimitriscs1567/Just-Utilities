@@ -154,6 +154,48 @@ Rents and what's paid for them, month by month.
   Deleting a rent deletes its payments and changes (it asks first). A
   rent's currency can't change once it has payments.
 
+### Cars
+
+Each car's kilometers, month by month, and its tyres.
+
+- A **car** has a name, a licence plate, the day it was bought and what it
+  cost, in **EUR or SEK**. The cost is saved with what it comes to in the
+  other currency at the **ECB rate of the purchase date** (on a weekend or
+  a holiday, the last rate before it), so it never moves; without a
+  connection the form waits for the rate.
+- **Add km**: the kilometers a car did in a month (one entry a month, from
+  the month it was bought to this month, whole km).
+- **Tyres**: a car can have a **summer**, a **winter** and an **all-year**
+  set, each with its name, dimension and the km it had already done
+  before you added it (optional). **Fit tyres** puts a set on from a day
+  (one fitting a day, not before the car was bought); the set on before
+  comes off then. Each month's km count for the set that was on: when the
+  tyres change in the middle of a month, the fitting asks how many km the
+  car did that month before it (they go to the set that came off) and the
+  rest of the month's km go to the set put on. A set's km are what it had
+  done before plus its share of every month while it was on; "this
+  season" is since its latest fitting.
+- **New tyres** of a kind replace its current set, which moves to **past
+  tyres** with its km and dates. The current set of a kind is the one
+  fitted first most recently (a set not fitted yet counts as the newest),
+  so an older set added from history goes straight to past tyres.
+- The **overview** has the totals: this year's km of every car, the latest
+  month's and a month on average (over the months with km), and what the
+  cars cost in one currency picked on the chip in the app bar, each cost
+  at its own purchase date's rate. Then a card per car with its km and the
+  tyres on it. **Add km** starts on the car of your latest month.
+- A **car's page** has two tabs: **Kilometers** (the car and its cost,
+  its km, its charts, and every month by year, a month whose tyres changed
+  showing how its km were shared) and **Tyres** (the set on the car, a
+  card per kind, past tyres, its charts and its fittings; **Fit tyres**).
+- Charts you pick, arrange and give a period: km per month, km per year,
+  total km over time (on the overview, for every car, and on a car's
+  Kilometers tab), km by car (overview), and on a car's Tyres tab km per
+  tyre set, tyre km over time, km per month by tyres and tyres on the car.
+- Every month, set of tyres and fitting has a ⋮ menu with Edit and Delete
+  (a kind's set also has New tyres). Deleting a car deletes its km, tyres
+  and fittings; deleting a set deletes its fittings (both ask first).
+
 ## Backup
 
 Settings → Backup has two rows:
@@ -162,8 +204,10 @@ Settings → Backup has two rows:
   (`just_utilities_backup_<date>.json`): Stocks' stocks, purchases, charts
   and projections, Finances' balances, salaries, charts and currency of
   the totals, Projects' companies, projects, hours, payments, charts and
-  currency of the totals, and Rent's rents, rent changes, payments (with
-  their conversions), charts and currency of the totals. The file holds
+  currency of the totals, Rent's rents, rent changes, payments (with
+  their conversions), charts and currency of the totals, and Cars' cars
+  (with their costs' conversions), months of km, sets of tyres, fittings,
+  charts and currency of the totals. The file holds
   those stores of the database record for record, exactly as the database
   keeps them. It opens the share sheet
   (Drive, mail, Quick Share or AirDrop, Files, …); Linux, whose share sheet
@@ -171,15 +215,18 @@ Settings → Backup has two rows:
   files downloads it. Prices aren't in the file: they're fetched again.
 - **Import backup** picks such a file and, before changing anything, says
   what it will add. It adds every purchase, chart, projection, balance,
-  salary, company, project, line of hours, payment, rent and rent change
-  whose id this device doesn't have (stocks are matched by their symbol)
+  salary, company, project, line of hours, payment, rent, rent change,
+  car, month of km, set of tyres and fitting whose id this device doesn't
+  have (stocks are matched by their symbol)
   and never removes or changes anything here: something edited here keeps
   its edit, and something deleted here comes back if the backup still has
   it. A chart is left out when its screen or tab already shows that kind,
   a balance or salary when this device has another one for its month, a
-  rent change when its rent has another for that month here, and a rent's
+  rent change when its rent has another for that month here, a rent's
   payments and changes when the rent is in another currency here than in
-  the backup. The backup's currency of the totals is taken only when this
+  the backup, a car's month of km or fitting when the car has another for
+  that month or day here, or it's from before the car was bought (as the
+  car is here). The backup's currency of the totals is taken only when this
   device hasn't picked one. A utility the import adds something to is put
   on home.
 
@@ -289,9 +336,9 @@ lib/src/repositories/            every repository (reads and writes data)
 lib/src/providers/               every Riverpod provider, notifier and
                                  action class
                                  (each of these three has a folder per
-                                 utility, stocks/, finances/, projects/
-                                 and rent/, and shared/ for what more
-                                 than one utility or the app uses)
+                                 utility, stocks/, finances/, projects/,
+                                 rent/ and cars/, and shared/ for what
+                                 more than one utility or the app uses)
 lib/src/services/database/       the database: the only folder that knows
                                  which engine it is (sembast)
 lib/src/services/migrations/     the format changes, run on the database
@@ -299,7 +346,8 @@ lib/src/services/migrations/     the format changes, run on the database
 lib/src/services/backup/         backup files: reading, writing, sharing
 lib/src/services/prices/         Yahoo Finance and the ECB rates (Stocks'
                                  overall, Finances', Projects' and Rent's
-                                 totals, and a Rent payment's date)
+                                 totals, a Rent payment's date and a car's
+                                 purchase date)
 lib/src/services/routing/        go_router routes
 lib/src/ui/screens/              every screen
 lib/src/ui/widgets/shared/       widgets used by more than one screen

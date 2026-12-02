@@ -118,11 +118,20 @@ class Formats {
   /// 25 Nov.
   String dayMonth(LocalDate date) => _dayMonth.format(date.startUtc);
 
+  /// [date] without its year when it's in [today]'s: "28 Oct", else
+  /// "2 Sep 2021".
+  String shortDate(LocalDate date, {required LocalDate today}) =>
+      date.year == today.year ? dayMonth(date) : this.date(date);
+
   /// A whole number for a chart's axis: 8,000 (8.000 in el_GR).
   String axisNumber(double value) => _minus(_whole.format(value));
 
   /// A whole number in the region's grouping: 1,204 (1.204 in el_GR).
   String whole(int value) => _minus(_whole.format(value));
+
+  /// Kilometers, whole, in the region's grouping: 1,480 km (1 480 km in
+  /// sv_SE).
+  String km(num km) => '${_minus(_whole.format(km))} km';
 
   /// So many of something: "18 purchases", "1 chart".
   String count(int count, String one, String many) =>
