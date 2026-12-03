@@ -1,7 +1,7 @@
 import '../shared/year_month.dart';
 
-/// The kilometers a car did in a month, in whole km. A car has at most one
-/// a month, from the month it was bought to this month.
+/// The kilometers a car did in a month, with one decimal at most. A car has
+/// at most one a month, from the month it was bought to this month.
 class CarKm {
   const CarKm({
     this.id,
@@ -17,7 +17,7 @@ class CarKm {
     uuid: json['uuid']! as String,
     carId: json['carId']! as int,
     month: YearMonth.parse(json['month']! as String),
-    km: (json['km']! as num).toInt(),
+    km: (json['km']! as num).toDouble(),
   );
 
   /// The database key on this device; null until saved.
@@ -28,8 +28,8 @@ class CarKm {
   final int carId;
   final YearMonth month;
 
-  /// 0 or more.
-  final int km;
+  /// 0 or more, with one decimal at most.
+  final double km;
 
   Map<String, Object?> toJson() => {
     'uuid': uuid,

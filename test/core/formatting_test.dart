@@ -28,6 +28,18 @@ void main() {
       expect(sv.percent(0.0931), '9,31$nbsp%');
     });
 
+    test('km have their one decimal only when they have one', () {
+      expect(en.km(1480), '1,480 km');
+      expect(en.km(1480.5), '1,480.5 km');
+      expect(en.km(1344.4888888888888), '1,344.5 km');
+      expect(en.km(1480.04), '1,480 km');
+      expect(en.km(0.3), '0.3 km');
+      expect(el.km(1480.5), '1.480,5 km');
+      expect(sv.km(1480.5), '1${nbsp}480,5 km');
+      expect(en.input(1480.5), '1480.5');
+      expect(el.input(1480.5), '1480,5');
+    });
+
     test('shares keep up to 8 decimals; form fields have no grouping', () {
       expect(en.shares(69.42986965), '69.42986965');
       expect(el.shares(69.42986965), '69,42986965');

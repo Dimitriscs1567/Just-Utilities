@@ -81,7 +81,7 @@ enum CarsChartKind {
   final String description;
 
   /// Whether it has a period (1M … All); the yearly one shows every year,
-  /// and the tyre sets' km are their whole km.
+  /// and the tyre sets' km are all the km they did.
   bool get hasPeriod => this != kmPerYear && this != kmPerTyreSet;
 
   /// Whether it's a tyre chart (a car's Tyres tab).

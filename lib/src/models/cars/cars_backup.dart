@@ -54,7 +54,7 @@ class BackupCarKm {
   final String uuid;
   final String carUuid;
   final YearMonth month;
-  final int km;
+  final double km;
 
   /// The entry on this device, where its car is [carId].
   CarKm toKm(int carId) =>
@@ -77,7 +77,7 @@ class BackupTyreSet {
   final TyreKind kind;
   final String name;
   final String dimension;
-  final int earlierKm;
+  final double earlierKm;
 
   /// The set on this device, where its car is [carId].
   TyreSet toTyre(int carId) => TyreSet(
@@ -105,7 +105,7 @@ class BackupFitting {
   final String carUuid;
   final String tyreUuid;
   final LocalDate date;
-  final int kmBefore;
+  final double kmBefore;
 
   /// The fitting on this device, where its car is [carId] and its set
   /// [tyreId].
@@ -149,7 +149,8 @@ class CarsBackup {
   /// the database's records, whose car and set ids are the ids of the
   /// file's own. Throws [BackupException] when they aren't what the
   /// database keeps: a month before its car was bought or one its car has
-  /// twice, a fitting before its car was bought, on a day its car has
+  /// twice, km with more than one decimal (or below 0), a fitting before
+  /// its car was bought, on a day its car has
   /// another, or of another car's tyres, a chart of no screen or of
   /// another tab's kinds. A uuid that comes twice is taken once.
   factory CarsBackup.fromStores(Map<String, List<BackupRecord>> stores) {
@@ -188,7 +189,7 @@ class CarsBackup {
         uuid: readString(value, 'uuid'),
         carUuid: car.uuid,
         month: readMonth(value, 'month'),
-        km: readWhole(value, 'km'),
+        km: readOneDecimal(value, 'km'),
       );
       if (km.containsKey(entry.uuid)) continue;
       if (entry.month.isBefore(YearMonth.of(car.bought)) ||
@@ -210,7 +211,7 @@ class CarsBackup {
         kind: readNamed(TyreKind.values, value['kind']),
         name: readString(value, 'name'),
         dimension: readString(value, 'dimension'),
-        earlierKm: readWhole(value, 'earlierKm'),
+        earlierKm: readOneDecimal(value, 'earlierKm'),
       );
       tyreIds[intKeyOf(record)] = tyres.putIfAbsent(tyre.uuid, () => tyre);
     }
@@ -231,7 +232,7 @@ class CarsBackup {
         carUuid: car.uuid,
         tyreUuid: tyre.uuid,
         date: readDate(value, 'date'),
-        kmBefore: readWhole(value, 'kmBefore'),
+        kmBefore: readOneDecimal(value, 'kmBefore'),
       );
       if (fittings.containsKey(fitting.uuid)) continue;
       if (fitting.date.isBefore(car.bought) ||

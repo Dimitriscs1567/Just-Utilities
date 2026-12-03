@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../models/cars/car_km.dart';
 import '../../models/cars/cars_math.dart';
+import '../../models/cars/km.dart';
 import '../../models/shared/year_month.dart';
 import '../../providers/cars/car_actions.dart';
 import '../../providers/cars/cars_providers.dart';
@@ -97,7 +98,10 @@ class _KmForm extends ConsumerStatefulWidget {
 class _KmFormState extends ConsumerState<_KmForm> {
   final _formKey = GlobalKey<FormState>();
   late final _km = TextEditingController(
-    text: widget.entry == null ? '' : '${widget.entry!.km}',
+    text: switch (widget.entry) {
+      null => '',
+      final entry => ref.read(formatsProvider).input(entry.km),
+    },
   );
   late final String _uuid = widget.entry?.uuid ?? newUuid();
   late int _carId = widget.carId;
@@ -140,15 +144,17 @@ class _KmFormState extends ConsumerState<_KmForm> {
           _month != _initialMonth ||
           _carId != widget.carId;
     }
-    return int.tryParse(_km.text.trim()) != entry.km ||
+    return parseKm(_km.text) != entry.km ||
         _month != entry.month ||
         _carId != entry.carId;
   }
 
   String? _validate(String? text) {
     if (text == null || text.trim().isEmpty) return 'Enter the km';
-    final km = int.tryParse(text.trim());
-    if (km == null) return 'Enter a whole number, like 1250';
+    final km = parseKm(text);
+    if (km == null) {
+      return 'Enter a number with one decimal at most, like 1250.5';
+    }
     final before = _work.kmBeforeIn(_month);
     if (km >= before) return null;
     final formats = ref.read(formatsProvider);
@@ -185,7 +191,7 @@ class _KmFormState extends ConsumerState<_KmForm> {
             uuid: _uuid,
             carId: _carId,
             month: _month,
-            km: int.parse(_km.text.trim()),
+            km: parseKm(_km.text)!,
           ),
         );
     if (mounted) context.pop();
@@ -198,7 +204,7 @@ class _KmFormState extends ConsumerState<_KmForm> {
   /// What the tyres did of [km] in the month: "Summer tyres 940 km before
   /// 28 Oct · winter tyres 450 km", "On the winter tyres (Nokian
   /// Hakkapeliitta R5)"; null when no tyres are known then.
-  String? _tyresLine(int? km) {
+  String? _tyresLine(double? km) {
     final formats = ref.read(formatsProvider);
     final work = _work;
     final shares = CarWork(
@@ -239,8 +245,7 @@ class _KmFormState extends ConsumerState<_KmForm> {
     final today = ref.watch(todayProvider);
     final car = _work.car;
     final bought = YearMonth.of(car.bought);
-    final km = int.tryParse(_km.text.trim());
-    final tyresLine = _tyresLine(km);
+    final tyresLine = _tyresLine(parseKm(_km.text));
     final secondary = theme.textTheme.bodyMedium?.copyWith(
       color: theme.colorScheme.onSurfaceVariant,
     );
@@ -312,8 +317,12 @@ class _KmFormState extends ConsumerState<_KmForm> {
                 TextFormField(
                   controller: _km,
                   autofocus: widget.entry == null,
-                  keyboardType: TextInputType.number,
-                  inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                  keyboardType: const TextInputType.numberWithOptions(
+                    decimal: true,
+                  ),
+                  inputFormatters: [
+                    FilteringTextInputFormatter.allow(RegExp(r'[0-9.,\s]')),
+                  ],
                   textInputAction: TextInputAction.done,
                   onFieldSubmitted: (_) => _save(),
                   decoration: const InputDecoration(

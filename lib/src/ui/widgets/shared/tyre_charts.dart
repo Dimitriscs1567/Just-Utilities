@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../models/cars/cars_math.dart';
+import '../../../models/cars/km.dart';
 import '../../../models/cars/tyre_set.dart';
 import '../../../models/shared/chart_period.dart';
 import '../../../models/shared/dated_amounts.dart';
@@ -57,7 +58,7 @@ class KmPerTyreSetChart extends ConsumerWidget {
     final theme = Theme.of(context);
     final formats = ref.watch(formatsProvider);
     final km = {for (final tyre in sets) tyre.id: work.tyreKm(tyre)};
-    final largest = km.values.fold(0, math.max);
+    final largest = km.values.fold(0.0, math.max);
     final secondary = theme.textTheme.bodySmall?.copyWith(
       color: theme.colorScheme.onSurfaceVariant,
     );
@@ -224,7 +225,7 @@ class KmByTyresChart extends ConsumerWidget {
     final byMonth = work.sharesByMonth;
     final events = [
       for (final MapEntry(key: month, value: parts) in byMonth.entries)
-        (month.firstDay, parts.fold(0.0, (sum, part) => sum + part.$2)),
+        (month.firstDay, sumKm([for (final (_, km) in parts) km])),
     ];
     final months = chartMonths(events, period, ref);
     if (months == null) {
@@ -245,14 +246,14 @@ class KmByTyresChart extends ConsumerWidget {
     Color colorOf(TyreSet? tyre) =>
         tyre == null ? scheme.outline : _colorOf(scheme, work, tyre);
     final (first, last) = months;
-    final bars = <(YearMonth, List<(TyreSet?, int)>)>[
+    final bars = <(YearMonth, List<(TyreSet?, double)>)>[
       for (var month = first; !month.isAfter(last); month = month.addMonths(1))
         (month, [...?byMonth[month]]..sort((a, b) => rank(a.$1) - rank(b.$1))),
     ];
-    final total = bars.fold(
-      0,
-      (sum, bar) => sum + bar.$2.fold(0, (sum, part) => sum + part.$2),
-    );
+    final total = sumKm([
+      for (final (_, parts) in bars)
+        for (final (_, km) in parts) km,
+    ]);
     final shown = <int?, TyreSet?>{
       for (final (_, parts) in bars)
         for (final (tyre, km) in parts)
@@ -295,7 +296,7 @@ class _StackedMonthBars extends ConsumerWidget {
   });
 
   /// In month order, each with its parts, bottom first.
-  final List<(YearMonth, List<(TyreSet?, int)>)> bars;
+  final List<(YearMonth, List<(TyreSet?, double)>)> bars;
   final Color Function(TyreSet? tyre) colorOf;
   final String Function(TyreSet? tyre) nameOf;
 
@@ -310,8 +311,8 @@ class _StackedMonthBars extends ConsumerWidget {
       color: scheme.onSurfaceVariant,
       fontSize: 11,
     );
-    double totalOf(List<(TyreSet?, int)> parts) =>
-        parts.fold(0.0, (sum, part) => sum + part.$2);
+    double totalOf(List<(TyreSet?, double)> parts) =>
+        sumKm([for (final (_, km) in parts) km]);
     var maxY = bars.fold(0.0, (most, bar) => math.max(most, totalOf(bar.$2)));
     if (maxY == 0) maxY = 1;
     maxY *= 1.08;
@@ -424,7 +425,7 @@ class _StackedMonthBars extends ConsumerWidget {
   }
 
   /// Each part's span of its bar, bottom first, with its color.
-  List<(double, double, Color)> _stack(List<(TyreSet?, int)> parts) {
+  List<(double, double, Color)> _stack(List<(TyreSet?, double)> parts) {
     var y = 0.0;
     return [
       for (final (tyre, km) in parts)

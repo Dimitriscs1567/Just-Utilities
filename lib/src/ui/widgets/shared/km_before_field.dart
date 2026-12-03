@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../models/cars/cars_math.dart';
+import '../../../models/cars/km.dart';
 import '../../../models/cars/tyre_set.dart';
 import '../../../models/shared/year_month.dart';
 import '../../../providers/shared/formats_providers.dart';
@@ -36,14 +37,16 @@ class KmBeforeField extends ConsumerWidget {
     final name = formats.longMonthName(month);
     final off = this.off;
     final monthKm = work.entryOf(month)?.km;
-    final others = work
-        .fittingsIn(month)
-        .where((fitting) => fitting.id != exceptFitting)
-        .fold(0, (sum, fitting) => sum + fitting.kmBefore);
+    final others = sumKm([
+      for (final fitting in work.fittingsIn(month))
+        if (fitting.id != exceptFitting) fitting.kmBefore,
+    ]);
     return TextFormField(
       controller: controller,
-      keyboardType: TextInputType.number,
-      inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+      keyboardType: const TextInputType.numberWithOptions(decimal: true),
+      inputFormatters: [
+        FilteringTextInputFormatter.allow(RegExp(r'[0-9.,\s]')),
+      ],
       textInputAction: TextInputAction.done,
       decoration: InputDecoration(
         labelText: 'Km in $name before',
@@ -62,14 +65,16 @@ class KmBeforeField extends ConsumerWidget {
         if (text == null || text.trim().isEmpty) {
           return 'Enter the km, 0 if none';
         }
-        final km = int.tryParse(text.trim());
-        if (km == null) return 'Enter a whole number, like 940';
-        if (monthKm != null && km > monthKm - others) {
+        final km = parseKm(text);
+        if (km == null) {
+          return 'Enter a number with one decimal at most, like 940.5';
+        }
+        if (monthKm != null && km > roundKm(monthKm - others)) {
           return others == 0
               ? "$name has ${formats.km(monthKm)} in all; it can't be more."
               : '$name has ${formats.km(monthKm)}, ${formats.km(others)} of '
                     "them before its other fittings; this can't be more "
-                    'than ${formats.km(monthKm - others)}.';
+                    'than ${formats.km(roundKm(monthKm - others))}.';
         }
         return null;
       },

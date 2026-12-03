@@ -455,7 +455,9 @@ with 18 monthly VUAA purchases from 2025-06-30 was the model)
   version before is added, in a file of its own (see Models and
   migrations); it brings both an older database and an older backup's
   stores up to date. Every record has had its uuid from the start: that's
-  no migration.
+  no migration. A field that only takes more values, with nothing stored
+  to convert, kept the version too (Cars' km with one decimal,
+  2026-12-03, the user's choice over a version 4 that rewrote nothing).
 
 **Android release builds** (asked 2026-11-28)
 - Release APKs are built **split per ABI** and **signed with the debug
@@ -782,7 +784,8 @@ Payments.xlsx`, each project's price, paid and remaining; all in €)
   - Tyre colors: **summer amber, winter indigo, all-year teal, past sets
     lighter**; the home tile is a **car**, "Kilometers and tyres".
 - The rules shown with the mockup (confirmed with it): **one km entry per
-  car and month**, whole km, 0 or more, from the purchase month to this
+  car and month**, whole km (one decimal since 2026-12-03, below), 0 or
+  more, from the purchase month to this
   month, a new one on the month after the car's latest, a month without
   one counting nothing; **Fit tyres** puts a current set on from a date,
   not before the purchase, not in the future, **one fitting a day**; in the
@@ -810,6 +813,18 @@ Payments.xlsx`, each project's price, paid and remaining; all in €)
   be undone."), deleting a set its fittings (the set on before staying on
   until the next fitting); backups carry Cars; Remove from home deletes it
   all.
+- **Km have one decimal** (the user, 2026-12-03: "In the car utility the
+  km should be float with one decimal digit"; they were whole): every km
+  typed in Cars (a month's km, a set's "Already done", a fitting's "Km in
+  … before") takes one decimal at most. The user's answers, one question
+  at a time: they're written with their decimal **only when they have
+  one** (1,890.4 km, 1,390 km; concept A of two, like amounts with cents
+  only when they have any; not chosen: B, always one decimal, 1,390.0 km),
+  sums and averages too ("1,336.6 km a month"), chart axes staying whole;
+  and the format **stays at version 3** (not chosen, though recommended:
+  version 4 with a migration that rewrites nothing, so that an app not yet
+  updated would call a backup with a decimal km "from a newer version"
+  instead of "damaged"). Whole km saved before are valid as they are.
 
 **Open points**: none.
 
@@ -1259,8 +1274,27 @@ Named to the user; ask before changing the *behavior* they describe.
 - Cars' tile is a car (`Icons.directions_car_outlined`), "Kilometers and
   tyres". No version went up when Cars came: its stores were new (as with
   Finances, Projects and Rent).
-- Kilometers are whole numbers everywhere (a month's km, a set's
-  "already done", a fitting's km before): the fields take digits only.
+- Kilometers have one decimal at most everywhere (a month's km, a set's
+  "already done", a fitting's km before; whole until 2026-12-03). The
+  fields take digits, a point or a comma (and spaces), with the decimal
+  key on phones, like the app's other number fields; `parseKm`
+  (`models/cars/km.dart`: `parseDecimal`, then one decimal at most) reads
+  them, and anything else says "Enter a number with one decimal at most,
+  like 1250.5" (940.5 for the km before, 12000.5 for already done). An
+  edited field starts from `Formats.input` (1480.5; 1480,5 in el_GR).
+- Km are doubles, so wherever they're added up or taken from each other
+  and then compared, shared out or kept, they're rounded back to one
+  decimal (`sumKm`, `roundKm`): in doubles 0.1 + 0.7 is
+  0.7999999999999999 (a month of 0.8 km whose fittings say 0.1 and 0.7
+  before them would leave a sliver to the set put on last) and 1390 −
+  940.2 is 449.79999999999995. `KmSummary`, `CarWork` (shares, a set's
+  km, "this season", the tyre line), `kmYears`, the forms' checks and the
+  charts' totals all do. They're stored as JSON numbers as before (a
+  whole km is now written 600.0, as the app's other doubles are), so
+  nothing needed a migration.
+- `Formats.km` writes the decimal only when there is one (1,480 km,
+  1,480.5 km; 1 480,5 km in sv_SE), rounding averages to it ("1,344.4 km
+  a month"); chart axes stay whole (`axisNumber`).
 - A car's cost is always saved with its conversion into the other of
   EUR | SEK (`FinanceCurrency.other`): `EcbConversion` (Rent's
   `RentConversion`, moved to `models/shared/ecb_conversion.dart` now that
@@ -1355,13 +1389,15 @@ Named to the user; ask before changing the *behavior* they describe.
   and fittings it adds, and what it leaves out: a month of km or a fitting
   whose car has another for that month or day here, or from before the
   car was bought as it is here. Reading is strict: a month before its car
-  was bought or one its car has twice, km that aren't whole, a fitting
-  before its car was bought, on a day its car has another, or of another
-  car's tyres, a chart of another tab's kinds make the file damaged.
+  was bought or one its car has twice, km with more than one decimal
+  (they had to be whole until 2026-12-03), a fitting before its car was
+  bought, on a day its car has another, or of another car's tyres, a
+  chart of another tab's kinds make the file damaged.
 - Shared now: `EcbConversion` (above), `FinanceCurrency.other`,
-  `Formats.km` (1,480 km) and `Formats.shortDate`, `readWhole` (backups'
-  whole numbers), `DateField` got an earliest date (`first`), an optional
-  date (`onCleared`, `emptyText`: a ✕ empties it) and `errorText`, like
+  `Formats.km` (1,480 km, 1,480.5 km) and `Formats.shortDate`,
+  `readOneDecimal` (backups' km; `readWhole` while they were whole);
+  `DateField` got an earliest date (`first`), an optional date
+  (`onCleared`, `emptyText`: a ✕ empties it) and `errorText`, like
   `MonthField`.
 
 ## Architecture
@@ -1422,9 +1458,10 @@ lib/
                         CarsSettings, CarsChart (+ CarsScope,
                         CarsChartKind), CarsBackup (+ CarsData,
                         CarsImport, BackupCarKm, BackupTyreSet,
-                        BackupFitting, CarsLeftOut, …); cars_math.dart
-                        (KmSummary, TyreShare, TyreStint, CarWork,
-                        carsWork, KmYear, kmYears, CarsTotals,
+                        BackupFitting, CarsLeftOut, …); km.dart
+                        (roundKm, sumKm, parseKm: km have one decimal);
+                        cars_math.dart (KmSummary, TyreShare, TyreStint,
+                        CarWork, carsWork, KmYear, kmYears, CarsTotals,
                         CarsFigures)
     repositories/       every repository, on AppDatabase (AppPreferences
                         on shared_preferences):
@@ -1827,17 +1864,18 @@ payment / change isn't here".
   `rate` that currency per one of the cost's, `rateDate` the ECB day of
   the rate (the purchase date or the working day before); always set.
 - `carKm` (int key): `{uuid, carId, month: 'yyyy-MM', km}`, sorted by
-  month, then key; whole km, one a month per car, not before the month it
-  was bought.
+  month, then key; km with one decimal at most (whole until 2026-12-03,
+  which needed no new version), one a month per car, not before the month
+  it was bought.
 - `carTyres` (int key): `{uuid, carId, kind: 'summer' | 'winter' |
   'allYear', name, dimension, earlierKm}`, in the order they were added;
-  `earlierKm` is what they had done before (0 or more). Which set is
-  current isn't stored (see Implementation choices).
+  `earlierKm` is what they had done before (0 or more, one decimal at
+  most). Which set is current isn't stored (see Implementation choices).
 - `carFittings` (int key): `{uuid, carId, tyreId, date, kmBefore}`, sorted
   by date: the set `tyreId` (of the same car) on from `date` until the
   car's next fitting; one a day per car, not before it was bought.
-  `kmBefore` is the km the car did in `date`'s month before it (0 on a
-  month's 1st and on the purchase day).
+  `kmBefore` is the km the car did in `date`'s month before it (one
+  decimal at most; 0 on a month's 1st and on the purchase day).
 - `carsCharts` (string key `overview`, `car:<id>` (the Kilometers tab) or
   `tyres:<id>` (the Tyres tab)): `{charts: [{uuid, kind, period}]}`
   (`CarsChartKind` / `ChartPeriod` names), a screen's charts in order;
@@ -1993,7 +2031,7 @@ keeps it (`BackupRecord`: key and value):
     "rentCharts": [{"key": "rent:1", "value": {"charts": [{"uuid": "…", "kind": "rentAndPaid", "period": "all"}]}}],
     "rentSettings": [{"key": "settings", "value": {"currency": "SEK"}}],
     "cars": [{"key": 1, "value": {"uuid": "…", "name": "Volvo V60", "plate": "KJL 47P", "bought": "2026-03-15", "cost": 289000, "currency": "SEK", "converted": 25287.5, "rate": 0.0875, "rateDate": "2026-03-13"}}],
-    "carKm": [{"key": 1, "value": {"uuid": "…", "carId": 1, "month": "2026-03", "km": 600}}],
+    "carKm": [{"key": 1, "value": {"uuid": "…", "carId": 1, "month": "2026-03", "km": 600.5}}],
     "carTyres": [{"key": 1, "value": {"uuid": "…", "carId": 1, "kind": "winter", "name": "Nokian Hakkapeliitta R5", "dimension": "205/55 R16", "earlierKm": 8000}}],
     "carFittings": [{"key": 2, "value": {"uuid": "…", "carId": 1, "tyreId": 2, "date": "2026-04-15", "kmBefore": 500}}],
     "carsCharts": [{"key": "tyres:1", "value": {"charts": [{"uuid": "…", "kind": "kmPerTyreSet", "period": "all"}]}}],

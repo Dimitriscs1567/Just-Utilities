@@ -249,7 +249,7 @@ void main() {
     await openCars(tester, seed: seedCars());
     expect(find.text('Driven in 2026'), findsOneWidget);
     expect(find.text('12,850 km'), findsOneWidget);
-    expect(find.text('November 1,850 km · 1,428 km a month'), findsOneWidget);
+    expect(find.text('November 1,850 km · 1,427.8 km a month'), findsOneWidget);
     expect(find.text('2 cars · bought for kr416,500'), findsOneWidget);
     expect(
       find.text('12,100 km in 2026 · 12,100 km since Mar 2026'),
@@ -278,7 +278,7 @@ void main() {
     expect(find.text('Km per tyre set'), findsNothing);
     await tapAndSettle(tester, find.text('Km per year'));
     expect(find.text('2026 so far'), findsOneWidget);
-    expect(find.text('1,344 km a month · 9 months'), findsOneWidget);
+    expect(find.text('1,344.4 km a month · 9 months'), findsOneWidget);
 
     await tapAndSettle(tester, tab('Tyres'));
     await tapAndSettle(tester, find.text('Add chart'));
@@ -314,7 +314,7 @@ void main() {
       location: '/cars/1',
     );
     expect(tester.takeException(), isNull);
-    expect(rich('12,100 km · 1,344 km a month'), findsOneWidget);
+    expect(rich('12,100 km · 1,344.4 km a month'), findsOneWidget);
     expect(rich('12,100 km in all'), findsOneWidget);
 
     await tapAndSettle(tester, tab('Tyres'));
@@ -325,6 +325,99 @@ void main() {
     // Each chart names the sets.
     expect(find.text('Nokian Hakkapeliitta R5'), findsWidgets);
     expect(rich('12,100 km'), findsWidgets);
+  });
+
+  testWidgets("km take one decimal, typed with a point or a comma: a month's "
+      "and a fitting's km before", (tester) async {
+    // November is the Volvo's ninth month.
+    final app = await openCars(
+      tester,
+      seed: seedCars(toyota: false),
+      location: '/cars/1/km/9',
+    );
+    expect(find.text('Edit km'), findsOneWidget);
+    await tester.enterText(find.byType(TextFormField), '1500.45');
+    await tester.pump();
+    await tapAndSettle(tester, find.text('Save'));
+    expect(
+      find.text('Enter a number with one decimal at most, like 1250.5'),
+      findsOneWidget,
+    );
+    await tester.enterText(find.byType(TextFormField), '1500,4');
+    await tester.pump();
+    await tapAndSettle(tester, find.text('Save'));
+
+    // Back on the Kilometers tab.
+    expect(
+      find.text('November 1,500.4 km · 1,344.5 km a month'),
+      findsOneWidget,
+    );
+    expect(find.text('12,100.4 km since Mar 2026'), findsOneWidget);
+    expect(find.text('1,500.4 km'), findsOneWidget);
+
+    await tapAndSettle(tester, tab('Tyres'));
+    expect(
+      find.text('Winter · 205/55 R16 · 11,000.4 km, 1,900.4 km this season'),
+      findsOneWidget,
+    );
+    await tapAndSettle(tester, find.text('Fit tyres'));
+    expect(find.text('Km in November before'), findsOneWidget);
+    await tester.enterText(find.byType(TextFormField), '1500.5');
+    await tester.pump();
+    await tapAndSettle(tester, find.text('Save'));
+    expect(
+      find.text("November has 1,500.4 km in all; it can't be more."),
+      findsOneWidget,
+    );
+    await tester.enterText(find.byType(TextFormField), '1200.5');
+    await tester.pumpAndSettle();
+    // 1,500.4 − 1,200.5 is 299.9000000000001 in doubles.
+    expect(
+      find.text('November: 1,500.4 km · winter 1,200.5 km · summer 299.9 km'),
+      findsOneWidget,
+    );
+    await tapAndSettle(tester, find.text('Save'));
+    expect(
+      find.text('Summer · 205/55 R16 · 9,399.9 km, 299.9 km this season'),
+      findsOneWidget,
+    );
+    expect(find.text('10,700.5 km'), findsOneWidget);
+
+    final data = await tester.runAsync(
+      () => CarsRepository(app.database).data(),
+    );
+    expect([for (final entry in data!.km) entry.km], contains(1500.4));
+    expect(
+      [for (final fitting in data.fittings) fitting.kmBefore],
+      [0, 500, 1000, 1200.5],
+    );
+  });
+
+  testWidgets("tyres' already done km take one decimal", (tester) async {
+    await openCars(
+      tester,
+      seed: seedCars(toyota: false),
+      location: '/cars/1/tyres/new/allYear',
+    );
+    expect(find.text('Add tyres'), findsOneWidget);
+    await tester.enterText(
+      find.byType(TextFormField).at(0),
+      'Michelin CrossClimate 2',
+    );
+    await tester.enterText(find.byType(TextFormField).at(1), '205/55 R16');
+    await tester.enterText(find.byType(TextFormField).at(2), '25000.55');
+    await tester.pump();
+    await tapAndSettle(tester, find.text('Save'));
+    expect(
+      find.text('Enter a number with one decimal at most, like 12000.5'),
+      findsOneWidget,
+    );
+    await tester.enterText(find.byType(TextFormField).at(2), '25000.5');
+    await tester.pump();
+    await tapAndSettle(tester, find.text('Save'));
+
+    expect(find.text('Michelin CrossClimate 2'), findsOneWidget);
+    expect(find.text('25,000.5 km'), findsOneWidget);
   });
 
   testWidgets('new tyres of a kind move the old ones to past tyres', (

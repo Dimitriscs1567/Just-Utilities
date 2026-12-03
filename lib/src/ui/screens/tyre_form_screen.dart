@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../models/cars/cars_math.dart';
+import '../../models/cars/km.dart';
 import '../../models/cars/tyre_fitting.dart';
 import '../../models/cars/tyre_set.dart';
 import '../../models/shared/local_date.dart';
@@ -89,7 +90,9 @@ class _TyreFormState extends ConsumerState<_TyreForm> {
   late final _name = TextEditingController(text: _tyre?.name ?? '');
   late final _dimension = TextEditingController(text: _tyre?.dimension ?? '');
   late final _earlier = TextEditingController(
-    text: (_tyre?.earlierKm ?? 0) > 0 ? '${_tyre!.earlierKm}' : '',
+    text: (_tyre?.earlierKm ?? 0) > 0
+        ? ref.read(formatsProvider).input(_tyre!.earlierKm)
+        : '',
   );
   final _kmBefore = TextEditingController();
   late final String _uuid = _tyre?.uuid ?? newUuid();
@@ -125,8 +128,8 @@ class _TyreFormState extends ConsumerState<_TyreForm> {
   CarWork get _work => widget.work;
 
   /// The km it had done before: an empty field is 0.
-  int? get _earlierKm =>
-      _earlier.text.trim().isEmpty ? 0 : int.tryParse(_earlier.text.trim());
+  double? get _earlierKm =>
+      _earlier.text.trim().isEmpty ? 0 : parseKm(_earlier.text);
 
   bool get _dirty {
     final tyre = _tyre;
@@ -161,7 +164,7 @@ class _TyreFormState extends ConsumerState<_TyreForm> {
       await actions.saveTyre(tyre);
     } else {
       final fitted = _fitted;
-      final kmBefore = _asksKmBefore ? int.parse(_kmBefore.text.trim()) : 0;
+      final kmBefore = _asksKmBefore ? parseKm(_kmBefore.text)! : 0.0;
       await actions.addTyre(
         tyre,
         fitting: fitted == null
@@ -270,8 +273,12 @@ class _TyreFormState extends ConsumerState<_TyreForm> {
                 const SizedBox(height: 16),
                 TextFormField(
                   controller: _earlier,
-                  keyboardType: TextInputType.number,
-                  inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                  keyboardType: const TextInputType.numberWithOptions(
+                    decimal: true,
+                  ),
+                  inputFormatters: [
+                    FilteringTextInputFormatter.allow(RegExp(r'[0-9.,\s]')),
+                  ],
                   textInputAction: TextInputAction.next,
                   decoration: const InputDecoration(
                     labelText: 'Already done (optional)',
@@ -279,7 +286,8 @@ class _TyreFormState extends ConsumerState<_TyreForm> {
                     helperText: 'Km they did before you added them here.',
                   ),
                   validator: (_) => _earlierKm == null
-                      ? 'Enter a whole number, like 12000'
+                      ? 'Enter a number with one decimal at most, like '
+                            '12000.5'
                       : null,
                 ),
                 if (_tyre == null) ...[

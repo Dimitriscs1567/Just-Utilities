@@ -41,7 +41,7 @@ final toyota = Car(
   conversion: EcbConversion(amount: 127500, rate: 10.2, date: d('2021-09-02')),
 );
 
-const volvoMonths = {
+const volvoMonths = <String, double>{
   '2026-03': 600,
   '2026-04': 1300,
   '2026-05': 1400,
@@ -53,7 +53,7 @@ const volvoMonths = {
   '2026-11': 1500,
 };
 
-List<CarKm> kmOf(int carId, Map<String, int> months, {int firstId = 1}) => [
+List<CarKm> kmOf(int carId, Map<String, double> months, {int firstId = 1}) => [
   for (final (index, MapEntry(key: month, value: km)) in months.entries.indexed)
     CarKm(
       id: firstId + index,
@@ -83,7 +83,7 @@ const summer = TyreSet(
   dimension: '205/55 R16',
 );
 
-TyreFitting fit(int id, int tyreId, String date, {int kmBefore = 0}) =>
+TyreFitting fit(int id, int tyreId, String date, {double kmBefore = 0}) =>
     TyreFitting(
       id: id,
       uuid: 'f$id',
@@ -113,9 +113,12 @@ CarWork volvoWork({
   fittings: fittings ?? volvoFittings,
 );
 
+/// [km] as these tests write it: 600, 940.5.
+String km(double km) => km == km.roundToDouble() ? '${km.toInt()}' : '$km';
+
 String shares(CarWork work, String month) => [
   for (final share in work.sharesOf(m(month)))
-    '${share.tyre?.name ?? 'none'} ${share.km} '
+    '${share.tyre?.name ?? 'none'} ${km(share.km)} '
         '${share.from.day}-${share.to.day}',
 ].join(', ');
 
@@ -140,7 +143,57 @@ void main() {
     expect(work.seasonKm(winter), 400 + 1500);
     expect(work.seasonKm(summer), 800 + 7300 + 1000);
     // Every km went to a set.
-    expect(work.shares.fold(0, (sum, share) => sum + share.km), 12100);
+    expect(work.shares.fold(0.0, (sum, share) => sum + share.km), 12100);
+  });
+
+  test('km with a decimal are shared out and added up exactly', () {
+    final work = volvoWork(
+      km: kmOf(1, {...volvoMonths, '2026-10': 1390, '2026-11': 1500.4}),
+      fittings: [
+        fit(1, 1, '2026-03-15'),
+        fit(2, 2, '2026-04-15', kmBefore: 500.3),
+        fit(3, 1, '2026-10-28', kmBefore: 940.2),
+      ],
+    );
+    // In doubles 1390 − 940.2 is 449.79999999999995, and the winter tyres'
+    // km add up to 11050.499999999998: rounded, they're what was typed.
+    expect(
+      shares(work, '2026-04'),
+      'Nokian Hakkapeliitta R5 500.3 1-14, Michelin Primacy 4 799.7 15-30',
+    );
+    expect(
+      shares(work, '2026-10'),
+      'Michelin Primacy 4 940.2 1-27, Nokian Hakkapeliitta R5 449.8 28-31',
+    );
+    expect(work.kmBeforeIn(m('2026-10')), 940.2);
+    expect(work.tyreKm(winter), 11050.5);
+    expect(work.seasonKm(winter), 1950.2);
+    expect(work.tyreKm(summer), 9039.9);
+    expect(work.sharesByMonth[m('2026-10')], [
+      (summer, 940.2),
+      (winter, 449.8),
+    ]);
+    expect(work.summary.total, 12090.4);
+    expect(work.summary.kmIn(2026), 12090.4);
+    expect(work.summary.latestKm, 1500.4);
+    expect(work.tyreLine(winter, d('2026-11-28')).last.$2, 11050.5);
+
+    // 0.1 + 0.7 is 0.7999999999999999 in doubles: a month of 0.8 km whose
+    // fittings say 0.1 and 0.7 km before them leaves the set put on last
+    // nothing, not a sliver.
+    final sliver = volvoWork(
+      km: kmOf(1, {'2026-03': 600, '2026-04': 0.8}),
+      fittings: [
+        fit(1, 1, '2026-03-15'),
+        fit(2, 2, '2026-04-10', kmBefore: 0.1),
+        fit(3, 1, '2026-04-20', kmBefore: 0.7),
+      ],
+    );
+    expect(
+      shares(sliver, '2026-04'),
+      'Nokian Hakkapeliitta R5 0.1 1-9, Michelin Primacy 4 0.7 10-19',
+    );
+    expect(sliver.kmBeforeIn(m('2026-04')), 0.8);
   });
 
   test('which set is on when, and what each fitting took off', () {

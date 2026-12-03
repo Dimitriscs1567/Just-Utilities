@@ -249,6 +249,33 @@ void main() {
     expect(result.isEmpty, isTrue);
   });
 
+  test('km with one decimal are read as they are', () async {
+    final stores = await changed(
+      CarsBackup.kmStore,
+      (value) => value['month'] == '2026-04',
+      (value) => value['km'] = 1300.5,
+    );
+    stores[CarsBackup.tyresStore]!.first.value['earlierKm'] = 8000.5;
+    stores[CarsBackup.fittingsStore]!
+            .firstWhere((record) => record.value['date'] == '2026-04-15')
+            .value['kmBefore'] =
+        500.3;
+    final backup = CarsBackup.fromStores(throughJson(stores));
+    expect(
+      backup.km.firstWhere((entry) => entry.month.toString() == '2026-04').km,
+      1300.5,
+    );
+    expect(backup.tyres.first.earlierKm, 8000.5);
+    expect(
+      backup.fittings
+          .firstWhere(
+            (fitting) => fitting.date == LocalDate.parse('2026-04-15'),
+          )
+          .kmBefore,
+      500.3,
+    );
+  });
+
   test('reading is strict: anything the database would not keep makes the '
       'file damaged', () async {
     Future<void> expectDamaged(Map<String, List<BackupRecord>> stores) async =>
@@ -273,12 +300,12 @@ void main() {
         (value) => value['month'] = '2026-05',
       ),
     );
-    // Km that aren't whole.
+    // Km with more than one decimal.
     await expectDamaged(
       await changed(
         CarsBackup.kmStore,
         (value) => value['month'] == '2026-04',
-        (value) => value['km'] = 1300.5,
+        (value) => value['km'] = 1300.55,
       ),
     );
     // A fitting of another car's tyres.

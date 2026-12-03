@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../models/cars/car_km.dart';
 import '../../models/cars/cars_math.dart';
+import '../../models/cars/km.dart';
 import '../../models/cars/tyre_fitting.dart';
 import '../../models/cars/tyre_set.dart';
 import '../../models/shared/local_date.dart';
@@ -101,7 +102,7 @@ class _FittingFormState extends ConsumerState<_FittingForm> {
   final _formKey = GlobalKey<FormState>();
   late final _kmBefore = TextEditingController(
     text: (widget.fitting?.kmBefore ?? 0) > 0
-        ? '${widget.fitting!.kmBefore}'
+        ? ref.read(formatsProvider).input(widget.fitting!.kmBefore)
         : (widget.fitting == null ? '' : '0'),
   );
   late final String _uuid = widget.fitting?.uuid ?? newUuid();
@@ -167,7 +168,7 @@ class _FittingFormState extends ConsumerState<_FittingForm> {
 
   bool get _dirty {
     final fitting = widget.fitting;
-    final kmBefore = int.tryParse(_kmBefore.text.trim());
+    final kmBefore = parseKm(_kmBefore.text);
     if (fitting == null) {
       return _kmBefore.text.trim().isNotEmpty ||
           _date != _initialDate ||
@@ -178,7 +179,7 @@ class _FittingFormState extends ConsumerState<_FittingForm> {
         (_asksKmBefore && kmBefore != fitting.kmBefore);
   }
 
-  TyreFitting _fitting(int kmBefore) => TyreFitting(
+  TyreFitting _fitting(double kmBefore) => TyreFitting(
     id: widget.fitting?.id,
     uuid: _uuid,
     carId: widget.work.car.id!,
@@ -195,7 +196,7 @@ class _FittingFormState extends ConsumerState<_FittingForm> {
       return;
     }
     setState(() => _saving = true);
-    final kmBefore = int.tryParse(_kmBefore.text.trim()) ?? 0;
+    final kmBefore = parseKm(_kmBefore.text) ?? 0;
     await ref.read(carActionsProvider).saveFitting(_fitting(kmBefore));
     if (mounted) context.pop();
   }
@@ -219,7 +220,7 @@ class _FittingFormState extends ConsumerState<_FittingForm> {
     // How the month's km are shared with this fitting, once it has km.
     String? monthLine;
     if (monthKm != null && !_dayTaken && !_alreadyOn) {
-      final kmBefore = int.tryParse(_kmBefore.text.trim()) ?? 0;
+      final kmBefore = parseKm(_kmBefore.text) ?? 0;
       final shares = CarWork(
         car: car,
         km: <CarKm>[...widget.work.km],

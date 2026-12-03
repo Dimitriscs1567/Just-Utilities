@@ -6,6 +6,7 @@ import '../shared/local_date.dart';
 import '../shared/year_month.dart';
 import 'car.dart';
 import 'car_km.dart';
+import 'km.dart';
 import 'tyre_fitting.dart';
 import 'tyre_set.dart';
 
@@ -14,22 +15,22 @@ import 'tyre_set.dart';
 class KmSummary {
   KmSummary(Iterable<CarKm> entries) : byMonth = _byMonth(entries);
 
-  static Map<YearMonth, int> _byMonth(Iterable<CarKm> entries) {
-    final months = <YearMonth, int>{};
+  static Map<YearMonth, double> _byMonth(Iterable<CarKm> entries) {
+    final months = <YearMonth, List<double>>{};
     for (final entry in entries) {
-      months[entry.month] = (months[entry.month] ?? 0) + entry.km;
+      months.putIfAbsent(entry.month, () => []).add(entry.km);
     }
     final sorted = [...months.keys]..sort();
-    return {for (final month in sorted) month: months[month]!};
+    return {for (final month in sorted) month: sumKm(months[month]!)};
   }
 
   /// Each month with an entry and its km, oldest first.
-  final Map<YearMonth, int> byMonth;
+  final Map<YearMonth, double> byMonth;
 
   bool get isEmpty => byMonth.isEmpty;
 
   /// Every month's km added up.
-  int get total => byMonth.values.fold(0, (sum, km) => sum + km);
+  double get total => sumKm(byMonth.values);
 
   /// The first month with an entry; null without any.
   YearMonth? get first => byMonth.keys.firstOrNull;
@@ -38,12 +39,13 @@ class KmSummary {
   YearMonth? get latest => byMonth.keys.lastOrNull;
 
   /// The km of [latest].
-  int get latestKm => byMonth.values.lastOrNull ?? 0;
+  double get latestKm => byMonth.values.lastOrNull ?? 0;
 
   /// The km of [year].
-  int kmIn(int year) => byMonth.entries
-      .where((entry) => entry.key.year == year)
-      .fold(0, (sum, entry) => sum + entry.value);
+  double kmIn(int year) => sumKm([
+    for (final MapEntry(key: month, value: km) in byMonth.entries)
+      if (month.year == year) km,
+  ]);
 
   /// How many months of [year] have an entry.
   int monthsIn(int year) =>
@@ -59,7 +61,7 @@ class KmSummary {
   /// Each month on its 1st with its km, for the charts.
   List<DatedAmount> get events => [
     for (final MapEntry(key: month, value: km) in byMonth.entries)
-      (month.firstDay, km.toDouble()),
+      (month.firstDay, km),
   ];
 }
 
@@ -75,7 +77,9 @@ class TyreShare {
 
   /// Null for tyres not known here (before the car's first fitting).
   final TyreSet? tyre;
-  final int km;
+
+  /// More than 0, with one decimal at most.
+  final double km;
   final LocalDate from;
   final LocalDate to;
 
@@ -157,8 +161,8 @@ class CarWork {
   ];
 
   /// The km [month]'s fittings say the car did before them.
-  int kmBeforeIn(YearMonth month) =>
-      fittingsIn(month).fold(0, (sum, fitting) => sum + fitting.kmBefore);
+  double kmBeforeIn(YearMonth month) =>
+      sumKm([for (final fitting in fittingsIn(month)) fitting.kmBefore]);
 
   /// [month]'s km split among the sets on in it, in order: each fitting in
   /// it gives the set it took off the km it says the car did before it,
@@ -170,7 +174,7 @@ class CarWork {
     final last = month.lastDay;
     var tyre = onAt(first.addDays(-1));
     var from = first;
-    var used = 0;
+    var used = 0.0;
     final shares = <TyreShare>[];
     for (final fitting in fittingsIn(month)) {
       if (fitting.kmBefore > 0) {
@@ -183,11 +187,11 @@ class CarWork {
           ),
         );
       }
-      used += fitting.kmBefore;
+      used = roundKm(used + fitting.kmBefore);
       tyre = tyreOf(fitting.tyreId);
       from = fitting.date;
     }
-    final rest = math.max(0, (entryOf(month)?.km ?? 0) - used);
+    final rest = roundKm(math.max(0, (entryOf(month)?.km ?? 0) - used));
     if (rest > 0) {
       shares.add(TyreShare(tyre: tyre, km: rest, from: from, to: last));
     }
@@ -207,21 +211,20 @@ class CarWork {
 
   /// [tyre]'s km: what it had done before, and its share of every month
   /// while it was on.
-  int tyreKm(TyreSet tyre) =>
-      tyre.earlierKm +
-      shares
-          .where((share) => share.tyre?.id == tyre.id)
-          .fold(0, (sum, share) => sum + share.km);
+  double tyreKm(TyreSet tyre) => sumKm([
+    tyre.earlierKm,
+    for (final share in shares)
+      if (share.tyre?.id == tyre.id) share.km,
+  ]);
 
   /// [tyre]'s km since its latest fitting.
-  int seasonKm(TyreSet tyre) {
+  double seasonKm(TyreSet tyre) {
     final since = fittingsOf(tyre).lastOrNull?.date;
     if (since == null) return 0;
-    return shares
-        .where(
-          (share) => share.tyre?.id == tyre.id && !share.from.isBefore(since),
-        )
-        .fold(0, (sum, share) => sum + share.km);
+    return sumKm([
+      for (final share in shares)
+        if (share.tyre?.id == tyre.id && !share.from.isBefore(since)) share.km,
+    ]);
   }
 
   /// When each set was on, by date.
@@ -305,13 +308,13 @@ class CarWork {
 
   /// Each month's km by the set (null: not known here) that did them, for
   /// the chart of km per month by tyres.
-  Map<YearMonth, List<(TyreSet?, int)>> get sharesByMonth {
-    final months = <YearMonth, Map<int?, (TyreSet?, int)>>{};
+  Map<YearMonth, List<(TyreSet?, double)>> get sharesByMonth {
+    final months = <YearMonth, Map<int?, (TyreSet?, double)>>{};
     for (final share in shares) {
       final month = months.putIfAbsent(share.month, () => {});
       final key = share.tyre?.id;
       final was = month[key]?.$2 ?? 0;
-      month[key] = (share.tyre, was + share.km);
+      month[key] = (share.tyre, roundKm(was + share.km));
     }
     return {
       for (final MapEntry(key: month, value: parts) in months.entries)
@@ -328,14 +331,14 @@ class CarWork {
     ];
     final start = fittingsOf(tyre).firstOrNull?.date ?? own.firstOrNull?.from;
     if (start == null || start.isAfter(today)) return const [];
-    var total = tyre.earlierKm.toDouble();
+    var total = tyre.earlierKm;
     final points = <DatedAmount>[(start, total)];
     for (final share in own) {
       // Flat while it was off: until the day before this share starts.
       if (share.from.isAfter(points.last.$1.addDays(1))) {
         points.add((share.from, total));
       }
-      total += share.km;
+      total = roundKm(total + share.km);
       final end = share.to.isAfter(today) ? today : share.to;
       if (end.isAfter(points.last.$1)) {
         points.add((end, total));
@@ -402,7 +405,7 @@ List<KmYear> kmYears(List<DatedAmount> events) {
   final km = <int, double>{};
   final months = <int, Set<int>>{};
   for (final (date, amount) in events) {
-    km[date.year] = (km[date.year] ?? 0) + amount;
+    km[date.year] = roundKm((km[date.year] ?? 0) + amount);
     months.putIfAbsent(date.year, () => {}).add(date.month);
   }
   final years = [...km.keys]..sort((a, b) => b - a);

@@ -164,7 +164,10 @@ Each car's kilometers, month by month, and its tyres.
   a holiday, the last rate before it), so it never moves; without a
   connection the form waits for the rate.
 - **Add km**: the kilometers a car did in a month (one entry a month, from
-  the month it was bought to this month, whole km).
+  the month it was bought to this month). Every km in Cars (a month's, a
+  set's already done, a fitting's km before) takes **one decimal**, typed
+  with a point or a comma, and shows it only when it has one: 1,890.4 km,
+  1,390 km.
 - **Tyres**: a car can have a **summer**, a **winter** and an **all-year**
   set, each with its name, dimension and the km it had already done
   before you added it (optional). **Fit tyres** puts a set on from a day

@@ -37,7 +37,7 @@ class TyreSet {
     kind: TyreKind.values.byName(json['kind']! as String),
     name: json['name']! as String,
     dimension: json['dimension']! as String,
-    earlierKm: (json['earlierKm']! as num).toInt(),
+    earlierKm: (json['earlierKm']! as num).toDouble(),
   );
 
   /// The database key on this device; null until saved.
@@ -55,8 +55,8 @@ class TyreSet {
   final String dimension;
 
   /// The km they did before they were added here (already done), 0 or
-  /// more.
-  final int earlierKm;
+  /// more, with one decimal at most.
+  final double earlierKm;
 
   Map<String, Object?> toJson() => {
     'uuid': uuid,

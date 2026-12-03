@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../models/cars/car_km.dart';
 import '../../../models/cars/cars_math.dart';
+import '../../../models/cars/km.dart';
 import '../../../providers/shared/formats_providers.dart';
 import '../shared/row_menu.dart';
 import 'car_deletes.dart';
@@ -66,7 +67,7 @@ class KmMonthsList extends ConsumerWidget {
                       ),
                       Text(
                         formats.km(
-                          entries.fold(0, (sum, entry) => sum + entry.km),
+                          sumKm([for (final entry in entries) entry.km]),
                         ),
                         style: secondary,
                       ),

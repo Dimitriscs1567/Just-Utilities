@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../models/cars/cars_math.dart';
+import '../../../models/cars/km.dart';
 import '../../../models/shared/chart_period.dart';
 import '../../../models/shared/dated_amounts.dart';
 import '../../../models/shared/local_date.dart';
@@ -181,9 +182,10 @@ class KmByCarChart extends ConsumerWidget {
       for (final car in work)
         (
           car.car.name,
-          car.km
-              .where((entry) => first == null || !entry.month.isBefore(first))
-              .fold(0, (sum, entry) => sum + entry.km),
+          sumKm([
+            for (final entry in car.km)
+              if (first == null || !entry.month.isBefore(first)) entry.km,
+          ]),
         ),
     ].where((share) => share.$2 > 0).toList();
     if (shares.isEmpty) {
@@ -195,7 +197,7 @@ class KmByCarChart extends ConsumerWidget {
     }
     final theme = Theme.of(context);
     final formats = ref.watch(formatsProvider);
-    final total = shares.fold(0, (sum, share) => sum + share.$2);
+    final total = sumKm([for (final (_, km) in shares) km]);
     return Row(
       children: [
         SizedBox(
@@ -210,7 +212,7 @@ class KmByCarChart extends ConsumerWidget {
               sections: [
                 for (final (index, (_, km)) in shares.indexed)
                   PieChartSectionData(
-                    value: km.toDouble(),
+                    value: km,
                     color: seriesColor(theme.colorScheme, index),
                     radius: 18,
                     showTitle: false,

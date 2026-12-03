@@ -46,7 +46,7 @@ Car car(
   conversion: conversion,
 );
 
-CarKm carKm(int carId, String month, int km) =>
+CarKm carKm(int carId, String month, double km) =>
     CarKm(uuid: newUuid(), carId: carId, month: YearMonth.parse(month), km: km);
 
 TyreSet tyreSet(
@@ -54,7 +54,7 @@ TyreSet tyreSet(
   TyreKind kind,
   String name, {
   String dimension = '205/55 R16',
-  int earlierKm = 0,
+  double earlierKm = 0,
 }) => TyreSet(
   uuid: newUuid(),
   carId: carId,
@@ -64,17 +64,21 @@ TyreSet tyreSet(
   earlierKm: earlierKm,
 );
 
-TyreFitting fitting(int carId, int tyreId, String date, {int kmBefore = 0}) =>
-    TyreFitting(
-      uuid: newUuid(),
-      carId: carId,
-      tyreId: tyreId,
-      date: LocalDate.parse(date),
-      kmBefore: kmBefore,
-    );
+TyreFitting fitting(
+  int carId,
+  int tyreId,
+  String date, {
+  double kmBefore = 0,
+}) => TyreFitting(
+  uuid: newUuid(),
+  carId: carId,
+  tyreId: tyreId,
+  date: LocalDate.parse(date),
+  kmBefore: kmBefore,
+);
 
 /// The Volvo's km of 2026, Mar – Nov: 12,100 km.
-const volvoKm = {
+const volvoKm = <String, double>{
   '2026-03': 600,
   '2026-04': 1300,
   '2026-05': 1400,

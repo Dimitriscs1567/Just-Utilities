@@ -23,7 +23,7 @@ class TyreFitting {
         carId: json['carId']! as int,
         tyreId: json['tyreId']! as int,
         date: LocalDate.parse(json['date']! as String),
-        kmBefore: (json['kmBefore']! as num).toInt(),
+        kmBefore: (json['kmBefore']! as num).toDouble(),
       );
 
   /// The database key on this device; null until saved.
@@ -37,9 +37,9 @@ class TyreFitting {
   final int tyreId;
   final LocalDate date;
 
-  /// The km the car did in [date]'s month before it, 0 or more; 0 on a
-  /// month's 1st and on the day the car was bought.
-  final int kmBefore;
+  /// The km the car did in [date]'s month before it, 0 or more, with one
+  /// decimal at most; 0 on a month's 1st and on the day the car was bought.
+  final double kmBefore;
 
   Map<String, Object?> toJson() => {
     'uuid': uuid,

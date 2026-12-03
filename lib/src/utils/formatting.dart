@@ -129,9 +129,13 @@ class Formats {
   /// A whole number in the region's grouping: 1,204 (1.204 in el_GR).
   String whole(int value) => _minus(_whole.format(value));
 
-  /// Kilometers, whole, in the region's grouping: 1,480 km (1 480 km in
-  /// sv_SE).
-  String km(num km) => '${_minus(_whole.format(km))} km';
+  /// Kilometers with their decimal only when they have one, in the
+  /// region's format: 1,480 km, 1,480.5 km (1 480,5 km in sv_SE).
+  String km(num km) => '${_minus(_km.format(km))} km';
+
+  late final _km = NumberFormat.decimalPattern(locale)
+    ..minimumFractionDigits = 0
+    ..maximumFractionDigits = 1;
 
   /// So many of something: "18 purchases", "1 chart".
   String count(int count, String one, String many) =>
