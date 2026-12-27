@@ -32,11 +32,15 @@ Tracks stock purchases and how they're doing, per stock and overall:
   contributions),
 - charts you pick, arrange and give a period, on the overview and on each
   stock: value vs invested, profit % over time (with what the period
-  earned, in money and as the investment's own return), price with your
-  buys, profit per buy, yearly earnings, allocation, projections,
-- what you earned in each calendar year, per stock and overall, with the
-  investment's own return in it (time-weighted, as funds report a year: for
-  one stock, its price change over the year, or from your first buy),
+  earned, in money and as a % of what you had invested on average in it),
+  price with your buys, profit per buy, yearly earnings, allocation,
+  projections,
+- what you earned in each calendar year, per stock and overall, in money
+  and as a % of what you had invested on average that year (each purchase
+  counts from its own day on). Tap a year to see how it comes about: what
+  it was worth at the start, the money you added, what it was worth at the
+  end, and how the stock itself did (its price change over the year, or
+  from your first buy),
 - backup export/import to move data between devices (see [Backup](#backup)).
 
 The overview shows every stock together and each stock (its card has the

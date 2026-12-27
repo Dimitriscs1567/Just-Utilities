@@ -74,8 +74,8 @@ class ValueVsInvestedChart extends ConsumerWidget {
 }
 
 /// The profit as a % of what had been put in, day by day; above it, what
-/// the period earned and the investment's own return in it ("Past 6
-/// months +€192.47 · +3.09%").
+/// the period earned and its % of the money invested on average in it, as
+/// in the yearly earnings ("This year +€679.94 · +13.19%").
 class ProfitOverTimeChart extends ConsumerWidget {
   const ProfitOverTimeChart({
     required this.scope,
@@ -104,6 +104,11 @@ class ProfitOverTimeChart extends ConsumerWidget {
     final scheme = theme.colorScheme;
     final finance = FinanceColors.of(context);
     final earnings = ref.watch(periodEarningsProvider((scope, period))).value;
+    // Over the whole time it's the total's profit %, as "Now" below and the
+    // cards say, so the same amount doesn't get a second percentage.
+    final fraction = period == ChartPeriod.all
+        ? profits.last.$2
+        : earnings?.earnedFraction;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -124,7 +129,7 @@ class ProfitOverTimeChart extends ConsumerWidget {
                     text: formats.signedMoney(earnings.earned, currency),
                     style: TextStyle(color: finance.forValue(earnings.earned)),
                   ),
-                  if (earnings.growth case final growth?) ...[
+                  if (fraction != null) ...[
                     TextSpan(
                       text: ' · ',
                       style: TextStyle(
@@ -132,8 +137,8 @@ class ProfitOverTimeChart extends ConsumerWidget {
                       ),
                     ),
                     TextSpan(
-                      text: formats.signedPercent(growth),
-                      style: TextStyle(color: finance.forValue(growth)),
+                      text: formats.signedPercent(fraction),
+                      style: TextStyle(color: finance.forValue(fraction)),
                     ),
                   ],
                 ],

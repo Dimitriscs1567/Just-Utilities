@@ -128,6 +128,9 @@ Widget test gotchas:
 - `enterText` doesn't pump: pump before anything that depends on the
   rebuild (the purchase form's `PopScope.canPop`).
 - A `Text.rich` is found with `find.textContaining(…, findRichText: true)`.
+- What a screen reader gets is checked with `isSemantics` (only what's
+  given is compared); `containsSemantics` is deprecated. A year of
+  Stocks' yearly earnings is a button that says whether it's open.
 - Tests reach the database only through `AppDatabase`: `MemoryDatabases`
   (`services/database/memory_databases.dart`) opens in-memory ones, at the
   app's version (`open`) or an older one without migrating (`openAt`).
@@ -342,22 +345,41 @@ with 18 monthly VUAA purchases from 2025-06-30 was the model)
   - Each stock's figure is in its own currency; the overall converts a
     non-€ stock's year at **today's rate**, like the overall itself, so the
     years add up to the overall profit (and move a little with the rate).
-  - Each year also shows **the investment's own return** in it (asked
-    2026-11-29, after the difference was explained with the user's
-    numbers): time-weighted, as funds report a year, so money added
-    doesn't move it. For one stock it's the price change from the year's
-    start (or its first buy in the year) to its end: VUAA 2025 +11.41%,
-    2026 so far +14.35%. Not chosen: "% of the money in it" (earned ÷
-    (value on 1 Jan + money added): +3.3%, +8.2%). Shown **under the
-    amount, smaller and grey** (variant 2 of two).
+  - Under the amount, smaller and grey, stands **what the user's own money
+    earned** (asked 2026-12-27: "is there a better way to see the actual
+    winnings over a year in a value and a percentage?"): earned ÷ **the
+    money invested on average** that year. The average counts what the
+    shares were worth on 1 January all year and each purchase from its own
+    day on; the first year starts at the first buy, and nothing is scaled
+    up to a full year. VUAA 2025: +7.73% of €1,067.34; 2026 to 28 Nov at
+    €128.98: +13.19% of €5,155.00.
+  - It replaced **the investment's own return** (chosen 2026-11-29:
+    time-weighted, as funds report a year; for one stock its price change
+    from the year's start, or its first buy in the year, to its end: VUAA
+    +11.41%, +14.35%), which says how the stock did, not the money in it,
+    and can be positive in a year that lost money. Not chosen then: "% of
+    the money in it" (earned ÷ (value on 1 Jan + money added): +3.3%,
+    +8.2%).
+  - **Tapping a year opens how it comes about** (concept C of three, then
+    confirmed with a confirmation mockup unchanged; not chosen: A, only
+    the new percentage; B, both percentages in every row): "Worth on 1
+    Jan" (the first year: "First buy" and its day), "Money added", "Worth
+    now" (a finished year: "Worth on 31 Dec"), "Invested on average", and
+    the investment's own return as before, "VUAA itself +14.35%" ("Your
+    stocks themselves" on the overview with several stocks). Years start
+    closed, and several can be open at once.
 - **Profit % over time** also says what the chosen period earned (asked
-  2026-11-29): a line above the chart, "Past 6 months +€192.47 · +3.09%"
+  2026-11-29): a line above the chart, "This year +€679.94 · +13.19%"
   (the label grey, the figures green or red; variant 2 of two): the value
-  now − the value at the period's start − the money added in it, and the
-  investment's own return in it, as in the yearly earnings (YTD equals
-  "2026 so far"; All is the whole profit, with the return since the first
-  buy). Not chosen: only the %, or the line's change in points (it drops
-  when you buy, even in a period that earned money).
+  now − the value at the period's start − the money added in it, and
+  (since 2026-12-27, as in the yearly earnings; it was the investment's
+  own return) its % of the money invested on average in it, so YTD equals
+  "2026 so far". **All** is the whole profit and its % of everything put
+  in, "Since your first buy +€762.49 · +9.31%", as the overall card and
+  the chart's "Now" say: the same amount has one percentage (not chosen:
+  +20.95%, by the years' rule). Not chosen in November: only the %, or
+  the line's change in points (it drops when you buy, even in a period
+  that earned money).
 - **Projections** the user adds: a name, **one stock or overall**, a
   **target date**, a growth method, and optional **monthly contributions**
   until the target date. They start from **today's value** (the sheet
@@ -1100,12 +1122,22 @@ Named to the user; ask before changing the *behavior* they describe.
 - The tile's ⋮ shows only the moves possible (with one tile, only Remove
   from home). The Add tile's tooltip is "Add utilities"; "Add n" is a
   floating button shown while something is ticked.
-- The investment's own return chains the stretches between purchases: at
-  each purchase the holdings are valued with the bought stock at its buy
-  price and the others at their last close before that day (in € at
-  today's rates for the overall). With one stock that's exactly its price
-  change; for the overall it's an approximation, as the other stocks'
-  prices at the moment of a purchase aren't known.
+- The money invested on average over some days is the value at their start
+  + each purchase × the days from it to their end (its own day included) ÷
+  all the days. When nothing was held before them, they start at the first
+  purchase (the empty months would shrink the average). It's chosen over
+  the exact money-weighted return (an equation to solve) because anyone
+  can check it from a year's details, and it's close: +7.73% and +13.19%
+  against +7.84% and +13.34% for the sheet's purchases.
+- An opened year isn't remembered: they're all closed when the page is
+  opened again. The overview names the stock ("VUAA itself") while only
+  one stock has purchases.
+- The investment's own return (in a year's details) chains the stretches
+  between purchases: at each purchase the holdings are valued with the
+  bought stock at its buy price and the others at their last close before
+  that day (in € at today's rates for the overall). With one stock that's
+  exactly its price change; for the overall it's an approximation, as the
+  other stocks' prices at the moment of a purchase aren't known.
 - A period's start value is at the last close before its first day (as a
   year starts at the previous year's last close). The periods in words:
   Past month, Past 3 months, Past 6 months, This year, Past year, Since
@@ -2234,11 +2266,14 @@ from); ids that aren't numbers show "Page not found", ids that aren't there
   `ProjectionsCard(scope)` lists the projections whose `stockId` matches
   the scope and opens `ProjectionFormScreen`.
 - `models/stocks/earnings.dart`: `earningsBetween` (holdings, from, to) gives
-  `Earnings`: what was earned (value at the end − value at the start −
-  money added) and the investment's own, time-weighted `growth`. Yearly
-  earnings use it per year; `periodEarningsProvider((scope, period))`
-  per chart period (the line above Profit % over time). Checked against
-  hand-worked figures in `test/stocks/earnings_test.dart`.
+  `Earnings`: `startValue`, `added` and `endValue`, what was `earned` (the
+  end − the start − the money added), `averageInvested` and
+  `earnedFraction` (earned ÷ it, money-weighted), and the investment's
+  own, time-weighted `growth`. Yearly earnings use it per year;
+  `periodEarningsProvider((scope, period))` per chart period (the line
+  above Profit % over time, whose % on All is the chart's last point
+  instead). Checked against hand-worked figures in
+  `test/stocks/earnings_test.dart`.
 - `models/stocks/projection_math.dart`: `ProjectionBase` (value, invested,
   amount-weighted average days held) gives each method's yearly rate;
   `project` returns a `ProjectionOutcome` (the rate and the target date's
@@ -2247,7 +2282,8 @@ from); ids that aren't numbers show "Page not found", ids that aren't there
   `test/stocks/projection_math_test.dart`.
 - `models/stocks/yearly_earnings.dart`: `holdingYears` (one stock, its currency;
   null when a needed close is missing) and `portfolioYears` (€ at today's
-  rates), each year with its `growth`.
+  rates): a `YearEarnings` per year, with its `Earnings`, whether it's
+  `complete`, and in the first year the day of the `firstBuy`.
 - `models/stocks/chart_series.dart`: `valueSeries`, `priceWithBuys`,
   `profitPerBuy`, `allocation`, and `thin` (at most `maxChartPoints`).
 - Date-dependent code reads `todayProvider`, never `LocalDate.today()`, so

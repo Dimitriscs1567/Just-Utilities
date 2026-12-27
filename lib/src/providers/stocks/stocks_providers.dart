@@ -159,9 +159,9 @@ final yearlyEarningsProvider =
       return holdingYears(holding, histories[holding.stock.symbol], today);
     });
 
-/// What a screen's holdings earned over a period (to today), and their own
-/// return in it: the overall's in euros, or the stock's in its currency.
-/// Null without purchases, or when a price it needs is missing.
+/// What a screen's holdings earned over a period (to today): the overall's
+/// in euros, or the stock's in its currency. Null without purchases, or
+/// when a price it needs is missing.
 final periodEarningsProvider =
     FutureProvider.family<Earnings?, (ChartScope, ChartPeriod)>((
       ref,

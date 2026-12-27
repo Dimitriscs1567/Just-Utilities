@@ -3,6 +3,8 @@ import 'package:just_utilities/src/models/shared/chart_period.dart';
 import 'package:just_utilities/src/models/shared/local_date.dart';
 import 'package:just_utilities/src/models/stocks/chart_spec.dart';
 import 'package:just_utilities/src/models/stocks/projection.dart';
+import 'package:just_utilities/src/models/stocks/purchase.dart';
+import 'package:just_utilities/src/models/stocks/stock.dart';
 import 'package:just_utilities/src/providers/shared/router_provider.dart';
 import 'package:just_utilities/src/repositories/stocks/stocks_repository.dart';
 import 'package:just_utilities/src/services/database/app_database.dart';
@@ -52,8 +54,10 @@ void main() {
     expect(find.text('Projections'), findsNothing);
   });
 
-  testWidgets('Add chart adds the picked chart; yearly earnings show each '
-      "year's own return under its amount", (tester) async {
+  testWidgets('Add chart adds the picked chart; yearly earnings show under '
+      "each year's amount its % of the money invested on average", (
+    tester,
+  ) async {
     final app = await pumpApp(
       tester,
       yahoo: yahoo.client,
@@ -74,12 +78,12 @@ void main() {
     );
     expect(find.text('2025'), findsOneWidget);
     expect(find.text('+€82.55'), findsOneWidget);
-    // VUAA from the first buy (100 € for 0.98775187) to 2025's last close.
-    expect(find.text('+11.41%'), findsOneWidget);
+    // Of €1,067.34.
+    expect(find.text('+7.73%'), findsOneWidget);
     expect(find.text('2026 so far'), findsOneWidget);
     expect(find.text('+€700.77'), findsOneWidget);
-    // From 112.79 to 129.28.
-    expect(find.text('+14.62%'), findsOneWidget);
+    // Of €5,155.00.
+    expect(find.text('+13.59%'), findsOneWidget);
     final charts = await tester.runAsync(
       () =>
           StocksRepository(app.database)
@@ -92,8 +96,114 @@ void main() {
     );
   });
 
-  testWidgets('Profit % over time says what the period earned and its own '
-      'return', (tester) async {
+  testWidgets('a year opens with how its figures come about, and closes '
+      'again', (tester) async {
+    await pumpApp(
+      tester,
+      yahoo: yahoo.client,
+      seed: vuaaWithOverview([ChartKind.yearlyEarnings]),
+      location: '/stocks',
+      tall: true,
+    );
+    // Every year starts closed.
+    expect(find.text('Invested on average'), findsNothing);
+    expect(
+      tester.getSemantics(find.text('2025')),
+      isSemantics(
+        isButton: true,
+        hasTapAction: true,
+        hasExpandedState: true,
+        isExpanded: false,
+      ),
+    );
+
+    await tapAndSettle(tester, find.text('2025'));
+    expect(
+      tester.getSemantics(find.text('2025')),
+      isSemantics(hasExpandedState: true, isExpanded: true),
+    );
+    // Its first year: from the first buy, not 1 January.
+    expect(find.text('First buy'), findsOneWidget);
+    expect(find.text('30 Jun'), findsOneWidget);
+    expect(find.text('Worth on 1 Jan'), findsNothing);
+    expect(find.text('€2,498.26'), findsOneWidget);
+    expect(find.text('Worth on 31 Dec'), findsOneWidget);
+    expect(find.text('€2,580.81'), findsOneWidget);
+    expect(find.text('€1,067.34'), findsOneWidget);
+    // VUAA from the first buy (100 € for 0.98775187) to 2025's last close.
+    expect(find.text('VUAA itself'), findsOneWidget);
+    expect(find.text('+11.41%'), findsOneWidget);
+
+    // Both can be open; 2026 starts where 2025 ended.
+    await tapAndSettle(tester, find.text('2026 so far'));
+    expect(find.text('Worth on 1 Jan'), findsOneWidget);
+    expect(find.text('€2,580.81'), findsNWidgets(2));
+    expect(find.text('Money added'), findsNWidgets(2));
+    expect(find.text('€5,694.31'), findsOneWidget);
+    expect(find.text('Worth now'), findsOneWidget);
+    expect(find.text('Invested on average'), findsNWidgets(2));
+    expect(find.text('€5,155.00'), findsOneWidget);
+    // VUAA from 112.79 to 129.28.
+    expect(find.text('+14.62%'), findsOneWidget);
+
+    await tapAndSettle(tester, find.text('2025'));
+    expect(find.text('First buy'), findsNothing);
+    expect(find.text('Worth on 1 Jan'), findsOneWidget);
+  });
+
+  testWidgets('with several stocks the overview calls their own return theirs, '
+      "a stock's page the stock's", (tester) async {
+    await pumpApp(
+      tester,
+      yahoo: FakeYahoo(prices: {'VUAA.DE': 129.28, 'SAP.DE': 220}).client,
+      seed: (db) async {
+        await seedVuaa()(db);
+        final repository = StocksRepository(db);
+        final sap = await repository.addStock(
+          const Stock(
+            symbol: 'SAP.DE',
+            name: 'SAP SE',
+            exchange: 'XETRA',
+            currency: 'EUR',
+          ),
+        );
+        await repository.addPurchase(
+          Purchase(
+            uuid: newUuid(),
+            stockId: sap.id!,
+            date: LocalDate.parse('2026-03-02'),
+            amount: 1000,
+            shares: 5,
+          ),
+        );
+        for (final scope in [
+          const ChartScope.overview(),
+          ChartScope.stock(sap.id!),
+        ]) {
+          await seedCharts(db, scope, [ChartKind.yearlyEarnings]);
+        }
+      },
+      location: '/stocks',
+      tall: true,
+    );
+
+    await tapAndSettle(tester, find.text('2026 so far'));
+    expect(find.text('Your stocks themselves'), findsOneWidget);
+    expect(find.text('€6,694.31'), findsOneWidget);
+
+    appContainer(tester).read(routerProvider).go('/stocks/2');
+    await tester.pumpAndSettle();
+    await tapAndSettle(tester, find.text('2026 so far'));
+    // One purchase, all in it from its day on: 10% either way.
+    expect(find.text('SAP itself'), findsOneWidget);
+    expect(find.text('2 Mar'), findsOneWidget);
+    expect(find.text('+10.00%'), findsAtLeast(2));
+  });
+
+  testWidgets('Profit % over time says what the period earned and its % of '
+      "the money invested on average, over the whole time the total's", (
+    tester,
+  ) async {
     await pumpApp(
       tester,
       yahoo: yahoo.client,
@@ -106,17 +216,18 @@ void main() {
 
     // As "2026 so far" in the yearly earnings.
     expect(
-      find.text('This year  +€700.77 · +14.62%', findRichText: true),
+      find.text('This year  +€700.77 · +13.59%', findRichText: true),
       findsOneWidget,
     );
 
     await tapAndSettle(tester, find.byTooltip('Period of Profit % over time'));
     await tapAndSettle(tester, find.text('All').last);
-    // The whole profit, and VUAA from the first buy to 129.28.
+    // The whole profit and its % of everything put in, as "Now" says.
     expect(
-      find.text('Since your first buy  +€783.32 · +27.70%', findRichText: true),
+      find.text('Since your first buy  +€783.32 · +9.56%', findRichText: true),
       findsOneWidget,
     );
+    expect(find.text('Now +9.56%'), findsOneWidget);
   });
 
   testWidgets('charts with purchases but no prices yet say that the prices '

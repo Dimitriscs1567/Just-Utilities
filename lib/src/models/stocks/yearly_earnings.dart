@@ -4,30 +4,32 @@ import 'earnings.dart';
 import 'holdings.dart';
 import 'price_history.dart';
 
-/// What was earned in one calendar year: the value at its end − the value
-/// at its start − the money added during it; and the investment's own
-/// return in it.
+/// What was earned in one calendar year, and how that comes about.
 class YearEarnings {
   const YearEarnings({
     required this.year,
-    required this.earned,
-    required this.growth,
+    required this.earnings,
     required this.complete,
+    this.firstBuy,
   });
 
   final int year;
-  final double earned;
 
-  /// The investment's own return in the year: time-weighted, so money added
-  /// doesn't move it (see [earningsBetween]). Null when nothing was held.
-  final double? growth;
+  /// From 1 January, or from [firstBuy], to the year's end or today.
+  final Earnings earnings;
 
-  /// False for the current year, whose figure runs to today's price.
+  /// False for the current year, whose figures run to today's price.
   final bool complete;
+
+  /// The day of the very first purchase, in the year it was made: nothing
+  /// was held on 1 January, so the year's figures start there. Null in the
+  /// years after it.
+  final LocalDate? firstBuy;
 
   @override
   String toString() =>
-      'YearEarnings($year, $earned, $growth${complete ? '' : ' so far'})';
+      'YearEarnings($year${complete ? '' : ' so far'}, $earnings'
+      '${firstBuy == null ? '' : ', from $firstBuy'})';
 }
 
 /// [holding]'s earnings per year, from its first purchase's year to
@@ -73,9 +75,9 @@ List<YearEarnings>? _years(
       if (holding.purchases.isNotEmpty) holding.purchases.first.purchase.date,
   ];
   if (starts.isEmpty) return const [];
-  final first = starts.reduce((a, b) => a.isBefore(b) ? a : b).year;
+  final firstBuy = starts.reduce((a, b) => a.isBefore(b) ? a : b);
   final years = <YearEarnings>[];
-  for (var year = first; year <= today.year; year++) {
+  for (var year = firstBuy.year; year <= today.year; year++) {
     final current = year == today.year;
     final earnings = earningsBetween(
       holdings: holdings,
@@ -90,9 +92,9 @@ List<YearEarnings>? _years(
     years.add(
       YearEarnings(
         year: year,
-        earned: earnings.earned,
-        growth: earnings.growth,
+        earnings: earnings,
         complete: !current,
+        firstBuy: year == firstBuy.year ? firstBuy : null,
       ),
     );
   }

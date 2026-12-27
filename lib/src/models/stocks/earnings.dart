@@ -3,14 +3,32 @@ import '../shared/local_date.dart';
 import 'holdings.dart';
 import 'price_history.dart';
 
-/// What holdings earned over some days, and how the investment itself did
-/// in them.
+/// What holdings earned over some days, what they earned it with, and how
+/// the investment itself did in them.
 class Earnings {
-  const Earnings({required this.earned, required this.growth});
+  const Earnings({
+    required this.startValue,
+    required this.added,
+    required this.endValue,
+    required this.averageInvested,
+    required this.growth,
+  });
 
-  /// The value at the end − the value at the start − the money added in
-  /// between.
-  final double earned;
+  /// What was held before the days was worth as they started; 0 when
+  /// nothing was.
+  final double startValue;
+
+  /// The money put in during the days.
+  final double added;
+
+  /// What it was all worth at the end.
+  final double endValue;
+
+  /// The money in it on average: [startValue] on every day, and each
+  /// purchase from its own day on (one on the last of 10 days counts for a
+  /// tenth). When nothing was held before, the days start at the first
+  /// purchase, so the days without any money don't count.
+  final double averageInvested;
 
   /// The investment's own return: time-weighted, so money added in between
   /// doesn't move it. With one stock it's the price change from the start
@@ -18,8 +36,21 @@ class Earnings {
   /// held.
   final double? growth;
 
+  /// The value at the end − the value at the start − the money added in
+  /// between.
+  double get earned => endValue - startValue - added;
+
+  /// [earned] as a fraction of [averageInvested]: what the money itself
+  /// earned over the days (money-weighted; not scaled to a year). It always
+  /// has [earned]'s sign, which [growth] may not: money added near a high
+  /// can lose while the investment is up. Null when nothing was held.
+  double? get earnedFraction =>
+      averageInvested > 0 ? earned / averageInvested : null;
+
   @override
-  String toString() => 'Earnings($earned, $growth)';
+  String toString() =>
+      'Earnings($startValue + $added → $endValue: $earned on '
+      '$averageInvested, $growth)';
 }
 
 /// [holdings]' earnings from the start of [from] (null: from their first
@@ -29,10 +60,10 @@ class Earnings {
 /// split-adjusted alike. With [inEuro], amounts are converted at today's
 /// [rates] (the overall). Null when a price it needs is missing.
 ///
-/// The return chains the stretches between purchases: at each purchase the
-/// holdings are valued with the bought stock at its buy price and the
-/// others at their last close before that day, so with one stock it's
-/// exactly its price change.
+/// The investment's own return chains the stretches between purchases: at
+/// each purchase the holdings are valued with the bought stock at its buy
+/// price and the others at their last close before that day, so with one
+/// stock it's exactly its price change.
 Earnings? earningsBetween({
   required List<StockHolding> holdings,
   required Map<String, PriceHistory> histories,
@@ -49,12 +80,13 @@ Earnings? earningsBetween({
   final prices = <StockHolding, double>{};
   final endPrices = <StockHolding, double>{};
   final buys = <(int, StockHolding, PurchaseResult)>[];
-  var earned = 0.0;
+  var startValue = 0.0;
+  var added = 0.0;
+  var endValue = 0.0;
   for (final holding in holdings) {
     final history = histories[holding.stock.symbol];
     var held = 0.0;
     var heldAtEnd = 0.0;
-    var added = 0.0;
     for (final result in holding.purchases) {
       final date = result.purchase.date;
       if (date.isAfter(to)) break;
@@ -62,7 +94,7 @@ Earnings? earningsBetween({
       if (from != null && date.isBefore(from)) {
         held += result.shares;
       } else {
-        added += result.purchase.amount;
+        added += convert(result.purchase.amount, holding);
         buys.add((buys.length, holding, result));
       }
     }
@@ -70,15 +102,14 @@ Earnings? earningsBetween({
     final endPrice = to == today ? holding.price : history?.closeOn(to);
     if (endPrice == null) return null;
     endPrices[holding] = endPrice;
-    var startValue = 0.0;
+    endValue += convert(heldAtEnd * endPrice, holding);
     if (held > 0) {
       final startPrice = history?.closeOn(from!.addDays(-1));
       if (startPrice == null) return null;
       shares[holding] = held;
       prices[holding] = startPrice;
-      startValue = held * startPrice;
+      startValue += convert(held * startPrice, holding);
     }
-    earned += convert(heldAtEnd * endPrice - startValue - added, holding);
   }
 
   double value() {
@@ -94,6 +125,21 @@ Earnings? earningsBetween({
     final byDate = a.$3.purchase.date.compareTo(b.$3.purchase.date);
     return byDate != 0 ? byDate : a.$1.compareTo(b.$1);
   });
+
+  var averageInvested = startValue;
+  if (buys.isNotEmpty) {
+    // [shares] still has only what was held before the days.
+    final first = shares.isEmpty ? buys.first.$3.purchase.date : from!;
+    final days = first.daysUntil(to) + 1;
+    for (final (_, holding, result) in buys) {
+      final purchase = result.purchase;
+      averageInvested +=
+          convert(purchase.amount, holding) *
+          (purchase.date.daysUntil(to) + 1) /
+          days;
+    }
+  }
+
   var growth = 1.0;
   var last = value();
   LocalDate? day;
@@ -114,7 +160,10 @@ Earnings? earningsBetween({
   }
   prices.addAll(endPrices);
   return Earnings(
-    earned: earned,
+    startValue: startValue,
+    added: added,
+    endValue: endValue,
+    averageInvested: averageInvested,
     growth: last > 0 ? growth * value() / last - 1 : null,
   );
 }

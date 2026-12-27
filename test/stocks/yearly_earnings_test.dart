@@ -54,19 +54,42 @@ void main() {
     final years = holdingYears(holding, history, today)!;
 
     expect(years.map((y) => y.year), [2025, 2026]);
-    expect(years[0].earned, closeTo(82.5516452923, 1e-8));
+    final [first, second] = [for (final year in years) year.earnings];
+    expect(first.earned, closeTo(82.5516452923, 1e-8));
     expect(years[0].complete, isTrue);
-    expect(years[1].earned, closeTo(679.9429421647, 1e-8));
+    expect(second.earned, closeTo(679.9429421647, 1e-8));
     expect(years[1].complete, isFalse);
     // VUAA's own return: 2025 from the first buy (100 € for 0.98775187
     // shares), 2026 from 2025's last close.
-    expect(years[0].growth, closeTo(112.79 / (100 / 0.98775187) - 1, 1e-12));
-    expect(years[1].growth, closeTo(128.98 / 112.79 - 1, 1e-12));
+    expect(first.growth, closeTo(112.79 / (100 / 0.98775187) - 1, 1e-12));
+    expect(second.growth, closeTo(128.98 / 112.79 - 1, 1e-12));
     expect(
-      years[0].earned + years[1].earned,
+      first.earned + second.earned,
       closeTo(holding.profit!, 1e-8),
       reason: 'the years add up to the profit',
     );
+  });
+
+  test('how each year comes about: its values, the money added, and the '
+      'money invested on average, which its % is of', () {
+    final years = holdingYears(holding, history, today)!;
+    final [first, second] = [for (final year in years) year.earnings];
+
+    // 2025 starts at the first buy: 185 days to 31 Dec.
+    expect(years[0].firstBuy, LocalDate.parse('2025-06-30'));
+    expect(first.startValue, 0);
+    expect(first.added, closeTo(2498.26, 1e-8));
+    expect(first.endValue, closeTo(2580.8116452923, 1e-8));
+    expect(first.averageInvested, closeTo(1067.3365945946, 1e-8));
+    expect(first.earnedFraction, closeTo(0.0773435912, 1e-9));
+
+    // 2026 starts where 2025 ended: 332 days to 28 Nov.
+    expect(years[1].firstBuy, isNull);
+    expect(second.startValue, closeTo(first.endValue, 1e-8));
+    expect(second.added, closeTo(5694.31, 1e-8));
+    expect(second.endValue, closeTo(holding.value!, 1e-8));
+    expect(second.averageInvested, closeTo(5154.9983922803, 1e-8));
+    expect(second.earnedFraction, closeTo(0.1318997389, 1e-9));
   });
 
   test('a purchase added later moves its year and the next', () {
@@ -87,12 +110,16 @@ void main() {
 
     final years = holdingYears(later, history, today)!;
 
-    // Bought at the year-end close: 2025 doesn't change; 2026 gains its
-    // rise to today's price. Money added doesn't move the returns.
-    expect(years[0].earned, closeTo(82.5516452923, 1e-8));
-    expect(years[1].earned, closeTo(679.9429421647 + 128.98 - 112.79, 1e-8));
-    expect(years[0].growth, closeTo(112.79 / (100 / 0.98775187) - 1, 1e-12));
-    expect(years[1].growth, closeTo(128.98 / 112.79 - 1, 1e-12));
+    // Bought at the year-end close: 2025 doesn't earn more; 2026 gains its
+    // rise to today's price. Money added doesn't move VUAA's own return,
+    // only the money invested on average (in 2025 for its last 2 days).
+    final [first, second] = [for (final year in years) year.earnings];
+    expect(first.earned, closeTo(82.5516452923, 1e-8));
+    expect(second.earned, closeTo(679.9429421647 + 128.98 - 112.79, 1e-8));
+    expect(first.growth, closeTo(112.79 / (100 / 0.98775187) - 1, 1e-12));
+    expect(second.growth, closeTo(128.98 / 112.79 - 1, 1e-12));
+    expect(first.averageInvested, closeTo(1068.5559459459, 1e-8));
+    expect(second.averageInvested, closeTo(5267.7883922803, 1e-8));
   });
 
   test('splits count from both sides: shares up, earlier closes down', () {
@@ -126,10 +153,13 @@ void main() {
     final withSplit = holdingYears(splitHolding, halved, today)!;
     final withoutSplit = holdingYears(plain, history, today)!;
 
-    expect(withSplit[0].earned, closeTo(withoutSplit[0].earned, 1e-8));
-    expect(withSplit[1].earned, closeTo(withoutSplit[1].earned, 1e-8));
-    expect(withSplit[0].growth, closeTo(withoutSplit[0].growth!, 1e-12));
-    expect(withSplit[1].growth, closeTo(withoutSplit[1].growth!, 1e-12));
+    for (final (index, year) in withoutSplit.indexed) {
+      final expected = year.earnings;
+      final earnings = withSplit[index].earnings;
+      expect(earnings.earned, closeTo(expected.earned, 1e-8));
+      expect(earnings.growth, closeTo(expected.growth!, 1e-12));
+      expect(earnings.averageInvested, closeTo(expected.averageInvested, 1e-8));
+    }
   });
 
   test("a year end the history doesn't reach can't be worked out", () {
@@ -176,11 +206,17 @@ void main() {
     final years = portfolioYears(portfolio, {'VUAA.DE': history}, rates, today);
 
     expect(years.map((y) => y.year), [2025, 2026]);
-    expect(years[0].earned, closeTo(82.5516452923, 1e-8));
-    expect(years[1].earned, closeTo(679.9429421647 + 100 / 1.1, 1e-8));
-    expect(years[0].earned + years[1].earned, closeTo(portfolio.profit, 1e-8));
+    final [first, second] = [for (final year in years) year.earnings];
+    expect(first.earned, closeTo(82.5516452923, 1e-8));
+    expect(second.earned, closeTo(679.9429421647 + 100 / 1.1, 1e-8));
+    expect(first.earned + second.earned, closeTo(portfolio.profit, 1e-8));
     // 2025 only had VUAA.
-    expect(years[0].growth, closeTo(112.79 / (100 / 0.98775187) - 1, 1e-12));
-    expect(years[1].growth, isNotNull);
+    expect(first.growth, closeTo(112.79 / (100 / 0.98775187) - 1, 1e-12));
+    expect(second.growth, isNotNull);
+    // Apple's $1,000 is in it from 2 Mar: 272 of the 332 days.
+    expect(
+      second.averageInvested,
+      closeTo(5154.9983922803 + 1000 / 1.1 * 272 / 332, 1e-8),
+    );
   });
 }
