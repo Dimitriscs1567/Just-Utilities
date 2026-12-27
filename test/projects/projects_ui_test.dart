@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:just_utilities/src/models/projects/payment.dart';
 import 'package:just_utilities/src/models/projects/projects_chart.dart';
 import 'package:just_utilities/src/repositories/projects/projects_repository.dart';
 import 'package:just_utilities/src/services/database/app_database.dart';
@@ -48,6 +49,19 @@ Finder rich(String text) => find.textContaining(text, findRichText: true);
 /// A company page's tab.
 Finder tab(String title) =>
     find.descendant(of: find.byType(TabBar), matching: find.text(title));
+
+/// A project in the payment form's list.
+Finder choice(String project) => find.widgetWithText(ListTile, project);
+
+/// What [project]'s row in the payment form's list says under its name.
+String choiceText(WidgetTester tester, String project) {
+  final subtitle = tester.widget<ListTile>(choice(project)).subtitle! as Text;
+  return subtitle.textSpan!.toPlainText();
+}
+
+/// Whether [project] can be ticked (or unticked) there.
+bool canTap(WidgetTester tester, String project) =>
+    tester.widget<ListTile>(choice(project)).enabled;
 
 void main() {
   testWidgets('a company, a project, hours and a payment added through the '
@@ -95,9 +109,10 @@ void main() {
     expect(find.text('New payment · Acme'), findsOneWidget);
     await tester.enterText(find.byType(TextFormField), '100');
     await tester.pump();
-    expect(find.text('It pays, in start order:'), findsOneWidget);
+    expect(find.text('Without a project, oldest first:'), findsOneWidget);
     expect(rich('Website: €100 · €25 left'), findsOneWidget);
     await tapAndSettle(tester, find.text('Save'));
+    expect(find.text('No project: oldest first'), findsOneWidget);
     expect(find.text('28 Nov 2026'), findsOneWidget);
     expect(find.text('€100'), findsNWidgets(2));
 
@@ -201,7 +216,9 @@ void main() {
     expect(rich('Since Feb 2026'), findsOneWidget);
   });
 
-  testWidgets('a payment shows what it pays, in start order', (tester) async {
+  testWidgets('a payment without a project shows what it pays, oldest first', (
+    tester,
+  ) async {
     await openProjects(
       tester,
       seed: seedProjects(),
@@ -213,6 +230,176 @@ void main() {
     expect(rich('App: €370 · now paid in full'), findsOneWidget);
     expect(rich('Support: €140 · now paid in full'), findsOneWidget);
     expect(find.text('€490 paid ahead, for the next hours'), findsOneWidget);
+  });
+
+  testWidgets('a payment is for the projects ticked, in that order; its row '
+      'names them', (tester) async {
+    final app = await openProjects(
+      tester,
+      seed: seedProjects(),
+      location: '/projects/companies/1/payments/new',
+    );
+
+    // Website is paid in full, so it isn't offered.
+    expect(
+      find.text('For (optional): tap in the order it pays'),
+      findsOneWidget,
+    );
+    expect(choice('Website'), findsNothing);
+    expect(choiceText(tester, 'App'), '€370 left');
+    expect(choiceText(tester, 'Support'), '€140 left');
+
+    await tester.enterText(find.byType(TextFormField), '300');
+    await tester.pumpAndSettle();
+    expect(rich('App: €300 · €70 left'), findsOneWidget);
+
+    // More than Support has left: the rest pays the oldest, or a second
+    // project.
+    await tapAndSettle(tester, choice('Support'));
+    expect(choiceText(tester, 'Support'), '€140 · now paid in full');
+    expect(find.text('The other €160, oldest first:'), findsOneWidget);
+    expect(rich('App: €160 · €210 left'), findsOneWidget);
+
+    await tapAndSettle(tester, choice('App'));
+    expect(choiceText(tester, 'App'), '€160 · €210 left');
+    expect(rich('oldest first'), findsNothing);
+    expect(find.text('1'), findsOneWidget);
+    expect(find.text('2'), findsOneWidget);
+
+    await tapAndSettle(tester, find.text('Save'));
+    expect(find.text('Support\u00A0€140 · App\u00A0€160'), findsOneWidget);
+    expect(find.text('No project: oldest first'), findsNWidgets(2));
+
+    await tapAndSettle(tester, tab('Projects'));
+    expect(find.text('Paid in full'), findsNWidgets(2));
+    expect(find.text('€210 left'), findsOneWidget);
+
+    final data = await tester.runAsync(
+      () => ProjectsRepository(app.database).data(),
+    );
+    expect(data!.payments.last.projects, const [
+      PaymentProject(projectId: 3, amount: 140),
+      PaymentProject(projectId: 2, amount: 160),
+    ]);
+  });
+
+  testWidgets('once a payment is used up no other project can be ticked, only '
+      'the ticked ones unticked', (tester) async {
+    await openProjects(
+      tester,
+      seed: seedProjects(),
+      location: '/projects/companies/1/payments/new',
+    );
+
+    await tester.enterText(find.byType(TextFormField), '100');
+    await tester.pumpAndSettle();
+    await tapAndSettle(tester, choice('Support'));
+    expect(choiceText(tester, 'Support'), '€100 · €40 left');
+    expect(canTap(tester, 'App'), isFalse);
+    await tapAndSettle(tester, choice('App'));
+    expect(choiceText(tester, 'App'), '€370 left');
+
+    await tapAndSettle(tester, choice('Support'));
+    expect(choiceText(tester, 'Support'), '€140 left');
+    await tapAndSettle(tester, choice('App'));
+    expect(choiceText(tester, 'App'), '€100 · €270 left');
+    expect(canTap(tester, 'Support'), isFalse);
+  });
+
+  testWidgets('projects can be ticked before the amount; one the payment '
+      "doesn't reach isn't saved", (tester) async {
+    await openProjects(
+      tester,
+      seed: seedProjects(),
+      location: '/projects/companies/1/payments/new',
+    );
+
+    await tapAndSettle(tester, choice('Support'));
+    await tapAndSettle(tester, choice('App'));
+    expect(choiceText(tester, 'Support'), '€140 left');
+    await tester.enterText(find.byType(TextFormField), '140');
+    await tester.pumpAndSettle();
+    expect(choiceText(tester, 'Support'), '€140 · now paid in full');
+    expect(choiceText(tester, 'App'), 'Nothing left for it');
+
+    await tapAndSettle(tester, find.text('Save'));
+    // It's all for Support, so its part isn't repeated.
+    expect(find.text('Support'), findsOneWidget);
+  });
+
+  testWidgets('leaving a payment with a project ticked asks first', (
+    tester,
+  ) async {
+    await openProjects(
+      tester,
+      seed: seedProjects(),
+      location: '/projects/companies/1/payments/new',
+    );
+
+    await tapAndSettle(tester, choice('Support'));
+    await tapAndSettle(tester, find.byType(CloseButton));
+    expect(find.text('Discard changes?'), findsOneWidget);
+  });
+
+  testWidgets('an older payment can be said to be for a project that later '
+      'money pays', (tester) async {
+    await openProjects(
+      tester,
+      seed: seedProjects(),
+      location: '/projects/companies/1/payments/1',
+    );
+
+    expect(choiceText(tester, 'Website'), '€4,000 left');
+    expect(choiceText(tester, 'App'), '€870 left');
+    // The second payment pays Website's last €1,000.
+    expect(rich('Website: €3,000 · now paid in full'), findsOneWidget);
+    await tapAndSettle(tester, choice('Website'));
+    expect(choiceText(tester, 'Website'), '€3,000 · now paid in full');
+    await tapAndSettle(tester, find.text('Save'));
+
+    expect(find.text('Website'), findsOneWidget);
+    expect(find.text('No project: oldest first'), findsOneWidget);
+  });
+
+  testWidgets("a saved split stays until the payment's amount or projects "
+      'change', (tester) async {
+    await openProjects(
+      tester,
+      seed: (db) async {
+        await seedProjects()(db);
+        final repository = ProjectsRepository(db);
+        await repository.savePayment(
+          payment(1, '2026-11-20', 300, parts: {3: 140, 2: 160}),
+        );
+        // Support costs €200 more since then.
+        await repository.saveHours(hours(3, '2026-11-27', 5, 'Migration'));
+      },
+      location: '/projects/companies/1/payments/4',
+    );
+
+    expect(choiceText(tester, 'Support'), '€140 · €200 left');
+    expect(choiceText(tester, 'App'), '€160 · €210 left');
+
+    // Another amount is split anew, in the same order.
+    await tester.enterText(find.byType(TextFormField), '400');
+    await tester.pumpAndSettle();
+    expect(choiceText(tester, 'Support'), '€340 · now paid in full');
+    expect(choiceText(tester, 'App'), '€60 · €310 left');
+
+    // Back to the saved one, nothing has changed: closing asks nothing.
+    await tester.enterText(find.byType(TextFormField), '300');
+    await tester.pumpAndSettle();
+    expect(choiceText(tester, 'Support'), '€140 · €200 left');
+    await tapAndSettle(tester, find.byType(CloseButton));
+    expect(find.text('Support\u00A0€140 · App\u00A0€160'), findsOneWidget);
+
+    // Its delete question names them too.
+    await tapAndSettle(tester, find.byTooltip('Payment options').first);
+    await tapAndSettle(tester, find.text('Delete'));
+    expect(
+      find.text('20 Nov 2026 · €300 · Support\u00A0€140 · App\u00A0€160'),
+      findsOneWidget,
+    );
   });
 
   testWidgets('deleting a company asks, naming what goes with it', (

@@ -2,6 +2,7 @@ import '../database/database_session.dart';
 import 'migration.dart';
 import 'v002_home_list.dart';
 import 'v003_other_savings.dart';
+import 'v004_payment_projects.dart';
 
 export 'memory_stores.dart';
 export 'migration.dart';
@@ -10,7 +11,11 @@ export 'migration.dart';
 /// version order. Each brings stores from the version before it to its own;
 /// version 1, the first format, needs none. A new migration goes at the
 /// end, in a file of its own (see [Migration]).
-const migrations = <Migration>[v002HomeList, v003OtherSavings];
+const migrations = <Migration>[
+  v002HomeList,
+  v003OtherSavings,
+  v004PaymentProjects,
+];
 
 /// The format this version of the app saves its database and writes its
 /// backups in: the newest migration's version.

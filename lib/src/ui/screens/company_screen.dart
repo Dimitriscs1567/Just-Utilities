@@ -232,9 +232,10 @@ class _ProjectsTab extends ConsumerWidget {
                   ),
                   const SizedBox(height: 4),
                   Text(
-                    'A project is billed by the hour or at a fixed price; '
-                    "${company.name}'s payments fill its projects in the "
-                    'order they started.',
+                    'A project is billed by the hour or at a fixed price. '
+                    "${company.name}'s payments can each be for some of its "
+                    'projects; the rest fills them in the order they '
+                    'started.',
                     style: secondary,
                   ),
                 ],
@@ -324,13 +325,13 @@ class _PaymentsTab extends StatelessWidget {
         icon: Icons.payments_outlined,
         title: 'No payments yet',
         message:
-            'Add what ${company.name} pays you; it fills its projects in the '
-            'order they started.',
+            'Add what ${company.name} pays you, for the projects you pick; '
+            'money without a project fills them in the order they started.',
       );
     }
     return CenteredListView(
       bottomPadding: 96,
-      children: [PaymentsList(payments: status.payments, company: company)],
+      children: [PaymentsList(status: status)],
     );
   }
 }

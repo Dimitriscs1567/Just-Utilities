@@ -96,13 +96,15 @@ class BackupHours {
   );
 }
 
-/// A payment in a backup, whose company is named by its uuid.
+/// A payment in a backup, whose company and projects are named by their
+/// uuids.
 class BackupPayment {
   const BackupPayment({
     required this.uuid,
     required this.companyUuid,
     required this.date,
     required this.amount,
+    required this.projects,
   });
 
   final String uuid;
@@ -110,9 +112,23 @@ class BackupPayment {
   final LocalDate date;
   final double amount;
 
-  /// The payment on this device, where its company is [companyId].
-  Payment toPayment(int companyId) =>
-      Payment(uuid: uuid, companyId: companyId, date: date, amount: amount);
+  /// The projects it's for (by uuid), in order, with what each gets of it.
+  final List<(String projectUuid, double amount)> projects;
+
+  /// The payment on this device, where its company is [companyId] and that
+  /// company's projects have [projectIds] (by uuid). A part of it for any
+  /// other project has no project here.
+  Payment toPayment(int companyId, Map<String, int> projectIds) => Payment(
+    uuid: uuid,
+    companyId: companyId,
+    date: date,
+    amount: amount,
+    projects: [
+      for (final (projectUuid, amount) in projects)
+        if (projectIds[projectUuid] case final id?)
+          PaymentProject(projectId: id, amount: amount),
+    ],
+  );
 }
 
 /// Whose screen a chart in a backup is on: the overview (both null), a
@@ -223,11 +239,33 @@ class ProjectsBackup {
     for (final record in stores[paymentsStore] ?? const <BackupRecord>[]) {
       intKeyOf(record);
       final value = record.value;
+      final companyUuid = companyOf(value['companyId']);
+      final amount = readPositive(value, 'amount');
+      // It's for its company's projects, each once, and they get no more
+      // than all of it (to the cent).
+      final list = value['projects'];
+      if (list is! List<Object?>) damaged();
+      final parts = <String, double>{};
+      for (final element in list) {
+        final part = readMap(element);
+        final projectUuid = projectOf(part['projectId']);
+        if (projects[projectUuid]!.companyUuid != companyUuid ||
+            parts.containsKey(projectUuid)) {
+          damaged();
+        }
+        parts[projectUuid] = readPositive(part, 'amount');
+      }
+      final assigned = parts.values.fold(0.0, (sum, part) => sum + part);
+      if (assigned - amount >= 0.01) damaged();
       final payment = BackupPayment(
         uuid: readString(value, 'uuid'),
-        companyUuid: companyOf(value['companyId']),
+        companyUuid: companyUuid,
         date: readDate(value, 'date'),
-        amount: readPositive(value, 'amount'),
+        amount: amount,
+        projects: [
+          for (final MapEntry(key: uuid, value: amount) in parts.entries)
+            (uuid, amount),
+        ],
       );
       payments.putIfAbsent(payment.uuid, () => payment);
     }
@@ -312,15 +350,18 @@ class ProjectsBackup {
 
   /// [data]'s records in the Projects stores, keyed and saved exactly as
   /// the database keeps them, for an export. Only what reads back:
-  /// projects and payments of the companies that are there, hours of such
-  /// projects, charts of screens that are there.
+  /// projects and payments of the companies that are there (payments for
+  /// their company's projects), hours of such projects, charts of screens
+  /// that are there.
   static Map<String, List<BackupRecord>> storesOf(ProjectsData data) {
     final companyIds = {for (final company in data.companies) company.id};
     final projects = [
       for (final project in data.projects)
         if (companyIds.contains(project.companyId)) project,
     ];
-    final projectIds = {for (final project in projects) project.id};
+    final projectCompanies = {
+      for (final project in projects) project.id: project.companyId,
+    };
     return {
       companiesStore: [
         for (final company in data.companies)
@@ -332,13 +373,20 @@ class ProjectsBackup {
       ],
       hoursStore: [
         for (final entry in data.entries)
-          if (projectIds.contains(entry.projectId))
+          if (projectCompanies.containsKey(entry.projectId))
             BackupRecord(entry.id!, entry.toJson()),
       ],
       paymentsStore: [
         for (final payment in data.payments)
           if (companyIds.contains(payment.companyId))
-            BackupRecord(payment.id!, payment.toJson()),
+            BackupRecord(
+              payment.id!,
+              payment
+                  .withoutProjects(
+                    (id) => projectCompanies[id] != payment.companyId,
+                  )
+                  .toJson(),
+            ),
       ],
       chartsStore: [
         for (final scope in [

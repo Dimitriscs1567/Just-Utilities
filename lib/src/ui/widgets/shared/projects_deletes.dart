@@ -102,21 +102,49 @@ Future<bool> deleteHours(
   return confirmed;
 }
 
-/// Asks, then deletes [payment]; true when it did.
+/// The projects [payment] is for, as its row and its delete question name
+/// them: "App" when one gets it all, else each with its part, and what has
+/// no project ("App €300 · €100 oldest first"). Null when it's for no
+/// project. A no-break space keeps an amount on its project's line.
+String? paymentProjects(
+  Payment payment,
+  CompanyStatus status,
+  Formats formats,
+) {
+  final code = status.company.currency.code;
+  final parts = [
+    for (final part in payment.projects)
+      if (status.project(part.projectId)?.project.name case final name?)
+        (name, part.amount),
+  ];
+  if (parts.isEmpty) return null;
+  final rest = payment.amount - parts.fold(0.0, (sum, part) => sum + part.$2);
+  final hasRest = rest >= 0.005;
+  if (parts.length == 1 && !hasRest) return parts.single.$1;
+  return [
+    for (final (name, amount) in parts)
+      '$name\u00A0${formats.amount(amount, code)}',
+    if (hasRest) '${formats.amount(rest, code)} oldest first',
+  ].join(' · ');
+}
+
+/// Asks, then deletes [payment] of [status]'s company; true when it did.
 Future<bool> deletePayment(
   BuildContext context,
   WidgetRef ref,
   Payment payment,
-  Company company,
+  CompanyStatus status,
 ) async {
   final formats = ref.read(formatsProvider);
   final actions = ref.read(projectActionsProvider);
   final confirmed = await confirmDelete(
     context,
     title: 'Delete this payment?',
-    message:
-        '${formats.date(payment.date)} · '
-        '${formats.amount(payment.amount, company.currency.code)}',
+    message: [
+      formats.date(payment.date),
+      formats.amount(payment.amount, status.company.currency.code),
+      ?paymentProjects(payment, status, formats),
+    ].join(' · '),
   );
   if (confirmed) await actions.deletePayment(payment);
   return confirmed;

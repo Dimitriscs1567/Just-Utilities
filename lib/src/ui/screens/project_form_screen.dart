@@ -238,8 +238,8 @@ class _ProjectFormState extends ConsumerState<_ProjectForm> {
                   date: _start,
                   last: ref.watch(todayProvider),
                   helperText:
-                      "${company.name}'s payments fill its projects in start "
-                      'order.',
+                      "${company.name}'s payments without a project fill its "
+                      'projects in start order.',
                   onChanged: (date) => setState(() => _start = date),
                 ),
                 const SizedBox(height: 16),

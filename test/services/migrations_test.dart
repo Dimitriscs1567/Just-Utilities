@@ -5,6 +5,7 @@ import 'package:just_utilities/src/models/stocks/chart_spec.dart';
 import 'package:just_utilities/src/models/stocks/projection.dart';
 import 'package:just_utilities/src/providers/shared/utilities_providers.dart';
 import 'package:just_utilities/src/repositories/finances/finances_repository.dart';
+import 'package:just_utilities/src/repositories/projects/projects_repository.dart';
 import 'package:just_utilities/src/repositories/shared/home_repository.dart';
 import 'package:just_utilities/src/repositories/stocks/stocks_repository.dart';
 import 'package:just_utilities/src/services/backup/backup_codec.dart';
@@ -214,7 +215,7 @@ void main() {
 
       final db = await openApp(databases);
 
-      expect(db.version, 3);
+      expect(db.version, schemaVersion);
       expect(
         [for (final r in await db.find(balances)) r.value],
         [
@@ -252,6 +253,78 @@ void main() {
 
       expect(db.version, schemaVersion);
       expect(await db.find(balances), isEmpty);
+    });
+  });
+
+  group('v004 payment projects', () {
+    const payments = Collection<int>('payments');
+
+    // As version 3 saved them: payments without projects.
+    Stores version3() => {
+      'companies': {
+        1: {'uuid': 'c1', 'name': 'Acme', 'currency': 'EUR'},
+      },
+      'projects': {
+        1: {
+          'uuid': 'p1',
+          'companyId': 1,
+          'name': 'Website',
+          'start': '2026-01-10',
+          'rate': null,
+          'fixedPrice': 4000,
+        },
+      },
+      'payments': {
+        1: {'uuid': 'm1', 'companyId': 1, 'date': '2026-03-01', 'amount': 3000},
+        4: {'uuid': 'm2', 'companyId': 1, 'date': '2026-08-15', 'amount': 1500},
+      },
+      // Rent's payments, a store of their own, have no projects.
+      'rentPayments': {
+        1: {
+          'uuid': 'r1',
+          'rentId': 1,
+          'date': '2026-09-01',
+          'amount': 9000,
+          'currency': 'SEK',
+          'converted': null,
+          'rate': null,
+          'rateDate': null,
+        },
+      },
+    };
+    Stores version4() => {
+      ...version3(),
+      'payments': {
+        for (final MapEntry(:key, :value) in version3()['payments']!.entries)
+          key: {...value, 'projects': <Object?>[]},
+      },
+    };
+    final names = version3().keys.toList();
+
+    test("a version 3 database's payments get no projects, and read back; "
+        'nothing else changes', () async {
+      expect(await onDatabase(version3(), 3, names: names), version4());
+
+      final databases = MemoryDatabases();
+      final old = await databases.openAt(3);
+      for (final MapEntry(:key, :value) in version3()['payments']!.entries) {
+        await old.put(payments, key as int, value);
+      }
+      await old.close();
+      final db = await openApp(databases);
+      expect(db.version, schemaVersion);
+      final read = await ProjectsRepository(db).watchPayments().first;
+      expect([for (final p in read) (p.id, p.amount)], [(1, 3000), (4, 1500)]);
+      expect(read.expand((payment) => payment.projects), isEmpty);
+    });
+
+    test("a backup's stores change as the database's do", () async {
+      expect(await inBackup(version3(), 3), version4());
+    });
+
+    test('a database from before Projects opens too', () async {
+      final db = await updated((db) async {});
+      expect(await db.find(payments), isEmpty);
     });
   });
 

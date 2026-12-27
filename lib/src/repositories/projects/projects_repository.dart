@@ -52,6 +52,7 @@ class ProjectsRepository {
   /// the charts of its and its projects' screens. The database can give a
   /// deleted id to the next new record, so nothing may be left under it.
   Future<void> deleteCompany(int id) => _db.transaction((session) async {
+    await session.deleteWhere(_payments, DataQuery(where: ('companyId', id)));
     final projects = await session.find(
       _projects,
       DataQuery(where: ('companyId', id)),
@@ -59,7 +60,6 @@ class ProjectsRepository {
     for (final project in projects) {
       await _deleteProject(session, project.key);
     }
-    await session.deleteWhere(_payments, DataQuery(where: ('companyId', id)));
     await session.delete(_charts, ProjectsScope.company(id).key);
     await session.delete(_companies, id);
   });
@@ -73,24 +73,52 @@ class ProjectsRepository {
         ],
       );
 
-  /// Saves a new project (returned with its id) or an edited one.
+  /// Saves a new project (returned with its id) or an edited one. One that
+  /// moved to another company is taken out of the payments that were for
+  /// it: they're the company's it left.
   Future<Project> saveProject(Project project) async {
     final id = project.id;
-    if (id != null) {
-      await _db.put(_projects, id, project.toJson());
-      return project;
+    if (id == null) {
+      return project.copyWith(id: await _db.add(_projects, project.toJson()));
     }
-    return project.copyWith(id: await _db.add(_projects, project.toJson()));
+    await _db.transaction((session) async {
+      final saved = await session.get(_projects, id);
+      if (saved != null &&
+          Project.fromJson(id, saved).companyId != project.companyId) {
+        await _takeOutOfPayments(session, id);
+      }
+      await session.put(_projects, id, project.toJson());
+    });
+    return project;
   }
 
-  /// Deletes the project with its hours and its page's charts.
+  /// Deletes the project with its hours and its page's charts, and takes it
+  /// out of the payments that were for it.
   Future<void> deleteProject(int id) =>
       _db.transaction((session) => _deleteProject(session, id));
 
   static Future<void> _deleteProject(DatabaseSession session, int id) async {
     await session.deleteWhere(_hours, DataQuery(where: ('projectId', id)));
+    await _takeOutOfPayments(session, id);
     await session.delete(_charts, ProjectsScope.project(id).key);
     await session.delete(_projects, id);
+  }
+
+  /// Leaves the parts of payments that were for the project [id] without a
+  /// project.
+  static Future<void> _takeOutOfPayments(
+    DatabaseSession session,
+    int id,
+  ) async {
+    for (final record in await session.find(_payments)) {
+      final payment = Payment.fromJson(record.key, record.value);
+      if (payment.projects.every((part) => part.projectId != id)) continue;
+      await session.put(
+        _payments,
+        record.key,
+        payment.withoutProjects((projectId) => projectId == id).toJson(),
+      );
+    }
   }
 
   /// Every line of hours, by date.
@@ -189,7 +217,9 @@ class ProjectsRepository {
   /// Anything that has appeared here since the plan was made is skipped (a
   /// uuid, a kind of chart on its screen), so importing twice adds nothing
   /// the second time. A project, line of hours or payment is added under
-  /// the company or project of its uuid, here already or added with it.
+  /// the company or project of its uuid, here already or added with it; a
+  /// payment stays without a project where the one it's for is another
+  /// company's here.
   Future<ImportedProjects> importBackup(ProjectsImport plan) => _db.transaction(
     (session) async {
       final companyIds = <String, int>{
@@ -206,10 +236,13 @@ class ProjectsRepository {
         companies++;
       }
 
-      final projectIds = <String, int>{
-        for (final r in await session.find(_projects))
-          Project.fromJson(r.key, r.value).uuid: r.key,
-      };
+      final projectIds = <String, int>{};
+      final projectCompanies = <String, int>{};
+      for (final r in await session.find(_projects)) {
+        final project = Project.fromJson(r.key, r.value);
+        projectIds[project.uuid] = r.key;
+        projectCompanies[project.uuid] = project.companyId;
+      }
       var projects = 0;
       for (final project in plan.newProjects) {
         final companyId = companyIds[project.companyUuid];
@@ -218,6 +251,7 @@ class ProjectsRepository {
           _projects,
           project.toProject(companyId).toJson(),
         );
+        projectCompanies[project.uuid] = companyId;
         projects++;
       }
 
@@ -241,7 +275,13 @@ class ProjectsRepository {
       for (final payment in plan.newPayments) {
         final companyId = companyIds[payment.companyUuid];
         if (companyId == null || !paymentIds.add(payment.uuid)) continue;
-        await session.add(_payments, payment.toPayment(companyId).toJson());
+        await session.add(
+          _payments,
+          payment.toPayment(companyId, {
+            for (final MapEntry(key: uuid, value: id) in projectIds.entries)
+              if (projectCompanies[uuid] == companyId) uuid: id,
+          }).toJson(),
+        );
         payments++;
       }
 

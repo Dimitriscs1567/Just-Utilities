@@ -113,7 +113,9 @@ Checking on devices from here:
   `%APPDATA%\com.example\Just Utilities\`.
 - Web: in the browser pane, `navigator.share` / `canShare` can be stubbed
   to read the exported file, and a file input's `click` replaced to hand
-  file_picker a file through `DataTransfer`.
+  file_picker a file through `DataTransfer`. While the pane is hidden the
+  app can draw up to a second late, so taps sent one after another land on
+  a page still sliding in: take a screenshot between them.
 
 Widget test gotchas:
 - `enterText` doesn't pump: pump before anything that depends on the
@@ -170,7 +172,8 @@ Widget test gotchas:
   "Payments" can be texts on the page too.
 - The project form's text fields are Name and the rate (or price); the
   hours form's are Hours and What you worked on; the payment form has
-  one, the amount.
+  one, the amount, and its projects are `ListTile`s (`choice('App')`,
+  `choiceText(tester, 'App')` in `test/projects/projects_ui_test.dart`).
 - Rent's tests open it with `home: ['rent']` and a `location`, seeded by
   `seedRent()` (`test/support/rent_seed.dart`, in a new database:
   Apartment is rent 1, Studio 2; Apartment's payments are 1–3, the 800 €
@@ -446,18 +449,19 @@ with 18 monthly VUAA purchases from 2025-06-30 was the model)
   It folds into step 9 (not committed then), so the separate backup
   version 2 of other savings never shipped.
 - **Versions**: the database (sembast stores it) and every backup file
-  (`"version": 3`) carry the same int version: now **3** (2 was the home
+  (`"version": 4`) carry the same int version: now **4** (2 was the home
   list, 2026-11-29: a version 1 database gets on home the utilities that
   have data; 3 other savings on balances, 2026-11-30: older balances get
-  0). Backups start at 3 (`firstBackupVersion`). The preferences have **no
-  version** (2026-11-29): nothing important is kept there. When the way
+  0; 4 the projects a payment is for, 2026-12-27: older payments have
+  none). Backups start at 3 (`firstBackupVersion`). The preferences have
+  **no version** (2026-11-29): nothing important is kept there. When the way
   data is saved changes, the version goes up and one migration from the
   version before is added, in a file of its own (see Models and
   migrations); it brings both an older database and an older backup's
   stores up to date. Every record has had its uuid from the start: that's
   no migration. A field that only takes more values, with nothing stored
   to convert, kept the version too (Cars' km with one decimal,
-  2026-12-03, the user's choice over a version 4 that rewrote nothing).
+  2026-12-03, the user's choice over a new version that rewrote nothing).
 
 **Android release builds** (asked 2026-11-28)
 - Release APKs are built **split per ABI** and **signed with the debug
@@ -581,7 +585,8 @@ Payments.xlsx`, each project's price, paid and remaining; all in €)
   rate they were logged at).
 - **A project has a typed start date** (today at first; not chosen: the
   date of its first hours).
-- **Payments fill projects in start order** (the user's rule): a
+- **Payments fill projects in start order** (the user's rule; since
+  2026-12-27 only the money without a project does, see below): a
   company's payments are added up and fill its projects in the order they
   started (on the same date: the one added first), each until it's paid
   in full, i.e. up to its price so far. Hours logged later on an older
@@ -591,6 +596,40 @@ Payments.xlsx`, each project's price, paid and remaining; all in €)
   project owes its whole price from its start date. (The payments sheet
   does the same: 11,000 € paid Green Sites, then 6,000 € of Lead Your
   Way.)
+- **A payment can be for projects** (asked 2026-12-27: "when I add a
+  payment I should put for which project the payment is. If it covers more
+  than the rest amount of the project then I should add a second etc.",
+  not mandatory; "any payment that do not has a project counts towards the
+  oldest as now"). The user's answers, one question at a time:
+  - **the split stays as saved**: the first project gets what it has left,
+    the next one the rest, and hours logged later don't move it; it's
+    worked out again only when the payment's amount or projects are edited
+    (not chosen: a split that moves with the projects' prices, as money
+    without a project does; typing each project's amount);
+  - **what's over, without another project, pays the oldest**, like a
+    payment without a project (not chosen: it stays on the project picked,
+    paid ahead for its next hours);
+  - the form is **concept B** of three, "tick in a list" (not chosen: A,
+    though recommended, one project field after another; C, chips): under
+    the amount, "For (optional): tap in the order it pays" and a card with
+    the company's projects that still owe, in start order, each with
+    what's left ("1 000 € left"); a tap ticks one with its number in the
+    order and says what it gets ("2 950 € · now paid in full", "1 050 € ·
+    2 500 € left"), another tap unticks it; once the payment is used up
+    the others are greyed and can't be ticked. Below, what the rest pays:
+    "Without a project, oldest first:" / "The other 1 050 €, oldest
+    first:" with a line a project.
+
+  Confirmed with the confirmation mockup unchanged, and these rules shown
+  with it: the Payments tab names each payment's projects under its date
+  ("Step Up 2 950 € · General Improvements 1 050 €", "Lead Your Way" when
+  one gets it all, "No project: oldest first" (not chosen: nothing
+  there)); payments made before have no project until they're edited, the
+  same way; a project that later costs less than it was paid (hours
+  deleted, a lower rate) leaves the extra to the oldest until it needs it
+  again; deleting a project, or moving it to another company, leaves its
+  part of a payment without a project; backups carry it, and the format
+  goes to version 4 (an app not updated refuses newer backups).
 - **Totals across companies** are in one currency picked on a chip in the
   app bar ("EUR ▾"), like Finances, the other converted at today's ECB
   rate (not chosen: a total per currency). Each company and project stays
@@ -619,8 +658,9 @@ Payments.xlsx`, each project's price, paid and remaining; all in €)
     of the company's hours by month, newest first, each month with its
     hours and money; a line shows what was worked on, its date and
     project, its hours and money; button "Log hours") and **Payments**
-    (payments by month, each month with its total; button "Add payment").
-    The app bar's ⋮ has Edit company and Delete company.
+    (payments by month, each month with its total and each payment with
+    the projects it's for; button "Add payment"). The app bar's ⋮ has Edit
+    company and Delete company.
   - **A project's page**: its company, rate (or fixed price) and start
     date, its price, a paid bar with its hours, paid and what's left; its
     charts; its hours by month; button "Log hours"; ⋮ Edit project,
@@ -628,9 +668,10 @@ Payments.xlsx`, each project's price, paid and remaining; all in €)
   - **Every project, hours and payment row has a ⋮** with Edit and Delete
     (the user asked); deleting asks first.
   - **Forms**: Log hours (project, date, hours, "What you worked on";
-    shows "2,5 h × 50 €/h = 125 €"); a payment (date, amount; shows what
-    it pays, in start order: "Lead Your Way: 1 000 € · now paid in full",
-    "Step Up: 2 000 € · 950 € left"); a project (company, name, start
+    shows "2,5 h × 50 €/h = 125 €"); a payment (date, amount, since
+    2026-12-27 the projects it's for; shows what it pays: "Lead Your Way:
+    1 000 € · now paid in full", "Step Up: 2 000 € · 950 € left"); a
+    project (company, name, start
     date, By the hour | Fixed price, the rate or the price, "In AI4's
     currency, EUR"); a company (name, SEK | EUR).
   - Deleting a project deletes its hours (the company's payments then
@@ -821,9 +862,9 @@ Payments.xlsx`, each project's price, paid and remaining; all in €)
   one** (1,890.4 km, 1,390 km; concept A of two, like amounts with cents
   only when they have any; not chosen: B, always one decimal, 1,390.0 km),
   sums and averages too ("1,336.6 km a month"), chart axes staying whole;
-  and the format **stays at version 3** (not chosen, though recommended:
-  version 4 with a migration that rewrites nothing, so that an app not yet
-  updated would call a backup with a decimal km "from a newer version"
+  and the format **stayed at version 3** (not chosen, though recommended:
+  a new version with a migration that rewrites nothing, so that an app not
+  yet updated would call a backup with a decimal km "from a newer version"
   instead of "damaged"). Whole km saved before are valid as they are.
 
 **Open points**: none.
@@ -1165,9 +1206,33 @@ Named to the user; ask before changing the *behavior* they describe.
   or the company's page first, then deletes (like the stock page).
   Deleting a project names its lines of hours and, when it had money,
   says the company's payments then fill its other projects.
-- The payment form lists each project the payment reaches, what it pays
-  and what's left after ("now paid in full"), and what's paid ahead; an
-  edited payment shows what it pays without its old amount.
+- What a payment's form says is left on a project after it is what the
+  company shows once it's saved, with every payment counted
+  (`PaymentPlan`; a test compares the two). What's paid ahead comes last
+  ("€490 paid ahead, for the next hours").
+- Projects can be ticked before the amount is typed (they then say only
+  what's left); one the payment doesn't reach says "Nothing left for it"
+  and isn't saved. The amount's Done (Enter) only closes the keyboard
+  while there are projects to tick; it saves when there are none.
+- A new payment comes after every other one, whatever its date. An edited
+  one keeps its place among them (by its saved date, then id): what later
+  payments have without a project comes after it, so it can be for a
+  project that money pays now (old payments can be given their projects in
+  any order); what earlier ones have without a project comes before it, so
+  a project that money pays in full isn't offered. What an edited payment
+  without a project pays is worked out from the same place (until
+  2026-12-27: as if it were the last).
+- An edited payment's split is worked out anew once a project is ticked or
+  unticked, even back to the same ones; typing the saved amount again
+  brings the saved split back. The projects it's for stay in its list
+  though they owe nothing more.
+- A payment's parts are to the cent, and never move by themselves. Less
+  than a cent beyond a project's price (hours can cost €59.375, paid with
+  €59.38) is only rounding: it pays no other project.
+- A payment's row says how much each project gets only when it isn't all
+  for one; what has no project then says "€500 oldest first". A no-break
+  space keeps an amount on its project's line when the row wraps. Its
+  delete question names them the same way.
 - Projects' charts: Earned and paid draws running totals as steps (on
   each day something changes, the day before's total and the day's), from
   the period's start (the day before the first event for All); per-month
@@ -1188,7 +1253,11 @@ Named to the user; ask before changing the *behavior* they describe.
   Mar 2025 – Nov 2026"), and up to three charts left out; more are only
   counted. A project, line of hours or payment joins the company or
   project of its uuid, here already or added with it; a chart its screen
-  (by its company's or project's uuid) when that screen lacks the kind.
+  (by its company's or project's uuid) when that screen lacks the kind. A
+  payment's part for a project that's another company's here (it was moved)
+  has no project. Reading is strict: a payment for another company's
+  project, for the same one twice or for more than all of it, or without
+  its list of projects, makes the file damaged.
 - The user's history file (`just_utilities_projects_import.json`, made
   2026-11-30 from both sheets, version 3) was checked with a temporary
   test against the payments sheet: 275 h, €18,750 earned, €11,000 paid,
@@ -1440,12 +1509,14 @@ lib/
                         finances_math.dart (FinanceConverter,
                         SavingsMonth, SavingsTotal, SalaryTotal,
                         FinancesFigures, …)
-      projects/         Company, Project, HoursEntry, Payment,
+      projects/         Company, Project, HoursEntry, Payment (+
+                        PaymentProject: a project it's for),
                         ProjectsSettings, ProjectsChart (+ ProjectsScope,
                         ProjectsChartKind), ProjectsBackup (+
                         ProjectsData, ProjectsImport, BackupProject, …);
                         projects_math.dart (CompanyWork, CompanyStatus,
-                        ProjectStatus, PaymentEffect, ProjectsSeries,
+                        ProjectStatus, PaymentPlan (a payment being
+                        added or edited), PaymentEffect, ProjectsSeries,
                         yearlyTotals, ProjectsFigures, …)
       rent/             Rent, RentChange, RentPayment (+ RentConversion),
                         RentSettings, RentChart (+ RentScope,
@@ -1525,7 +1596,8 @@ lib/
                         memory_stores.dart (MemoryStores: a backup's
                         stores as a DatabaseSession), a file per
                         migration: v002_home_list.dart,
-                        v003_other_savings.dart
+                        v003_other_savings.dart,
+                        v004_payment_projects.dart
       backup/           backup_codec.dart (decodeBackup, encodeBackup,
                         migrateBackupStores, firstBackupVersion),
                         backup_files.dart (BackupFiles: share sheet, Save
@@ -1651,7 +1723,7 @@ web_dev_config.yaml     dev server proxy for /yahoo/
 
 One database, `just_utilities.db` (app support directory; IndexedDB on
 web), at `schemaVersion` (stored with it): the newest migration's
-version, now 3, which backups share. Its collections are `home` (see
+version, now 4, which backups share. Its collections are `home` (see
 Home), Stocks' (see Stocks data), Finances' (see Finances data),
 Projects' (see Projects data), Rent's (see Rent data), Cars' (see Cars
 data) and the shared `fxRates` (see Exchange rates). The stored JSON is the on-device format, read and written
@@ -1665,8 +1737,8 @@ fields or the key), `add` (int keys picked by the database), `put`,
 folder imports sembast.
 
 To change the format, add a migration: a new file in
-`lib/src/services/migrations/` named after its version (`v004_….dart`),
-holding a `Migration(version: 4, migrate: …)` whose comment says exactly
+`lib/src/services/migrations/` named after its version (`v005_….dart`),
+holding a `Migration(version: 5, migrate: …)` whose comment says exactly
 what it changes, appended to `migrations`; the version of the database
 and of backups follows (`schemaVersion`), and tests go in
 `test/services/migrations_test.dart` (on a database and on a backup's
@@ -1781,21 +1853,33 @@ stores:
 - `hours` (int key): `{uuid, projectId, date, hours, task}`, sorted by
   date, then key; what a line costs is never stored (hours × the
   project's rate, so a new rate re-prices them all).
-- `payments` (int key): `{uuid, companyId, date, amount}`, sorted by date.
+- `payments` (int key): `{uuid, companyId, date, amount, projects:
+  [{projectId, amount}]}`, sorted by date. `projects` (since version 4)
+  are the company's projects it's for, each once, in the order they were
+  ticked, with what each gets (to the cent, `amount` in all at most);
+  empty for none.
 - `projectsCharts` (string key `overview`, `company:<id>` or
   `project:<id>`): `{charts: [{uuid, kind, period}]}`
   (`ProjectsChartKind` / `ChartPeriod` names), a screen's charts in order.
 - `projectsSettings` (key `settings`): `{currency}`, the totals' currency
   once picked on the chip.
 
-`deleteProject` deletes the project's hours and its page's charts in the
-same transaction; `deleteCompany` its projects (so), payments and page's
-charts. Nothing about payments is stored per project:
-`CompanyWork.statusOn(date)` (`models/projects/projects_math.dart`) works out each
+`deleteProject` deletes the project's hours and its page's charts, and
+takes it out of the payments that were for it, in the same transaction
+(as `saveProject` does when it moves to another company); `deleteCompany`
+its payments, projects (so) and page's charts. What each project is paid
+isn't stored: `CompanyWork.statusOn(date)`
+(`models/projects/projects_math.dart`) works out each
 project's price by then (hours × rate, or the fixed price once started)
-and fills the prices in start order with the company's payments up to
-then (`fillInOrder`), giving `CompanyStatus` / `ProjectStatus` (price,
-paid, left, `paidInFull`; owed and `ahead`). `projectsFiguresProvider`
+and what the company's payments up to then pay of it: first their parts
+for it, up to its price, then the rest of their money (without a project,
+or beyond a project's price), which fills what's left of the prices in
+start order (`fillInOrder`). That gives `CompanyStatus` / `ProjectStatus`
+(price, paid, left, `paidInFull`; owed and `ahead`). The payment form
+works from a `PaymentPlan` (the company's status and the payment's uuid):
+`choices` (the projects it can be for, each with what it has left for it),
+`split(amount, picked)` (what each ticked one gets) and `effectOf(amount,
+parts)` (what it pays: `PaymentEffect`). `projectsFiguresProvider`
 gives `ProjectsFigures`: every company's work and status today, and the
 overview's totals and chart series in the totals' currency (null while a
 rate is missing); `projectsSeriesProvider(scope)` a screen's
@@ -2001,14 +2085,14 @@ from); ids that aren't numbers show "Page not found", ids that aren't there
 
 ### Backup
 
-The file (`BackupFile`, version `schemaVersion`, now 3) holds the
+The file (`BackupFile`, version `schemaVersion`, now 4) holds the
 database's stores that keep the user's data, each record as the database
 keeps it (`BackupRecord`: key and value):
 
 ```json
 {
   "app": "just_utilities",
-  "version": 3,
+  "version": 4,
   "exportedAt": "2026-11-28T10:42:00.000Z",
   "stores": {
     "stocks": [{"key": 1, "value": {"symbol": "VUAA.DE", "name": "…", "exchange": "XETRA", "currency": "EUR"}}],
@@ -2022,7 +2106,7 @@ keeps it (`BackupRecord`: key and value):
     "companies": [{"key": 1, "value": {"uuid": "…", "name": "Acme", "currency": "EUR"}}],
     "projects": [{"key": 1, "value": {"uuid": "…", "companyId": 1, "name": "App", "start": "2026-02-01", "rate": 60, "fixedPrice": null}}],
     "hours": [{"key": 1, "value": {"uuid": "…", "projectId": 1, "date": "2026-02-03", "hours": 1.5, "task": "Sign-in screen"}}],
-    "payments": [{"key": 1, "value": {"uuid": "…", "companyId": 1, "date": "2026-03-01", "amount": 3000}}],
+    "payments": [{"key": 1, "value": {"uuid": "…", "companyId": 1, "date": "2026-03-01", "amount": 3000, "projects": [{"projectId": 1, "amount": 2500}]}}],
     "projectsCharts": [{"key": "company:1", "value": {"charts": [{"uuid": "…", "kind": "paidPerMonth", "period": "all"}]}}],
     "projectsSettings": [{"key": "settings", "value": {"currency": "EUR"}}],
     "rents": [{"key": 1, "value": {"uuid": "…", "name": "Apartment", "currency": "SEK", "firstMonth": "2026-08", "lastMonth": null, "amount": 9000}}],
@@ -2055,7 +2139,8 @@ keeps it (`BackupRecord`: key and value):
   the record keyed by the tab, and `settings` is null until the chip is
   used. Projects is `ProjectsBackupSection` (`models/projects/projects_backup.dart`:
   `ProjectsBackup.storesOf` / `fromStores`, each project, line of hours,
-  payment and chart naming its company or project by uuid,
+  payment (the projects it's for too) and chart naming its company or
+  project by uuid,
   `ProjectsImport.plan`; writes: `ProjectsRepository.data()` /
   `importBackup(plan)`, which maps the uuids to this device's ids). Rent
   is `RentBackupSection` (`models/rent/rent_backup.dart`:
@@ -2165,7 +2250,8 @@ files.
 - `test/support/projects_seed.dart` has made-up companies (Acme in EUR:
   a fixed-price project, two hourly ones, two payments, €510 owed;
   Nordic AB in SEK: one hourly project, 2,000 kr owed) and builders
-  (`company`, `hourly`, `fixed`, `hours`, `payment`); the user's own
+  (`company`, `hourly`, `fixed`, `hours`, `payment(…, parts: {3: 140})`
+  for a payment for projects); the user's own
   Projects figures stay out of the repository.
 - `test/support/rent_seed.dart` has made-up rents (Apartment in SEK from
   Aug 2026, 9,000 kr then 9,500 kr from Oct, a payment of 800 € saved as

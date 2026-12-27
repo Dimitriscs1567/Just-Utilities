@@ -2,32 +2,31 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../../../models/projects/company.dart';
 import '../../../models/projects/payment.dart';
+import '../../../models/projects/projects_math.dart';
 import '../../../models/shared/year_month.dart';
 import '../../../providers/shared/formats_providers.dart';
 import '../shared/projects_deletes.dart';
 import '../shared/row_menu.dart';
 
 /// A company's payments by month, newest first: a card a month headed by
-/// the month and its total, then each payment's date and amount with a ⋮
-/// with Edit and Delete.
+/// the month and its total, then each payment's date, the projects it's for
+/// and its amount, with a ⋮ with Edit and Delete.
 class PaymentsList extends ConsumerWidget {
-  const PaymentsList({
-    required this.payments,
-    required this.company,
-    super.key,
-  });
+  const PaymentsList({required this.status, super.key});
 
-  final List<Payment> payments;
-  final Company company;
+  final CompanyStatus status;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
     final formats = ref.watch(formatsProvider);
+    final company = status.company;
     final code = company.currency.code;
-    final sorted = [...payments]
+    final secondary = theme.textTheme.bodySmall?.copyWith(
+      color: theme.colorScheme.onSurfaceVariant,
+    );
+    final sorted = [...status.payments]
       ..sort((a, b) {
         final byDate = b.date.compareTo(a.date);
         return byDate != 0 ? byDate : (b.id ?? 0) - (a.id ?? 0);
@@ -60,9 +59,7 @@ class PaymentsList extends ConsumerWidget {
                           payments.fold(0.0, (sum, p) => sum + p.amount),
                           code,
                         ),
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          color: theme.colorScheme.onSurfaceVariant,
-                        ),
+                        style: secondary,
                       ),
                     ],
                   ),
@@ -80,11 +77,22 @@ class PaymentsList extends ConsumerWidget {
                     child: Row(
                       children: [
                         Expanded(
-                          child: Text(
-                            formats.date(payment.date),
-                            style: theme.textTheme.bodyLarge,
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                formats.date(payment.date),
+                                style: theme.textTheme.bodyLarge,
+                              ),
+                              Text(
+                                paymentProjects(payment, status, formats) ??
+                                    'No project: oldest first',
+                                style: secondary,
+                              ),
+                            ],
                           ),
                         ),
+                        const SizedBox(width: 8),
                         Text(
                           formats.amount(payment.amount, code),
                           style: theme.textTheme.bodyLarge,
@@ -96,7 +104,7 @@ class PaymentsList extends ConsumerWidget {
                             '${payment.id}',
                           ),
                           onDelete: () =>
-                              deletePayment(context, ref, payment, company),
+                              deletePayment(context, ref, payment, status),
                         ),
                       ],
                     ),

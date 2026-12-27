@@ -1,4 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:just_utilities/src/models/projects/payment.dart';
+import 'package:just_utilities/src/models/projects/project.dart';
 import 'package:just_utilities/src/models/projects/projects_chart.dart';
 import 'package:just_utilities/src/models/projects/projects_settings.dart';
 import 'package:just_utilities/src/models/shared/finance_currency.dart';
@@ -69,6 +71,77 @@ void main() {
     expect(data.entries, hasLength(4));
     expect(data.charts.keys, [const ProjectsScope.project(3)]);
     expect(data.payments, hasLength(3));
+  });
+
+  test("a payment's projects are read back in their order", () async {
+    final db = await openDevice();
+    await seedProjects()(db);
+    final repository = ProjectsRepository(db);
+    final saved = await repository.savePayment(
+      payment(1, '2026-11-28', 300, parts: {3: 140, 2: 160}),
+    );
+    expect((await repository.data()).payments.last, saved);
+    expect(saved.projects, const [
+      PaymentProject(projectId: 3, amount: 140),
+      PaymentProject(projectId: 2, amount: 160),
+    ]);
+  });
+
+  test('deleting a project takes it out of the payments that were for it; '
+      'a new project with its id starts without them', () async {
+    final db = await openDevice();
+    await seedProjects(nordic: false)(db);
+    final repository = ProjectsRepository(db);
+    await repository.savePayment(
+      payment(1, '2026-11-28', 300, parts: {3: 140, 2: 160}),
+    );
+    await repository.deleteProject(3);
+    expect((await repository.data()).payments.last.projects, const [
+      PaymentProject(projectId: 2, amount: 160),
+    ]);
+    // Its money is still the payment's.
+    expect((await repository.data()).payments.last.amount, 300);
+
+    final added = await repository.saveProject(
+      hourly(1, 'Maintenance', '2026-11-01', 50),
+    );
+    expect(
+      (await repository.data()).payments
+          .expand((payment) => payment.projects)
+          .where((part) => part.projectId == added.id),
+      isEmpty,
+    );
+  });
+
+  test('a project moved to another company is taken out of the payments of '
+      'the one it left; other edits leave them', () async {
+    final db = await openDevice();
+    await seedProjects()(db);
+    final repository = ProjectsRepository(db);
+    await repository.savePayment(
+      payment(1, '2026-11-28', 300, parts: {3: 140, 2: 160}),
+    );
+    final support = (await repository.data()).projects.firstWhere(
+      (project) => project.id == 3,
+    );
+    Project edited({required int companyId, required String name}) => Project(
+      id: support.id,
+      uuid: support.uuid,
+      companyId: companyId,
+      name: name,
+      start: support.start,
+      rate: support.rate,
+    );
+
+    await repository.saveProject(edited(companyId: 1, name: 'Helpdesk'));
+    expect((await repository.data()).payments.last.projects, hasLength(2));
+
+    await repository.saveProject(edited(companyId: 2, name: 'Helpdesk'));
+    final data = await repository.data();
+    expect(data.projects.firstWhere((p) => p.id == 3).companyId, 2);
+    expect(data.payments.last.projects, const [
+      PaymentProject(projectId: 2, amount: 160),
+    ]);
   });
 
   test('deleting a company deletes its projects, their hours, its payments '

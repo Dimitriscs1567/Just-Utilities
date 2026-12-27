@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:just_utilities/src/models/projects/project.dart';
 import 'package:just_utilities/src/models/projects/projects_backup.dart';
 import 'package:just_utilities/src/models/projects/projects_chart.dart';
 import 'package:just_utilities/src/models/shared/backup_file.dart';
@@ -62,6 +63,8 @@ void main() {
         const ProjectsScope.company(1): [ProjectsChartKind.paidPerMonth],
       },
     )(db);
+    await ProjectsRepository(db)
+        .savePayment(payment(1, '2026-11-28', 300, parts: {3: 140, 2: 160}));
     final stores = ProjectsBackup.storesOf(await ProjectsRepository(db).data());
     for (final name in [
       'companies',
@@ -88,6 +91,75 @@ void main() {
       'rate': 60.0,
       'fixedPrice': null,
     });
+    expect(stores['payments']!.last.value, {
+      'uuid': isA<String>(),
+      'companyId': 1,
+      'date': '2026-11-28',
+      'amount': 300.0,
+      'projects': [
+        {'projectId': 3, 'amount': 140.0},
+        {'projectId': 2, 'amount': 160.0},
+      ],
+    });
+  });
+
+  test("a payment's projects are the ones of their uuids here", () async {
+    final from = await laptop();
+    await from.savePayment(
+      payment(1, '2026-11-28', 300, parts: {3: 140, 2: 160}),
+    );
+    final into = ProjectsRepository(await openDevice('phone.db'));
+    // The phone has a company with a project, so the laptop's get other ids.
+    final other = await into.saveCompany(company('Other'));
+    await into.saveProject(hourly(other.id!, 'Theirs', '2026-01-01', 10));
+
+    await into.importBackup(await plan(from, into));
+
+    final data = await into.data();
+    final names = {for (final p in data.projects) p.id: p.name};
+    expect(
+      [
+        for (final part in data.payments.last.projects)
+          (names[part.projectId], part.amount),
+      ],
+      [('Support', 140.0), ('App', 160.0)],
+    );
+    expect(data.payments.first.projects, isEmpty);
+    expect((await plan(from, into)).isEmpty, isTrue);
+  });
+
+  test("a payment's part for a project that is another company's here has no "
+      'project', () async {
+    final from = await laptop();
+    final into = ProjectsRepository(await openDevice('phone.db'));
+    await into.importBackup(await plan(from, into));
+    // Here Support has moved to Nordic AB; then Acme pays for it there.
+    final here = await into.data();
+    final support = here.projects.firstWhere((p) => p.name == 'Support');
+    await into.saveProject(
+      Project(
+        id: support.id,
+        uuid: support.uuid,
+        companyId: here.companies.last.id!,
+        name: support.name,
+        start: support.start,
+        rate: support.rate,
+      ),
+    );
+    await from.savePayment(
+      payment(1, '2026-11-28', 300, parts: {3: 140, 2: 160}),
+    );
+
+    await into.importBackup(await plan(from, into));
+
+    final data = await into.data();
+    final app = data.projects.firstWhere((p) => p.name == 'App');
+    final added = data.payments.last;
+    expect(added.amount, 300);
+    expect(
+      [for (final part in added.projects) (part.projectId, part.amount)],
+      [(app.id, 160.0)],
+    );
   });
 
   test(
@@ -177,14 +249,20 @@ void main() {
   });
 
   test('anything the database would not keep makes the stores damaged', () {
+    Map<String, Object?> part(Object? projectId, Object? amount) => {
+      'projectId': projectId,
+      'amount': amount,
+    };
     Map<String, List<BackupRecord>> stores({
       Map<String, Object?> project = const {},
       Map<String, Object?> hoursEntry = const {},
+      Map<String, Object?> payment = const {},
       String chartKey = 'overview',
       String chartKind = 'earnedAndPaid',
     }) => {
       'companies': [
         const BackupRecord(1, {'uuid': 'c', 'name': 'Acme', 'currency': 'EUR'}),
+        const BackupRecord(2, {'uuid': 'd', 'name': 'Two', 'currency': 'EUR'}),
       ],
       'projects': [
         BackupRecord(1, {
@@ -195,6 +273,14 @@ void main() {
           'rate': 60,
           'fixedPrice': null,
           ...project,
+        }),
+        const BackupRecord(2, {
+          'uuid': 'q',
+          'companyId': 2,
+          'name': 'Site',
+          'start': '2026-02-01',
+          'rate': 60,
+          'fixedPrice': null,
         }),
       ],
       'hours': [
@@ -207,6 +293,16 @@ void main() {
           ...hoursEntry,
         }),
       ],
+      'payments': [
+        BackupRecord(1, {
+          'uuid': 'm',
+          'companyId': 1,
+          'date': '2026-03-01',
+          'amount': 100,
+          'projects': [part(1, 60)],
+          ...payment,
+        }),
+      ],
       'projectsCharts': [
         BackupRecord(chartKey, {
           'charts': [
@@ -216,8 +312,9 @@ void main() {
       ],
     };
     final fine = ProjectsBackup.fromStores(stores());
-    expect(fine.projects.single.companyUuid, 'c');
+    expect(fine.projects.first.companyUuid, 'c');
     expect(fine.entries.single.projectUuid, 'p');
+    expect(fine.payments.single.projects, [('p', 60.0)]);
     expect(
       ProjectsBackup.fromStores(stores(chartKey: 'project:1'))
           .charts
@@ -227,13 +324,42 @@ void main() {
     );
 
     for (final bad in [
-      stores(project: {'companyId': 2}),
+      stores(project: {'companyId': 9}),
       stores(project: {'fixedPrice': 5000}),
       stores(project: {'rate': null}),
       stores(project: {'rate': 0}),
       stores(project: {'start': '2026-02-30'}),
       stores(hoursEntry: {'projectId': 9}),
       stores(hoursEntry: {'hours': 0}),
+      // A payment for no project there, another company's, the same one
+      // twice, nothing, or more than all of it; or without the list.
+      stores(
+        payment: {
+          'projects': [part(9, 60)],
+        },
+      ),
+      stores(
+        payment: {
+          'projects': [part(2, 60)],
+        },
+      ),
+      stores(
+        payment: {
+          'projects': [part(1, 60), part(1, 40)],
+        },
+      ),
+      stores(
+        payment: {
+          'projects': [part(1, 0)],
+        },
+      ),
+      stores(
+        payment: {
+          'projects': [part(1, 100.01)],
+        },
+      ),
+      stores(payment: {'projects': 60}),
+      stores(payment: {'projects': null}),
       stores(chartKey: 'project:9'),
       stores(chartKey: 'project:1', chartKind: 'paidPerMonth'),
       stores(chartKind: 'unknown'),

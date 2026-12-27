@@ -94,12 +94,19 @@ the **hours** you work on them and the **payments** the company makes.
   the price). It has a **start date**.
 - Log hours with their date, the hours (1.5 for an hour and a half) and
   what you worked on; the form shows what they cost.
-- A company's **payments fill its projects in the order they started**,
-  each until it's paid in full (its price so far). Hours logged later on
-  an older project raise its price, so money moves back to it from newer
+- A company's **payment can be for some of its projects**: in its form,
+  tick them in the order it pays them. Each gets what it has left, and
+  what's over goes to the next one ticked; once the payment is used up, no
+  other can be ticked. The split is saved with the payment, so hours
+  logged later don't change it; only editing the payment's amount or its
+  projects does.
+- Money **without a project** (a payment with none ticked, or what one has
+  over) **fills the company's projects in the order they started**, each
+  until it's paid in full (its price so far). Hours logged later on an
+  older project raise its price, so this money moves back to it from newer
   ones; money beyond every price shows as **paid ahead** and covers the
   next hours. A fixed price is owed from its start date. The payment form
-  shows what a payment pays, project by project.
+  shows what all of a payment pays, project by project.
 - The **overview** has the totals (still owed; earned and paid; this
   month's hours and money) in one currency picked on the chip in the app
   bar, the other converted at today's ECB rate; then a card per company
@@ -108,15 +115,17 @@ the **hours** you work on them and the **payments** the company makes.
   hours.
 - A **company's page** has three tabs: **Projects** (what it owes, each
   project in start order with a paid bar, and its charts), **Hours** (every
-  line of hours by month) and **Payments** (its payments by month).
+  line of hours by month) and **Payments** (its payments by month, each
+  with the projects it's for).
 - A **project's page** shows its rate or price, start date, what it costs,
   what's paid and left, its charts and its hours by month.
 - Charts you pick, arrange and give a period, on the overview, a company's
   Projects tab and a project's page: earned and paid over time, hours per
   month, earned per month, paid per month, per year, hours by project.
 - Every project, line of hours and payment has a ⋮ menu with Edit and
-  Delete. Deleting a project deletes its hours; deleting a company deletes
-  its projects, hours and payments (both ask first).
+  Delete. Deleting a project deletes its hours, and what was paid for it
+  then has no project (as when it moves to another company); deleting a
+  company deletes its projects, hours and payments (both ask first).
 
 ### Rent
 
@@ -233,10 +242,11 @@ Settings → Backup has two rows:
   device hasn't picked one. A utility the import adds something to is put
   on home.
 
-The database and backup files share one format, and its version: now 3
+The database and backup files share one format, and its version: now 4
 (2 added the home list, and a database from before it puts on home every
 utility that has data; 3 added other savings, and balances from before it
-get 0). When the format changes, the version goes up and one migration, in
+get 0; 4 added the projects a payment is for, and payments from before it
+have none). When the format changes, the version goes up and one migration, in
 a file of its own in `lib/src/services/migrations/` that says what it
 changes, brings older data up to date: the database's when the app opens
 it, and a backup's stores when it's imported. An app older than a backup

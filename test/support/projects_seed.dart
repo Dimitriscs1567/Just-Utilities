@@ -44,11 +44,21 @@ HoursEntry hours(int projectId, String date, double hours, String task) =>
       task: task,
     );
 
-Payment payment(int companyId, String date, double amount) => Payment(
+/// A payment, for the projects of [parts] (id: amount) when given.
+Payment payment(
+  int companyId,
+  String date,
+  double amount, {
+  Map<int, double> parts = const {},
+}) => Payment(
   uuid: newUuid(),
   companyId: companyId,
   date: LocalDate.parse(date),
   amount: amount,
+  projects: [
+    for (final MapEntry(key: id, value: amount) in parts.entries)
+      PaymentProject(projectId: id, amount: amount),
+  ],
 );
 
 /// Stores, in a new database (so the ids below are theirs):
