@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../models/projects/projects_math.dart';
 import '../../../providers/projects/project_actions.dart';
+import '../../../providers/projects/projects_providers.dart';
 import '../../../providers/shared/formats_providers.dart';
 import '../../../utils/formatting.dart';
 import 'confirm_dialog.dart';
@@ -103,6 +104,7 @@ class ProjectMenu extends ConsumerWidget {
   /// shares payments with: those payments are locked too.
   Future<void> _archive(BuildContext context, WidgetRef ref) async {
     final formats = ref.read(formatsProvider);
+    final money = ref.read(companyMoneyProvider(company.company.currency));
     final actions = ref.read(projectActionsProvider);
     final project = status.project;
     final shared = [
@@ -116,9 +118,8 @@ class ProjectMenu extends ConsumerWidget {
           if (part.projectId != project.id)
             ?company.project(part.projectId)?.project.name,
     };
-    final code = company.company.currency.code;
     final payments = switch (shared) {
-      [final payment] => 'the ${formats.amount(payment.amount, code)} payment',
+      [final payment] => 'the ${money.amount(payment.amount)} payment',
       _ => formats.count(shared.length, 'payment', 'payments'),
     };
     final confirmed = await confirmAction(

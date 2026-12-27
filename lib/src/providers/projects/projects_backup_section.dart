@@ -9,7 +9,7 @@ import '../shared/formats_providers.dart';
 import 'projects_providers.dart';
 
 /// The Projects part of the backup: the stores of companies, projects,
-/// hours, payments, charts and the currency of the totals.
+/// hours, payments, charts and the picked currency.
 class ProjectsBackupSection implements BackupSection {
   ProjectsBackupSection(this._ref);
 

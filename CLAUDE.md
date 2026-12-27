@@ -182,7 +182,8 @@ Widget test gotchas:
   one, the amount, and its projects are `ListTile`s: `choice('App')`,
   `choiceText(tester, 'App')`, `placeOf` (its number) and `isTicked` in
   `test/projects/projects_ui_test.dart`, as is `projectMenu('App')`, the ⋮
-  of its row.
+  of its row, and `pickCurrency(tester, 'SEK')`, on the chip of any of its
+  pages (the seed picks EUR).
 - `seedProjects(archived: {1: '2026-11-20'})` archives Website, the one
   that's paid in full; payment 2 is shared by it and App, so it locks that
   one too. A lock is found by its type, `RowLock`.
@@ -682,10 +683,20 @@ Payments.xlsx`, each project's price, paid and remaining; all in €)
     project archived on this device, and says so.
 
   Both confirmed with one confirmation mockup of nine panels, unchanged.
-- **Totals across companies** are in one currency picked on a chip in the
-  app bar ("EUR ▾"), like Finances, the other converted at today's ECB
-  rate (not chosen: a total per currency). Each company and project stays
-  in its own currency.
+- **Everything Projects shows is in the currency picked on the chip** in
+  the app bar ("EUR ▾"), the other converted at today's ECB rate (asked
+  2026-12-27: "When I change currency not everything changes to the
+  selected one."; option A of three). At first (2026-11-30) only the
+  overview's totals and charts were in it (not chosen then: a total per
+  currency), and each company and project stayed in its own. Now:
+  - the overview's company cards, a company's page (what it owes, its
+    projects, hours, payments and charts) and a project's page are in it
+    too, and so are the questions asked there before deleting or archiving;
+  - **the chip is on a company's and a project's page as well**; picking
+    one changes it on all of them (not chosen: B, the chip on the overview
+    only; C, only the overview follows);
+  - **the forms stay in the company's currency**, as that's what's typed
+    and saved.
 - **Charts like in Stocks and Finances**: none at first, "Add chart" picks
   a kind, Edit removes and reorders, each chart has its own period. Kinds:
   Earned and paid (over time; the gap is what's owed), Hours per month,
@@ -1193,7 +1204,7 @@ Named to the user; ask before changing the *behavior* they describe.
   (`ecbRatesProvider`, started with the app; it was Finances' own
   `FinancesRates` until Projects came) fetches them once a run, as soon as
   Finances or Projects needs them (`ratesNeededProvider`: an amount or a
-  company not in its utility's totals' currency), with "Try again" after a
+  company not in the currency on its utility's chip), with "Try again" after a
   failure. While a needed rate is missing the cards wait and the charts
   say so; with one, a line (`RatesNote`, shared) says "Converted at the
   ECB rate of 27 Nov 2026: 1 € = 11.208 kr." Removing a utility keeps the
@@ -1202,8 +1213,9 @@ Named to the user; ask before changing the *behavior* they describe.
   `pickChart`), `ChartPeriod` (a file of its own), the yearly bars
   (`YearBar`, in rows: `YearRow`, which was `FinanceYearRow`), the month
   bars (`MonthBarChart`), the line above a chart (`PeriodLine`) and the
-  totals' chip (`CurrencyChip`, given the currency and what picking one
-  does); Finances' and Projects' forms share `CurrencySwitch`.
+  currency chip (`CurrencyChip`, given the currency, what picking one does
+  and what it's the currency of); Finances' and Projects' forms share
+  `CurrencySwitch`.
 - No version went up when Finances came (step 8): its stores were new
   (the database stayed at 2). Other savings changed the format of
   balances: version 3, whose migration merges `otherSavings: 0` into every
@@ -1223,17 +1235,27 @@ Named to the user; ask before changing the *behavior* they describe.
   (`/finances/salaries/…`), so closing the form leads back there.
 - Projects' tile is a briefcase (`Icons.work_outline`), "Hours, rates and
   payments". A company's currency is a `FinanceCurrency` (EUR or SEK,
-  `CurrencySwitch`); a new company starts in the totals' currency, and
+  `CurrencySwitch`); a new company starts in the chip's currency, and
   editing its currency says "Changing it relabels AI4's rates, prices and
   payments; nothing is converted." Company names needn't be unique.
-- Until the chip is used, Projects' totals are in the currency of the
+- Until the chip is used, Projects is shown in the currency of the
   company with the latest hours (else the first company's, else EUR),
   `projectsCurrencyProvider`; the pick is kept in the database
-  (`projectsSettings`), as a backup carries it.
-- Projects writes a company's own amounts with cents only when they have
-  any (`Formats.amount`: €7,000, €112.50), the overview's converted totals
-  and the charts in whole units (`wholeMoney`), and hours with up to two
-  decimals (`Formats.hours`: 1.5 h).
+  (`projectsSettings`), as a backup carries it. Its menu says "Show
+  amounts in" (the other utilities' "Show totals in").
+- Projects writes a company's money through `CompanyMoney`
+  (`companyMoneyProvider(company.currency)`): in the company's own currency
+  with cents only when it has any (`Formats.amount`: €7,000, €112.50);
+  converted, in whole units (kr78,666), as Finances' lists, but what would
+  round to 0 keeps its cents (€0.36), and an hour's price is to the cent
+  (kr561.90/h). The totals and the charts are in whole units
+  (`wholeMoney`), hours with up to two decimals (`Formats.hours`: 1.5 h).
+- While the rate is missing, a company's amounts and charts stay in its own
+  currency on every page (the overview's totals and charts wait), under
+  the reason and "Try again" (`RatesNote`, on each tab with amounts and on
+  a project's page; with the rate, "Converted at the ECB rate of …").
+- A company's or project's name that doesn't fit next to the chip takes two
+  smaller lines in the app bar instead of being cut (`NameTitle`).
 - A line of hours is above 0 and at most 24 hours, and "What you worked
   on" is required. Hours, payments and start dates can't be in the future
   (the pickers stop at today); new ones are dated today.
@@ -1602,7 +1624,9 @@ lib/
                         CompanyStatus, ProjectStatus, PaymentPlan (a
                         payment being added or edited) + PaymentPart,
                         connectWaiting, ProjectsSeries, yearlyTotals,
-                        ProjectsFigures, …)
+                        ProjectsFigures, …); company_money.dart
+                        (CompanyMoney: a company's money written in the
+                        chip's currency)
       rent/             Rent, RentChange, RentPayment (+ RentConversion),
                         RentSettings, RentChart (+ RentScope,
                         RentChartKind), RentBackup (+ RentData,
@@ -1652,8 +1676,9 @@ lib/
                         finance_actions (FinanceActions),
                         finances_backup_section (FinancesBackupSection)
       projects/         projects_providers (companies, projects, hours,
-                        payments, charts, the totals' currency,
-                        projectsFiguresProvider, projectsSeriesProvider),
+                        payments, charts, the chip's currency,
+                        companyMoneyProvider, projectsFiguresProvider,
+                        projectsSeriesProvider),
                         project_actions (ProjectActions),
                         projects_backup_section (ProjectsBackupSection)
       rent/             rent_providers (rents, changes, payments, charts,
@@ -1735,7 +1760,9 @@ lib/
                         Finances, Projects and Rent forms), DateField;
                         Projects' and Rent's: PaidBar, RowMenu (⋮ Edit /
                         Delete), MoneyPerMonthChart (+ chartMonths);
-                        Projects': HoursList (lines of hours by month),
+                        Projects': ProjectsCurrencyChip (on its three
+                        pages), NameTitle (a long name in the app bar),
+                        HoursList (lines of hours by month),
                         ProjectMenu (a project's ⋮, with the archive
                         question), projectState ("€370 left"), RowLock
                         (instead of a ⋮ when something's archived),
@@ -1891,8 +1918,9 @@ quote, history and splits in one transaction; `forget(symbol)` drops them).
 
 `fxRates` (key `latest`): `{date, perEuro: {code: rate}, fetchedAt}`, the
 latest ECB rates (`ExchangeRates`, `fxRatesProvider`), shared by Stocks'
-overall and Finances', Projects' and Rent's totals. They can be fetched
-again, so they aren't in a backup, and removing a utility keeps them.
+overall, what Finances and Projects show, and Rent's totals. They can be
+fetched again, so they aren't in a backup, and removing a utility keeps
+them.
 `PriceRefresher` saves them when a stock isn't in €, `EcbRates` when
 Finances, Projects or Rent needs them (`ratesNeededProvider`). A date's
 rates (`ecbRatesOnProvider`, for a Rent payment in its rent's other
@@ -1954,8 +1982,8 @@ stores:
 - `projectsCharts` (string key `overview`, `company:<id>` or
   `project:<id>`): `{charts: [{uuid, kind, period}]}`
   (`ProjectsChartKind` / `ChartPeriod` names), a screen's charts in order.
-- `projectsSettings` (key `settings`): `{currency}`, the totals' currency
-  once picked on the chip.
+- `projectsSettings` (key `settings`): `{currency}`, the currency every
+  amount is shown in, once picked on the chip.
 
 `deleteProject` deletes the project's hours, its page's charts and what was
 paid for it (its payments, and its part out of shared ones:
@@ -1979,10 +2007,14 @@ a `PaymentPart`: what it gets, and what's left or ahead then) and `saved`
 (the same of the split saved). `connectWaiting` splits the same way
 (`_split`, on the shared `fillInOrder`), and migration 4 too, on raw
 records. `projectsFiguresProvider`
-gives `ProjectsFigures`: every company's work and status today, and the
-overview's totals and chart series in the totals' currency (null while a
-rate is missing); `projectsSeriesProvider(scope)` a screen's
-`ProjectsSeries` (hours, earned and paid as dated amounts). Checked in
+gives `ProjectsFigures`: every company's work and status today, each in
+its own currency, and the overview's totals and chart series in the chip's
+(null while a rate is missing). The pages write a company's money with
+`companyMoneyProvider(company.currency)` (`CompanyMoney`: `amount`,
+`perHour`, `needsRate`, `waiting`, and `shown` and `factor`: the currency
+and what amounts are multiplied by), which the forms don't use;
+`projectsSeriesProvider(scope)` is a screen's `ProjectsSeries` (hours,
+earned and paid as dated amounts), its money × that same factor. Checked in
 `test/projects/projects_math_test.dart` with made-up figures (the user's
 own were checked once against the sheets: see Implementation choices).
 Changes go through `ProjectActions` (`projectActionsProvider`). Routes

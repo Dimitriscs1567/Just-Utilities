@@ -62,7 +62,7 @@ class ProjectActions {
   Future<void> saveCharts(ProjectsScope scope, List<ProjectsChart> charts) =>
       _repository.saveCharts(scope, charts);
 
-  /// Shows the totals in [currency] from now on.
+  /// Shows every amount in [currency] from now on.
   Future<void> setCurrency(FinanceCurrency currency) =>
       _repository.saveSettings(ProjectsSettings(currency: currency));
 

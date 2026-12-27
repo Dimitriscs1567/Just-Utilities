@@ -6,7 +6,7 @@ import '../../../providers/shared/exchange_rates_providers.dart';
 import '../../../providers/shared/formats_providers.dart';
 import 'refresh_status.dart';
 
-/// When a utility converts something into its totals' currency
+/// When a page converts something into the currency on its utility's chip
 /// ([needed]): the ECB rate it's converted at, or, while a rate is
 /// [missing], that it's being fetched or why it isn't there, with "Try
 /// again".

@@ -3,6 +3,7 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../models/projects/projects_math.dart';
+import '../../../providers/projects/projects_providers.dart';
 import '../../../providers/shared/formats_providers.dart';
 import '../shared/paid_bar.dart';
 import '../shared/project_menu.dart';
@@ -22,7 +23,7 @@ class ProjectRow extends ConsumerWidget {
     final theme = Theme.of(context);
     final formats = ref.watch(formatsProvider);
     final project = status.project;
-    final code = company.company.currency.code;
+    final money = ref.watch(companyMoneyProvider(company.company.currency));
     final secondary = theme.textTheme.bodySmall?.copyWith(
       color: theme.colorScheme.onSurfaceVariant,
     );
@@ -30,13 +31,13 @@ class ProjectRow extends ConsumerWidget {
       'From ${formats.date(project.start)}',
       if (project.hourly) ...[
         formats.hours(status.hours),
-        formats.amount(status.price, code),
+        money.amount(status.price),
       ] else ...[
-        'fixed price ${formats.amount(project.fixedPrice!, code)}',
+        'fixed price ${money.amount(project.fixedPrice!)}',
         if (status.hours > 0) formats.hours(status.hours),
       ],
     ];
-    final (state, color) = projectState(context, formats, status, code);
+    final (state, color) = projectState(context, status, money);
     return InkWell(
       onTap: () => context.go(_path(status)),
       child: Padding(
@@ -87,7 +88,9 @@ class ArchivedProjectRow extends ConsumerWidget {
     final theme = Theme.of(context);
     final formats = ref.watch(formatsProvider);
     final project = status.project;
-    final price = formats.amount(status.price, company.company.currency.code);
+    final price = ref
+        .watch(companyMoneyProvider(company.company.currency))
+        .amount(status.price);
     return InkWell(
       onTap: () => context.go(_path(status)),
       child: Padding(

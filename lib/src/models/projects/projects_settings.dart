@@ -1,9 +1,8 @@
 import '../shared/finance_currency.dart';
 
-/// Projects' own setting: the currency its totals and the overview's charts
-/// are in (the chip on its screen). Saved in the database's
-/// `projectsSettings` store under `settings`; until the user picks one
-/// there's no record.
+/// Projects' own setting: the currency its pages show every amount in (the
+/// chip in their app bars). Saved in the database's `projectsSettings` store
+/// under `settings`; until the user picks one there's no record.
 class ProjectsSettings {
   const ProjectsSettings({required this.currency});
 

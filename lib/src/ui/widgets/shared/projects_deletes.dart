@@ -1,9 +1,11 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../models/projects/company_money.dart';
 import '../../../models/projects/payment.dart';
 import '../../../models/projects/projects_math.dart';
 import '../../../providers/projects/project_actions.dart';
+import '../../../providers/projects/projects_providers.dart';
 import '../../../providers/shared/formats_providers.dart';
 import '../../../utils/formatting.dart';
 import 'confirm_dialog.dart';
@@ -60,7 +62,12 @@ Future<bool> deleteProject(
   final confirmed = await confirmDelete(
     context,
     title: 'Delete ${status.project.name}?',
-    message: _deletes(status, company, ref.read(formatsProvider)),
+    message: _deletes(
+      status,
+      company,
+      ref.read(formatsProvider),
+      ref.read(companyMoneyProvider(company.company.currency)),
+    ),
   );
   if (confirmed) {
     leave?.call();
@@ -71,7 +78,12 @@ Future<bool> deleteProject(
 
 /// What goes with [status]'s project when it's deleted: its hours, the
 /// payments that are all for it, and its part of the ones it shares.
-String _deletes(ProjectStatus status, CompanyStatus company, Formats formats) {
+String _deletes(
+  ProjectStatus status,
+  CompanyStatus company,
+  Formats formats,
+  CompanyMoney money,
+) {
   final id = status.project.id!;
   final lines = status.entries.length;
   final own = <Payment>[];
@@ -83,23 +95,21 @@ String _deletes(ProjectStatus status, CompanyStatus company, Formats formats) {
     return 'It has no hours or payments.';
   }
 
-  String money(double amount) =>
-      formats.amount(amount, company.company.currency.code);
   String payments(List<Payment> list) =>
       formats.count(list.length, 'payment', 'payments');
   final whole = [
     if (lines > 0) formats.count(lines, 'line of hours', 'lines of hours'),
     if (own.isNotEmpty)
       '${payments(own)}, '
-          '${money(own.fold(0, (sum, payment) => sum + payment.amount))}',
+          '${money.amount(own.fold(0, (sum, payment) => sum + payment.amount))}',
   ];
-  final part = money(
+  final part = money.amount(
     shared.fold(0, (sum, payment) => sum + payment.partOf(id)),
   );
   final ofShared = switch (shared) {
     [final payment] =>
       'of the payment of ${formats.date(payment.date)}, which becomes '
-          '${money(payment.amount - payment.partOf(id))}',
+          '${money.amount(payment.amount - payment.partOf(id))}',
     _ => 'of ${payments(shared)} it shares with other projects',
   };
   return [
@@ -114,12 +124,13 @@ String _deletes(ProjectStatus status, CompanyStatus company, Formats formats) {
   ].join(' ');
 }
 
-/// Asks, then deletes [line]; true when it did.
+/// Asks, naming what [line] costs as its row does ([money]), then deletes
+/// it; true when it did.
 Future<bool> deleteHours(
   BuildContext context,
   WidgetRef ref,
   HoursLine line,
-  String currency,
+  CompanyMoney money,
 ) async {
   final formats = ref.read(formatsProvider);
   final actions = ref.read(projectActionsProvider);
@@ -131,7 +142,7 @@ Future<bool> deleteHours(
       formats.date(entry.date),
       if (entry.task.isNotEmpty) entry.task,
       formats.hours(entry.hours),
-      if (line.cost case final cost?) formats.amount(cost, currency),
+      if (line.cost case final cost?) money.amount(cost),
     ].join(' · '),
   );
   if (confirmed) await actions.deleteHours(entry);
@@ -142,8 +153,11 @@ Future<bool> deleteHours(
 /// name them: "App" when it's all for one, else each with its part ("App
 /// €300 · Support €100"). A no-break space keeps an amount on its
 /// project's line. One that waits for its company's first project says so.
-String paymentProjects(Payment payment, CompanyStatus status, Formats formats) {
-  final code = status.company.currency.code;
+String paymentProjects(
+  Payment payment,
+  CompanyStatus status,
+  CompanyMoney money,
+) {
   final parts = [
     for (final part in payment.projects)
       if (status.project(part.projectId)?.project.name case final name?)
@@ -153,9 +167,8 @@ String paymentProjects(Payment payment, CompanyStatus status, Formats formats) {
   if (parts.isEmpty) return 'No project yet';
   if (parts.length == 1 && waiting == 0) return parts.single.$1;
   return [
-    for (final (name, amount) in parts)
-      '$name\u00A0${formats.amount(amount, code)}',
-    if (waiting > 0) '${formats.amount(waiting, code)} without a project yet',
+    for (final (name, amount) in parts) '$name\u00A0${money.amount(amount)}',
+    if (waiting > 0) '${money.amount(waiting)} without a project yet',
   ].join(' · ');
 }
 
@@ -167,14 +180,15 @@ Future<bool> deletePayment(
   CompanyStatus status,
 ) async {
   final formats = ref.read(formatsProvider);
+  final money = ref.read(companyMoneyProvider(status.company.currency));
   final actions = ref.read(projectActionsProvider);
   final confirmed = await confirmDelete(
     context,
     title: 'Delete this payment?',
     message: [
       formats.date(payment.date),
-      formats.amount(payment.amount, status.company.currency.code),
-      paymentProjects(payment, status, formats),
+      money.amount(payment.amount),
+      paymentProjects(payment, status, money),
     ].join(' · '),
   );
   if (confirmed) await actions.deletePayment(payment);

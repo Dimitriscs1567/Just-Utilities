@@ -8,9 +8,9 @@ import '../rent/rent_providers.dart';
 import 'exchange_rates_providers.dart';
 
 /// Whether a utility shows something in a currency it isn't in, so it
-/// needs today's ECB rates: Finances (an amount not in its totals'
-/// currency), Projects (a company not in its totals' currency) or Rent (a
-/// rent not in its totals' currency).
+/// needs today's ECB rates: Finances (an amount not in the currency on its
+/// chip), Projects (a company not in the one on its chip) or Rent (a rent
+/// not in the one on its chip).
 final ratesNeededProvider = Provider<bool>(
   (ref) =>
       ref.watch(financesNeedRatesProvider) ||

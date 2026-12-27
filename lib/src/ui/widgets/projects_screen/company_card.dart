@@ -3,6 +3,7 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../models/projects/projects_math.dart';
+import '../../../providers/projects/projects_providers.dart';
 import '../../../providers/shared/formats_providers.dart';
 import '../../theme/app_theme.dart';
 import '../shared/paid_bar.dart';
@@ -10,9 +11,9 @@ import '../shared/project_state.dart';
 import '../shared/projects_deletes.dart';
 import '../shared/row_menu.dart';
 
-/// A company on the overview, in its currency: what it owes, a paid bar,
-/// its projects that still owe (each with what's left, a ⋮ with Edit and
-/// Delete), and on one grey line the paid-off ones and how many are
+/// A company on the overview, in the chip's currency: what it owes, a paid
+/// bar, its projects that still owe (each with what's left, a ⋮ with Edit
+/// and Delete), and on one grey line the paid-off ones and how many are
 /// archived. It opens the company's page; a project opens the project's.
 class CompanyCard extends ConsumerWidget {
   const CompanyCard({required this.status, super.key});
@@ -25,7 +26,7 @@ class CompanyCard extends ConsumerWidget {
     final formats = ref.watch(formatsProvider);
     final finance = FinanceColors.of(context);
     final company = status.company;
-    final code = company.currency.code;
+    final money = ref.watch(companyMoneyProvider(company.currency));
     final path = '/projects/companies/${company.id}';
     final secondary = theme.textTheme.bodySmall?.copyWith(
       color: theme.colorScheme.onSurfaceVariant,
@@ -40,12 +41,9 @@ class CompanyCard extends ConsumerWidget {
     ];
     final archived = status.archived.length;
     final (owes, owesColor) = status.owed > 0
-        ? (
-            '${formats.amount(status.owed, code)} owed',
-            theme.colorScheme.tertiary,
-          )
+        ? ('${money.amount(status.owed)} owed', theme.colorScheme.tertiary)
         : status.ahead > 0
-        ? ('${formats.amount(status.ahead, code)} paid ahead', finance.gain)
+        ? ('${money.amount(status.ahead)} paid ahead', finance.gain)
         : status.price > 0
         ? ('Paid in full', finance.gain)
         : ('', null);
@@ -92,11 +90,11 @@ class CompanyCard extends ConsumerWidget {
                   padding: const EdgeInsets.only(top: 4, bottom: 4),
                   child: Text(
                     [
-                      '${formats.amount(status.paidOfPrice, code)} of '
-                          '${formats.amount(status.price, code)} paid',
+                      '${money.amount(status.paidOfPrice)} of '
+                          '${money.amount(status.price)} paid',
                       // Without anything owed, it's said above.
                       if (status.owed > 0 && status.ahead > 0)
-                        '${formats.amount(status.ahead, code)} paid ahead',
+                        '${money.amount(status.ahead)} paid ahead',
                     ].join(' · '),
                     style: secondary,
                   ),
@@ -146,13 +144,13 @@ class _ProjectLine extends ConsumerWidget {
     final theme = Theme.of(context);
     final formats = ref.watch(formatsProvider);
     final project = status.project;
-    final code = company.company.currency.code;
+    final money = ref.watch(companyMoneyProvider(company.company.currency));
     final path =
         '/projects/companies/${project.companyId}/projects/${project.id}';
     final secondary = theme.textTheme.bodySmall?.copyWith(
       color: theme.colorScheme.onSurfaceVariant,
     );
-    final (state, color) = projectState(context, formats, status, code);
+    final (state, color) = projectState(context, status, money);
     return InkWell(
       onTap: () => context.go(path),
       child: Padding(
@@ -167,9 +165,8 @@ class _ProjectLine extends ConsumerWidget {
                   Text(
                     project.hourly
                         ? '${formats.hours(status.hours)} · '
-                              '${formats.amount(status.price, code)}'
-                        : 'Fixed price · '
-                              '${formats.amount(status.price, code)}',
+                              '${money.amount(status.price)}'
+                        : 'Fixed price · ${money.amount(status.price)}',
                     style: secondary,
                   ),
                 ],

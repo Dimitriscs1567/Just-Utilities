@@ -10,9 +10,9 @@ import '../../models/shared/local_date.dart';
 import '../../services/database/app_database.dart';
 
 /// The user's Projects data: companies, their projects, the hours logged on
-/// them, the companies' payments, each screen's charts and the currency of
-/// the totals. Every record is read and written through its model's
-/// `fromJson` / `toJson`.
+/// them, the companies' payments, each screen's charts and the currency
+/// picked to show amounts in. Every record is read and written through its
+/// model's `fromJson` / `toJson`.
 class ProjectsRepository {
   ProjectsRepository(this._db);
 
@@ -245,7 +245,7 @@ class ProjectsRepository {
       ?ProjectsScope.fromKey(r.key): ProjectsChart.listFromJson(r.value),
   };
 
-  /// The currency the user picked for the totals; null until they pick one.
+  /// The currency the user picked on the chip; null until they pick one.
   Stream<ProjectsSettings?> watchSettings() => _db
       .watchRecord(_settings, _settingsKey)
       .map((json) => json == null ? null : ProjectsSettings.fromJson(json));

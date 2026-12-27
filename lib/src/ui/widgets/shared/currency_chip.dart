@@ -4,19 +4,24 @@ import 'package:material_ui/material_ui.dart';
 import '../../../models/shared/finance_currency.dart';
 import '../../../providers/shared/formats_providers.dart';
 
-/// The app bar's "SEK ▾": the currency a utility's totals and charts are
-/// in ([current]). Everything keeps the currency it was typed in; the other
-/// one is converted at an ECB rate (today's, or for a car's cost the rate
-/// of its purchase date, saved with it).
+/// The app bar's "SEK ▾": the currency a utility [shows] its totals and
+/// charts, or all its amounts, in ([current]). Everything is saved in the
+/// currency it was typed in; the other one is converted at an ECB rate
+/// (today's, or for a car's cost the rate of its purchase date, saved with
+/// it).
 class CurrencyChip extends ConsumerWidget {
   const CurrencyChip({
     required this.current,
     required this.onSelected,
+    this.shows = 'totals',
     super.key,
   });
 
   final FinanceCurrency current;
   final ValueChanged<FinanceCurrency> onSelected;
+
+  /// What it's the currency of: "Show totals in".
+  final String shows;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -24,14 +29,14 @@ class CurrencyChip extends ConsumerWidget {
     final scheme = theme.colorScheme;
     final formats = ref.watch(formatsProvider);
     return PopupMenuButton<FinanceCurrency>(
-      tooltip: 'Currency of the totals',
+      tooltip: 'Currency of the $shows',
       initialValue: current,
       onSelected: onSelected,
       itemBuilder: (context) => [
         PopupMenuItem<FinanceCurrency>(
           enabled: false,
           height: 32,
-          child: Text('Show totals in', style: theme.textTheme.bodySmall),
+          child: Text('Show $shows in', style: theme.textTheme.bodySmall),
         ),
         for (final currency in FinanceCurrency.values)
           PopupMenuItem(

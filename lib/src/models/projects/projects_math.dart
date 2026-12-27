@@ -439,9 +439,9 @@ class PaymentPart {
 }
 
 /// What a chart's scope covers, as dated amounts: one project, one company,
-/// or every company in the totals' currency.
+/// or every company in the picked currency.
 class ProjectsSeries {
-  /// One company's work, its money × [factor] (into the totals' currency).
+  /// One company's work, its money × [factor] (into the picked currency).
   factory ProjectsSeries.ofCompany(CompanyWork work, {double factor = 1}) {
     final hours = <DatedAmount>[];
     final earned = <DatedAmount>[];
@@ -466,17 +466,21 @@ class ProjectsSeries {
   }
 
   /// One project of [work]: what it earned, and its parts of the company's
-  /// payments.
-  factory ProjectsSeries.ofProject(CompanyWork work, Project project) {
+  /// payments, × [factor] (into the picked currency).
+  factory ProjectsSeries.ofProject(
+    CompanyWork work,
+    Project project, {
+    double factor = 1,
+  }) {
     final entries = work.entriesOf(project);
     final hours = [for (final entry in entries) (entry.date, entry.hours)];
     return ProjectsSeries(
       hours: hours,
-      earned: _earnedOf(project, entries, 1),
+      earned: _earnedOf(project, entries, factor),
       paid: [
         for (final payment in work.payments)
           if (payment.partOf(project.id!) case final part when part > 0)
-            (payment.date, part),
+            (payment.date, part * factor),
       ],
       projectHours: [(project, hours)],
     );
@@ -584,7 +588,7 @@ List<(Project, double)> hoursByProject(ProjectsSeries series, LocalDate? from) {
   return shares..sort((a, b) => b.$2.compareTo(a.$2));
 }
 
-/// The overview's totals, in the totals' currency.
+/// The overview's totals, in the picked currency.
 class ProjectsTotals {
   const ProjectsTotals({
     required this.earned,
@@ -615,7 +619,7 @@ class ProjectsTotals {
 }
 
 /// Projects' companies with their status today, and everything the
-/// overview shows in the totals' [currency].
+/// overview shows in the picked [currency].
 class ProjectsFigures {
   ProjectsFigures({
     required this.currency,
@@ -633,7 +637,7 @@ class ProjectsFigures {
            ),
        };
 
-  /// The totals' currency.
+  /// The currency picked on the chip.
   final FinanceCurrency currency;
   final LocalDate today;
 

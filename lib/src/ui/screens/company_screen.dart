@@ -5,15 +5,17 @@ import 'package:material_ui/material_ui.dart';
 import '../../models/projects/projects_chart.dart';
 import '../../models/projects/projects_math.dart';
 import '../../providers/projects/projects_providers.dart';
-import '../../providers/shared/formats_providers.dart';
 import '../widgets/company_screen/payments_list.dart';
 import '../widgets/company_screen/project_row.dart';
 import '../widgets/shared/centered_list_view.dart';
 import '../widgets/shared/empty_state.dart';
 import '../widgets/shared/hours_list.dart';
+import '../widgets/shared/name_title.dart';
 import '../widgets/shared/paid_bar.dart';
 import '../widgets/shared/projects_charts_section.dart';
+import '../widgets/shared/projects_currency_chip.dart';
 import '../widgets/shared/projects_deletes.dart';
+import '../widgets/shared/rates_note.dart';
 
 /// A company page's tabs.
 enum CompanyTab {
@@ -31,7 +33,8 @@ enum _CompanyAction { edit, delete }
 /// One company: its Projects tab (what it owes, its open projects in start
 /// order or its archived ones, its charts), its Hours tab (every line of
 /// hours by month) and its Payments tab (its payments by month), each with
-/// its own button: hours and payments need an open project.
+/// its own button: hours and payments need an open project. Its money is in
+/// the chip's currency.
 class CompanyScreen extends ConsumerStatefulWidget {
   const CompanyScreen({
     required this.companyId,
@@ -103,8 +106,9 @@ class _CompanyScreenState extends ConsumerState<CompanyScreen>
     final hasOpen = status.open.isNotEmpty;
     return Scaffold(
       appBar: AppBar(
-        title: Text(company.name),
+        title: NameTitle(company.name),
         actions: [
+          const ProjectsCurrencyChip(),
           PopupMenuButton<_CompanyAction>(
             tooltip: 'Company options',
             onSelected: (action) => switch (action) {
@@ -188,9 +192,8 @@ class _ProjectsTabState extends ConsumerState<_ProjectsTab> {
   Widget build(BuildContext context) {
     final status = widget.status;
     final theme = Theme.of(context);
-    final formats = ref.watch(formatsProvider);
     final company = status.company;
-    final code = company.currency.code;
+    final money = ref.watch(companyMoneyProvider(company.currency));
     final scope = ProjectsScope.company(company.id!);
     final charts = ref.watch(projectsChartsProvider(scope)).value;
     final secondary = theme.textTheme.bodyMedium?.copyWith(
@@ -202,15 +205,16 @@ class _ProjectsTabState extends ConsumerState<_ProjectsTab> {
     return CenteredListView(
       bottomPadding: 96,
       children: [
+        RatesNote(needed: money.needsRate, missing: money.waiting),
         Card(
           child: Padding(
             padding: const EdgeInsets.all(16),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Text('Still owed · $code', style: secondary),
+                Text('Still owed', style: secondary),
                 Text(
-                  formats.amount(status.owed, code),
+                  money.amount(status.owed),
                   style: theme.textTheme.headlineSmall,
                 ),
                 const SizedBox(height: 6),
@@ -221,10 +225,10 @@ class _ProjectsTabState extends ConsumerState<_ProjectsTab> {
                 const SizedBox(height: 4),
                 Text(
                   [
-                    '${formats.amount(status.paidOfPrice, code)} of '
-                        '${formats.amount(status.price, code)} paid',
+                    '${money.amount(status.paidOfPrice)} of '
+                        '${money.amount(status.price)} paid',
                     if (status.ahead > 0)
-                      '${formats.amount(status.ahead, code)} paid ahead',
+                      '${money.amount(status.ahead)} paid ahead',
                   ].join(' · '),
                   style: secondary,
                 ),
@@ -318,7 +322,7 @@ class _ProjectsTabState extends ConsumerState<_ProjectsTab> {
             alignment: AlignmentDirectional.centerStart,
             child: AddProjectsChartButton(scope: scope),
           ),
-        ProjectsChartsSection(scope: scope, currency: code),
+        ProjectsChartsSection(scope: scope, currency: money.shown.code),
       ],
     );
   }
@@ -342,31 +346,32 @@ class _HoursTab extends ConsumerWidget {
             : "Log the hours you work on ${company.name}'s projects.",
       );
     }
-    final code = company.currency.code;
+    final money = ref.watch(companyMoneyProvider(company.currency));
     return CenteredListView(
       bottomPadding: 96,
       children: [
+        RatesNote(needed: money.needsRate, missing: money.waiting),
         HoursList(
           lines: lines,
-          currency: code,
+          money: money,
           showProject: true,
           onEdit: (line) => context.go(
             '/projects/companies/${company.id}/hours/${line.entry.id}',
           ),
-          onDelete: (line) => deleteHours(context, ref, line, code),
+          onDelete: (line) => deleteHours(context, ref, line, money),
         ),
       ],
     );
   }
 }
 
-class _PaymentsTab extends StatelessWidget {
+class _PaymentsTab extends ConsumerWidget {
   const _PaymentsTab({required this.status});
 
   final CompanyStatus status;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final company = status.company;
     if (status.payments.isEmpty) {
       return EmptyState(
@@ -379,9 +384,13 @@ class _PaymentsTab extends StatelessWidget {
                   'projects first, or to the ones you choose.',
       );
     }
+    final money = ref.watch(companyMoneyProvider(company.currency));
     return CenteredListView(
       bottomPadding: 96,
-      children: [PaymentsList(status: status)],
+      children: [
+        RatesNote(needed: money.needsRate, missing: money.waiting),
+        PaymentsList(status: status),
+      ],
     );
   }
 }

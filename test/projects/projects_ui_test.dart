@@ -1,10 +1,12 @@
 import 'dart:convert';
 
+import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:just_utilities/src/models/projects/payment.dart';
 import 'package:just_utilities/src/models/projects/projects_chart.dart';
+import 'package:just_utilities/src/models/shared/finance_currency.dart';
 import 'package:just_utilities/src/models/shared/local_date.dart';
 import 'package:just_utilities/src/repositories/projects/projects_repository.dart';
 import 'package:just_utilities/src/services/database/app_database.dart';
@@ -15,36 +17,42 @@ import '../support/projects_seed.dart';
 import '../support/test_app.dart';
 
 /// The ECB's answer: 11 kronor a euro.
-final fx = MockClient(
-  (request) async => http.Response(
-    jsonEncode({
-      'amount': 1.0,
-      'base': 'EUR',
-      'date': '2026-11-27',
-      'rates': {'SEK': 11.0, 'USD': 1.05},
-    }),
-    200,
-  ),
-);
+final ecbAnswer = jsonEncode({
+  'amount': 1.0,
+  'base': 'EUR',
+  'date': '2026-11-27',
+  'rates': {'SEK': 11.0, 'USD': 1.05},
+});
+
+final fx = MockClient((request) async => http.Response(ecbAnswer, 200));
 
 Future<void> tapAndSettle(WidgetTester tester, Finder finder) async {
   await tester.tap(finder);
   await tester.pumpAndSettle();
 }
 
-/// Projects on home and open at [location], with [seed] stored.
+/// Projects on home and open at [location], with [seed] stored and the
+/// ECB answering as [rates] does ([fx] by default).
 Future<TestApp> openProjects(
   WidgetTester tester, {
   Future<void> Function(AppDatabase db)? seed,
   String location = '/projects',
+  http.Client? rates,
 }) => pumpApp(
   tester,
   home: const ['projects'],
   seed: seed,
-  fx: fx,
+  fx: rates ?? fx,
   location: location,
   tall: true,
 );
+
+/// Picks [currency] on the app bar's chip.
+Future<void> pickCurrency(WidgetTester tester, String currency) async {
+  await tapAndSettle(tester, find.byTooltip('Currency of the amounts'));
+  expect(find.text('Show amounts in'), findsOneWidget);
+  await tapAndSettle(tester, find.textContaining('$currency ('));
+}
 
 Finder rich(String text) => find.textContaining(text, findRichText: true);
 
@@ -156,7 +164,7 @@ void main() {
     expect(find.text('€100'), findsNWidgets(2));
 
     await tapAndSettle(tester, tab('Projects'));
-    expect(find.text('Still owed · EUR'), findsOneWidget);
+    expect(find.text('Still owed'), findsOneWidget);
     expect(find.text('€25'), findsOneWidget);
     expect(find.text('€100 of €125 paid'), findsOneWidget);
     expect(find.text('€25 left'), findsOneWidget);
@@ -169,9 +177,8 @@ void main() {
     expect(data.payments.single.waiting, 0);
   });
 
-  testWidgets("the overview adds up every company in the chip's currency", (
-    tester,
-  ) async {
+  testWidgets("the overview is in the chip's currency: the totals and every "
+      'company', (tester) async {
     await openProjects(tester, seed: seedProjects());
 
     expect(find.text('Still owed'), findsOneWidget);
@@ -188,14 +195,243 @@ void main() {
     expect(find.text('€370 left'), findsOneWidget);
     expect(find.text('€140 left'), findsOneWidget);
     expect(find.text('Paid in full: Website'), findsOneWidget);
+    // Nordic AB is in kronor: 2,000 of 3,000 owed.
+    expect(find.text('€182 owed'), findsOneWidget);
+    expect(find.text('€91 of €273 paid'), findsOneWidget);
+    expect(find.text('6 h · €273'), findsOneWidget);
+    expect(find.text('€182 left'), findsOneWidget);
+    expect(rich('kr'), findsOneWidget); // The rate.
+
+    await pickCurrency(tester, 'SEK');
+    expect(find.text('kr7,610'), findsOneWidget);
+    expect(find.text('kr5,610 owed'), findsOneWidget);
+    expect(find.text('kr49,500 of kr55,110 paid'), findsOneWidget);
+    expect(find.text('14.5 h · kr9,570'), findsOneWidget);
+    expect(find.text('kr4,070 left'), findsOneWidget);
     expect(find.text('kr2,000 owed'), findsOneWidget);
     expect(find.text('6 h · kr3,000'), findsOneWidget);
+    expect(rich('€'), findsOneWidget);
 
-    await tapAndSettle(tester, find.text('EUR'));
-    await tapAndSettle(tester, find.text('SEK (kr)'));
-    expect(find.text('kr7,610'), findsOneWidget);
-    // A company keeps its own currency.
+    // So is a delete's question.
+    await tapAndSettle(tester, projectMenu('App'));
+    await tapAndSettle(tester, find.text('Delete'));
+    expect(
+      find.text(
+        'This deletes its 4 lines of hours and its kr5,500 of the payment of '
+        "15 Aug 2026, which becomes kr11,000. It can't be undone.",
+      ),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets("a company's page is all in the currency picked on its chip", (
+    tester,
+  ) async {
+    await openProjects(
+      tester,
+      seed: seedProjects(
+        nordic: false,
+        charts: {
+          const ProjectsScope.company(1): [ProjectsChartKind.perYear],
+        },
+      ),
+      location: '/projects/companies/1',
+    );
+    expect(find.text('€510'), findsOneWidget);
+    // Nothing to convert, so no rate is asked for.
+    expect(rich('Converted at'), findsNothing);
+
+    await pickCurrency(tester, 'SEK');
+    const rate = 'Converted at the ECB rate of 27 Nov 2026: 1 € = 11 kr.';
+    expect(find.text(rate), findsOneWidget);
+    expect(find.text('kr5,610'), findsOneWidget);
+    expect(find.text('kr49,500 of kr55,110 paid'), findsOneWidget);
+    expect(
+      find.text('From 10 Jan 2026 · fixed price kr44,000'),
+      findsOneWidget,
+    );
+    expect(find.text('From 1 Feb 2026 · 14.5 h · kr9,570'), findsOneWidget);
+    expect(find.text('kr4,070 left'), findsOneWidget);
+    // Its charts too.
+    expect(find.text('2026 so far'), findsOneWidget);
+    expect(find.text('kr55,110'), findsOneWidget);
+    expect(rich('paid kr49,500'), findsOneWidget);
+    // Only the rate is in euros.
+    expect(rich('€'), findsOneWidget);
+
+    await tapAndSettle(tester, tab('Hours'));
+    expect(find.text(rate), findsOneWidget);
+    expect(find.text('1.5 h · kr660'), findsOneWidget);
+    expect(find.text('kr660'), findsOneWidget);
+    expect(rich('€'), findsOneWidget);
+    await tapAndSettle(tester, find.byTooltip('Hours options').first);
+    await tapAndSettle(tester, find.text('Delete'));
+    expect(find.text('20 Nov 2026 · Backups · 1.5 h · kr660'), findsOneWidget);
+    await tapAndSettle(tester, find.text('Cancel'));
+
+    await tapAndSettle(tester, tab('Payments'));
+    expect(find.text(rate), findsOneWidget);
+    expect(find.text('kr33,000'), findsNWidgets(2));
+    expect(
+      find.text('Website\u00A0kr11,000 · App\u00A0kr5,500'),
+      findsOneWidget,
+    );
+    expect(rich('€'), findsOneWidget);
+    await tapAndSettle(tester, find.byTooltip('Payment options').first);
+    await tapAndSettle(tester, find.text('Delete'));
+    expect(
+      find.text(
+        '15 Aug 2026 · kr16,500 · Website\u00A0kr11,000 · App\u00A0kr5,500',
+      ),
+      findsOneWidget,
+    );
+    await tapAndSettle(tester, find.text('Cancel'));
+
+    // Archiving names the payment it shares the same way.
+    await tapAndSettle(tester, tab('Projects'));
+    await tapAndSettle(tester, projectMenu('Website'));
+    await tapAndSettle(tester, find.text('Archive'));
+    expect(rich('That includes the kr16,500 payment'), findsOneWidget);
+    await tapAndSettle(tester, find.text('Archive'));
+    await tapAndSettle(tester, find.text('Archived · 1'));
+    expect(find.text('kr44,000 · archived 28 Nov 2026'), findsOneWidget);
+  });
+
+  testWidgets("a project's page is in it too, the forms in the company's own", (
+    tester,
+  ) async {
+    final app = await openProjects(
+      tester,
+      seed: seedProjects(
+        charts: {
+          const ProjectsScope.project(2): [ProjectsChartKind.perYear],
+        },
+      ),
+      location: '/projects/companies/1/projects/2',
+    );
+
+    await pickCurrency(tester, 'SEK');
+    expect(find.text('Acme · kr660/h · from 1 Feb 2026'), findsOneWidget);
+    // Its price, on the card and in the chart.
+    expect(find.text('kr9,570'), findsNWidgets(2));
+    expect(rich('14.5 h · kr5,500 paid · kr4,070 left'), findsOneWidget);
+    expect(find.text('2.5 h · kr1,650'), findsOneWidget);
+    expect(find.text('kr1,650'), findsOneWidget);
+    expect(rich('€'), findsOneWidget); // The rate.
+
+    // What's typed is in the company's currency.
+    await tapAndSettle(tester, find.text('Log hours'));
+    expect(find.text('Acme · €60/h'), findsOneWidget);
+    await tester.enterText(find.byType(TextFormField).first, '2');
+    await tester.pump();
+    expect(find.text('2 h × €60/h = €120'), findsOneWidget);
+    await tester.enterText(find.byType(TextFormField).at(1), 'Icons');
+    await tester.pump();
+    await tapAndSettle(tester, find.text('Save'));
+    expect(find.text('2 h · kr1,320'), findsOneWidget);
+
+    // Back on its company's page, and on the overview: the same currency.
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    expect(find.text('SEK'), findsOneWidget);
+    expect(find.text('kr6,930'), findsOneWidget);
+    await tapAndSettle(tester, tab('Payments'));
+    await tapAndSettle(tester, find.text('Add payment'));
+    expect(find.text('Amount (€)'), findsOneWidget);
+    expect(choiceText(tester, 'App'), '€490 left');
+    await tester.enterText(find.byType(TextFormField), '100');
+    await tester.pumpAndSettle();
+    await tapAndSettle(tester, find.text('Save'));
+    expect(find.text('28 Nov 2026'), findsOneWidget);
+    expect(find.text('kr1,100'), findsNWidgets(2));
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    expect(find.text('SEK'), findsOneWidget);
+    expect(find.text('kr5,830 owed'), findsOneWidget);
+
+    // Saved as typed.
+    final data = await tester.runAsync(
+      () => ProjectsRepository(app.database).data(),
+    );
+    expect(data!.payments.map((payment) => payment.amount), contains(100));
+    expect(data.settings?.currency, FinanceCurrency.sek);
+  });
+
+  testWidgets('a name that does not fit next to the chip takes two smaller '
+      'lines, not cut', (tester) async {
+    // A phone's width; the test font's letters are as wide as they're high.
+    tester.view.physicalSize = const Size(400, 860);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    const long = 'Portal and shop';
+    await pumpApp(
+      tester,
+      home: const ['projects'],
+      seed: (db) async {
+        final repository = ProjectsRepository(db);
+        final acme = (await repository.saveCompany(company('Acme'))).id!;
+        await repository.saveProject(hourly(acme, long, '2026-02-01', 60));
+      },
+      location: '/projects/companies/1',
+    );
+    Finder title(String name) =>
+        find.descendant(of: find.byType(AppBar), matching: find.text(name));
+    double size(String name) =>
+        tester.renderObject<RenderParagraph>(title(name)).text.style!.fontSize!;
+    expect(size('Acme'), 22);
+
+    await tapAndSettle(tester, find.text(long));
+    expect(size(long), 16);
+    final paragraph = tester.renderObject<RenderParagraph>(title(long));
+    expect(paragraph.didExceedMaxLines, isFalse);
+    expect(paragraph.size.height, greaterThan(32));
+    expect(tester.getSize(find.byType(AppBar)).height, 56);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('while the ECB rate is missing, the amounts are as typed', (
+    tester,
+  ) async {
+    var down = true;
+    await openProjects(
+      tester,
+      seed: seedProjects(
+        currency: FinanceCurrency.sek,
+        charts: {
+          const ProjectsScope.company(1): [ProjectsChartKind.perYear],
+        },
+      ),
+      rates: MockClient(
+        (request) async =>
+            down ? http.Response('', 500) : http.Response(ecbAnswer, 200),
+      ),
+    );
+
+    expect(rich("Couldn't fetch today's ECB rate"), findsOneWidget);
+    expect(find.text('Still owed'), findsNothing);
     expect(find.text('€510 owed'), findsOneWidget);
+    expect(find.text('kr2,000 owed'), findsOneWidget);
+
+    await tapAndSettle(tester, find.text('Acme'));
+    expect(rich("Couldn't fetch today's ECB rate"), findsOneWidget);
+    expect(find.text('SEK'), findsOneWidget);
+    expect(find.text('€510'), findsOneWidget);
+    expect(find.text('€370 left'), findsOneWidget);
+    // Its charts are in what its amounts are in.
+    expect(find.text('€5,010'), findsOneWidget);
+    await tapAndSettle(tester, find.text('App'));
+    expect(rich("Couldn't fetch today's ECB rate"), findsOneWidget);
+    expect(find.text('Acme · €60/h · from 1 Feb 2026'), findsOneWidget);
+
+    // Once it's here, everything changes.
+    down = false;
+    await tapAndSettle(tester, find.text('Try again'));
+    expect(rich("Couldn't fetch"), findsNothing);
+    expect(find.text('Acme · kr660/h · from 1 Feb 2026'), findsOneWidget);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    expect(find.text('kr5,610'), findsOneWidget);
+    expect(find.text('kr55,110'), findsOneWidget);
   });
 
   testWidgets("a company's tabs: projects in start order, hours and payments "
@@ -599,7 +835,7 @@ void main() {
   ) async {
     await openProjects(
       tester,
-      seed: seedProjects(),
+      seed: seedProjects(currency: FinanceCurrency.sek),
       location: '/projects/companies/1/projects/2/edit',
     );
 

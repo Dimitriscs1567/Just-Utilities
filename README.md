@@ -87,8 +87,14 @@ The work you do for other companies: each **company**, its **projects**,
 the **hours** you work on them and the **payments** the company makes.
 
 - A company has one currency, **EUR or SEK**: its projects' rates and
-  prices and its payments are all in it (changing it relabels them;
-  nothing is converted).
+  prices and its payments are all typed and saved in it (changing it in
+  Edit company relabels them; nothing is converted).
+- The **chip in the app bar** ("EUR ▾"), on the overview and on every
+  company's and project's page, picks the currency Projects **shows** all
+  its amounts in: totals, companies, projects, hours, payments and charts.
+  What's in the other currency is converted at today's ECB rate, in whole
+  kronor or euros (as typed until the rate is there). The forms stay in
+  the company's currency.
 - A project is billed **by the hour** (its price is its hours × its rate)
   or at a **fixed price** (its hours are still logged, without changing
   the price). It has a **start date**.
@@ -108,11 +114,10 @@ the **hours** you work on them and the **payments** the company makes.
   hours can be added. The day it was archived is kept; **Unarchive** opens
   it again.
 - The **overview** has the totals (still owed; earned and paid; this
-  month's hours and money) in one currency picked on the chip in the app
-  bar, the other converted at today's ECB rate; then a card per company
-  with what it owes and its projects that still owe (the paid-off ones and
-  how many are archived on one grey line). **Log hours** starts on the open
-  project of your latest hours.
+  month's hours and money), then a card per company with what it owes and
+  its projects that still owe (the paid-off ones and how many are archived
+  on one grey line). **Log hours** starts on the open project of your
+  latest hours.
 - A **company's page** has three tabs: **Projects** (what it owes, its
   open projects in start order with a paid bar, or the archived ones with a
   switch above the list, and its charts), **Hours** (every line of hours by
@@ -218,7 +223,7 @@ Settings → Backup has two rows:
   (`just_utilities_backup_<date>.json`): Stocks' stocks, purchases, charts
   and projections, Finances' balances, salaries, charts and currency of
   the totals, Projects' companies, projects, hours, payments, charts and
-  currency of the totals, Rent's rents, rent changes, payments (with
+  picked currency, Rent's rents, rent changes, payments (with
   their conversions), charts and currency of the totals, and Cars' cars
   (with their costs' conversions), months of km, sets of tyres, fittings,
   charts and currency of the totals. The file holds
@@ -241,9 +246,9 @@ Settings → Backup has two rows:
   payments and changes when the rent is in another currency here than in
   the backup, a car's month of km or fitting when the car has another for
   that month or day here, or it's from before the car was bought (as the
-  car is here). The backup's currency of the totals is taken only when this
-  device hasn't picked one. A utility the import adds something to is put
-  on home.
+  car is here). The currency picked on a chip is taken from the backup only
+  when this device hasn't picked one. A utility the import adds something
+  to is put on home.
 
 The database and backup files share one format, and its version: now 5
 (2 added the home list, and a database from before it puts on home every
@@ -363,9 +368,9 @@ lib/src/services/migrations/     the format changes, run on the database
                                  and on backups alike
 lib/src/services/backup/         backup files: reading, writing, sharing
 lib/src/services/prices/         Yahoo Finance and the ECB rates (Stocks'
-                                 overall, Finances', Projects' and Rent's
-                                 totals, a Rent payment's date and a car's
-                                 purchase date)
+                                 overall, Finances' and Projects' amounts,
+                                 Rent's totals, a Rent payment's date and a
+                                 car's purchase date)
 lib/src/services/routing/        go_router routes
 lib/src/ui/screens/              every screen
 lib/src/ui/widgets/shared/       widgets used by more than one screen

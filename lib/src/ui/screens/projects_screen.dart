@@ -3,17 +3,16 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../models/projects/projects_chart.dart';
-import '../../providers/projects/project_actions.dart';
 import '../../providers/projects/projects_providers.dart';
 import '../widgets/projects_screen/company_card.dart';
 import '../widgets/projects_screen/projects_totals_card.dart';
 import '../widgets/shared/centered_list_view.dart';
-import '../widgets/shared/currency_chip.dart';
 import '../widgets/shared/empty_state.dart';
 import '../widgets/shared/projects_charts_section.dart';
+import '../widgets/shared/projects_currency_chip.dart';
 import '../widgets/shared/rates_note.dart';
 
-/// Projects' overview: the totals in the chip's currency, a card per
+/// Projects' overview, in the chip's currency: the totals, a card per
 /// company with its projects, "Add company", the charts, and "Log hours".
 class ProjectsScreen extends ConsumerWidget {
   const ProjectsScreen({super.key});
@@ -30,12 +29,7 @@ class ProjectsScreen extends ConsumerWidget {
     return Scaffold(
       appBar: AppBar(
         title: const Text('Projects'),
-        actions: [
-          CurrencyChip(
-            current: currency,
-            onSelected: ref.read(projectActionsProvider).setCurrency,
-          ),
-        ],
+        actions: const [ProjectsCurrencyChip()],
       ),
       floatingActionButton: hasOpen
           ? FloatingActionButton.extended(

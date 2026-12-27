@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../models/projects/payment.dart';
 import '../../../models/projects/projects_math.dart';
 import '../../../models/shared/year_month.dart';
+import '../../../providers/projects/projects_providers.dart';
 import '../../../providers/shared/formats_providers.dart';
 import '../../../utils/formatting.dart';
 import '../shared/projects_deletes.dart';
@@ -25,7 +26,7 @@ class PaymentsList extends ConsumerWidget {
     final theme = Theme.of(context);
     final formats = ref.watch(formatsProvider);
     final company = status.company;
-    final code = company.currency.code;
+    final money = ref.watch(companyMoneyProvider(company.currency));
     final secondary = theme.textTheme.bodySmall?.copyWith(
       color: theme.colorScheme.onSurfaceVariant,
     );
@@ -58,9 +59,8 @@ class PaymentsList extends ConsumerWidget {
                         ),
                       ),
                       Text(
-                        formats.amount(
-                          payments.fold(0.0, (sum, p) => sum + p.amount),
-                          code,
+                        money.amount(
+                          payments.fold(0, (sum, p) => sum + p.amount),
                         ),
                         style: secondary,
                       ),
@@ -88,7 +88,7 @@ class PaymentsList extends ConsumerWidget {
                                 style: theme.textTheme.bodyLarge,
                               ),
                               Text(
-                                paymentProjects(payment, status, formats),
+                                paymentProjects(payment, status, money),
                                 style: secondary,
                               ),
                             ],
@@ -96,7 +96,7 @@ class PaymentsList extends ConsumerWidget {
                         ),
                         const SizedBox(width: 8),
                         Text(
-                          formats.amount(payment.amount, code),
+                          money.amount(payment.amount),
                           style: theme.textTheme.bodyLarge,
                         ),
                         switch (status.archivedOf(payment)) {

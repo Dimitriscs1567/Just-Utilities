@@ -651,6 +651,25 @@ void main() {
     expect(series.earned.first, (d('2026-02-03'), 300.0));
   });
 
+  test('a series in another currency: its money converted, its hours as '
+      'they are', () {
+    final ofProject = ProjectsSeries.ofProject(acmeWork(), app, factor: 11);
+    expect(ofProject.paid, [(d('2026-08-15'), 5500.0)]);
+    expect(ofProject.earned.first, (d('2026-02-03'), 3300.0));
+    expect(ofProject.hours.first, (d('2026-02-03'), 5.0));
+
+    final ofCompany = ProjectsSeries.ofCompany(acmeWork(), factor: 11);
+    expect(ofCompany.earned.where((e) => e.$1 == d('2026-01-10')).single, (
+      d('2026-01-10'),
+      44000.0,
+    ));
+    expect(ofCompany.paid, [
+      (d('2026-03-01'), 33000.0),
+      (d('2026-08-15'), 16500.0),
+    ]);
+    expect(ofCompany.hours, ProjectsSeries.ofCompany(acmeWork()).hours);
+  });
+
   test("a company's series: fixed prices on their start date", () {
     final series = ProjectsSeries.ofCompany(acmeWork());
     expect(series.earned.where((e) => e.$1 == d('2026-01-10')).single.$2, 4000);

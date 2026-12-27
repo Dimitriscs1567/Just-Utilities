@@ -9,15 +9,19 @@ import '../../providers/shared/formats_providers.dart';
 import '../widgets/shared/centered_list_view.dart';
 import '../widgets/shared/empty_state.dart';
 import '../widgets/shared/hours_list.dart';
+import '../widgets/shared/name_title.dart';
 import '../widgets/shared/paid_bar.dart';
 import '../widgets/shared/project_menu.dart';
 import '../widgets/shared/project_state.dart';
 import '../widgets/shared/projects_charts_section.dart';
+import '../widgets/shared/projects_currency_chip.dart';
 import '../widgets/shared/projects_deletes.dart';
+import '../widgets/shared/rates_note.dart';
 
 /// One project: its company, rate (or fixed price) and start date, what it
-/// costs and how much of that is paid, its charts, and its hours by month.
-/// While it's archived its hours are locked and no more can be logged.
+/// costs and how much of that is paid, its charts, and its hours by month,
+/// its money in the chip's currency. While it's archived its hours are
+/// locked and no more can be logged.
 class ProjectScreen extends ConsumerStatefulWidget {
   const ProjectScreen({required this.projectId, super.key});
 
@@ -67,13 +71,16 @@ class _ProjectScreenState extends ConsumerState<ProjectScreen> {
     final path =
         '/projects/companies/${company.company.id}/projects/'
         '${project.id}';
-    final code = company.company.currency.code;
+    final money = ref.watch(companyMoneyProvider(company.company.currency));
     final scope = ProjectsScope.project(project.id!);
     final charts = ref.watch(projectsChartsProvider(scope)).value;
     return Scaffold(
       appBar: AppBar(
-        title: Text(project.name),
-        actions: [ProjectMenu(status: status, company: company, onPage: true)],
+        title: NameTitle(project.name),
+        actions: [
+          const ProjectsCurrencyChip(),
+          ProjectMenu(status: status, company: company, onPage: true),
+        ],
       ),
       floatingActionButton: project.isArchived
           ? null
@@ -86,6 +93,7 @@ class _ProjectScreenState extends ConsumerState<ProjectScreen> {
         child: CenteredListView(
           bottomPadding: 96,
           children: [
+            RatesNote(needed: money.needsRate, missing: money.waiting),
             _Header(status: status, company: company),
             const SizedBox(height: 16),
             if (charts != null && charts.isEmpty)
@@ -93,7 +101,7 @@ class _ProjectScreenState extends ConsumerState<ProjectScreen> {
                 alignment: AlignmentDirectional.centerStart,
                 child: AddProjectsChartButton(scope: scope),
               ),
-            ProjectsChartsSection(scope: scope, currency: code),
+            ProjectsChartsSection(scope: scope, currency: money.shown.code),
             const SizedBox(height: 16),
             Padding(
               padding: const EdgeInsets.only(bottom: 8),
@@ -117,9 +125,9 @@ class _ProjectScreenState extends ConsumerState<ProjectScreen> {
             else
               HoursList(
                 lines: hoursLines([status]),
-                currency: code,
+                money: money,
                 onEdit: (line) => context.go('$path/hours/${line.entry.id}'),
-                onDelete: (line) => deleteHours(context, ref, line, code),
+                onDelete: (line) => deleteHours(context, ref, line, money),
               ),
           ],
         ),
@@ -141,15 +149,15 @@ class _Header extends ConsumerWidget {
     final theme = Theme.of(context);
     final formats = ref.watch(formatsProvider);
     final project = status.project;
-    final code = company.company.currency.code;
+    final money = ref.watch(companyMoneyProvider(company.company.currency));
     final secondary = theme.textTheme.bodyMedium?.copyWith(
       color: theme.colorScheme.onSurfaceVariant,
     );
     final billing = switch (project.rate) {
-      final rate? => '${formats.amount(rate, code)}/h',
+      final rate? => money.perHour(rate),
       null => 'fixed price',
     };
-    final (state, color) = projectState(context, formats, status, code);
+    final (state, color) = projectState(context, status, money);
     return Card(
       child: Padding(
         padding: const EdgeInsets.all(16),
@@ -162,7 +170,7 @@ class _Header extends ConsumerWidget {
               style: secondary,
             ),
             Text(
-              formats.amount(status.price, code),
+              money.amount(status.price),
               style: theme.textTheme.headlineSmall,
             ),
             const SizedBox(height: 6),
@@ -176,9 +184,7 @@ class _Header extends ConsumerWidget {
                 children: [
                   TextSpan(text: formats.hours(status.hours)),
                   if (status.left > 0)
-                    TextSpan(
-                      text: ' · ${formats.amount(status.paid, code)} paid',
-                    ),
+                    TextSpan(text: ' · ${money.amount(status.paid)} paid'),
                   if (status.price > 0 || status.ahead > 0) ...[
                     const TextSpan(text: ' · '),
                     TextSpan(

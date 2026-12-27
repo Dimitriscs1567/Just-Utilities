@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../models/projects/company_money.dart';
 import '../../../models/projects/hours_entry.dart';
 import '../../../models/projects/project.dart';
 import '../../../models/shared/year_month.dart';
@@ -10,7 +11,8 @@ import 'row_lock.dart';
 import 'row_menu.dart';
 
 /// A line of hours as a list shows it: with its project and what it costs
-/// (null on a fixed-price project, whose hours don't change its price).
+/// in its company's currency (null on a fixed-price project, whose hours
+/// don't change its price).
 class HoursLine {
   const HoursLine({
     required this.entry,
@@ -30,7 +32,7 @@ class HoursLine {
 class HoursList extends ConsumerWidget {
   const HoursList({
     required this.lines,
-    required this.currency,
+    required this.money,
     required this.onEdit,
     required this.onDelete,
     this.showProject = false,
@@ -39,8 +41,8 @@ class HoursList extends ConsumerWidget {
 
   final List<HoursLine> lines;
 
-  /// What the money is in.
-  final String currency;
+  /// How their company's money is shown.
+  final CompanyMoney money;
   final ValueChanged<HoursLine> onEdit;
   final ValueChanged<HoursLine> onDelete;
 
@@ -91,7 +93,7 @@ class HoursList extends ConsumerWidget {
                     const Divider(height: 1, indent: 16, endIndent: 16),
                   _HoursRow(
                     line: line,
-                    currency: currency,
+                    money: money,
                     showProject: showProject,
                     onEdit: () => onEdit(line),
                     onDelete: () => onDelete(line),
@@ -111,14 +113,14 @@ class HoursList extends ConsumerWidget {
   /// (fixed prices).
   String _total(Formats formats, List<HoursLine> lines) {
     var hours = 0.0;
-    double? money;
+    double? costs;
     for (final line in lines) {
       hours += line.entry.hours;
-      if (line.cost case final cost?) money = (money ?? 0) + cost;
+      if (line.cost case final cost?) costs = (costs ?? 0) + cost;
     }
     return [
       formats.hours(hours),
-      if (money != null) formats.amount(money, currency),
+      if (costs != null) money.amount(costs),
     ].join(' · ');
   }
 }
@@ -126,14 +128,14 @@ class HoursList extends ConsumerWidget {
 class _HoursRow extends ConsumerWidget {
   const _HoursRow({
     required this.line,
-    required this.currency,
+    required this.money,
     required this.showProject,
     required this.onEdit,
     required this.onDelete,
   });
 
   final HoursLine line;
-  final String currency;
+  final CompanyMoney money;
   final bool showProject;
   final VoidCallback onEdit;
   final VoidCallback onDelete;
@@ -176,7 +178,7 @@ class _HoursRow extends ConsumerWidget {
                 style: theme.textTheme.bodyLarge,
               ),
               if (line.cost case final cost?)
-                Text(formats.amount(cost, currency), style: secondary),
+                Text(money.amount(cost), style: secondary),
             ],
           ),
           if (line.project.isArchived)
