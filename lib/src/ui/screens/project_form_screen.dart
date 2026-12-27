@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../models/projects/company.dart';
 import '../../models/projects/project.dart';
+import '../../models/projects/projects_math.dart';
 import '../../models/shared/local_date.dart';
 import '../../providers/projects/project_actions.dart';
 import '../../providers/projects/projects_providers.dart';
@@ -12,13 +13,15 @@ import '../../providers/shared/formats_providers.dart';
 import '../../providers/shared/today_providers.dart';
 import '../../utils/formatting.dart';
 import '../../utils/ids.dart';
+import '../widgets/shared/archived_notice.dart';
 import '../widgets/shared/centered_list_view.dart';
 import '../widgets/shared/confirm_dialog.dart';
 import '../widgets/shared/date_field.dart';
 import '../widgets/shared/empty_state.dart';
 
 /// Adds a project to [companyId] ([projectId] null) or edits one: its
-/// company, name, start date, and its rate per hour or fixed price.
+/// company, name, start date, and its rate per hour or fixed price. One
+/// that's edited into another company says what moves with it.
 class ProjectFormScreen extends ConsumerWidget {
   const ProjectFormScreen({this.companyId, this.projectId, super.key});
 
@@ -40,12 +43,17 @@ class ProjectFormScreen extends ConsumerWidget {
     if (id != null && found == null) {
       return _missing(context, "This project isn't here");
     }
+    if (found != null && found.$2.project.isArchived) {
+      return ArchivedNotice(
+        project: found.$2.project,
+        message: 'Unarchive it to change it.',
+      );
+    }
     if (companies.isEmpty) {
       return _missing(context, 'Add a company first');
     }
     return _ProjectForm(
-      project: found?.$2.project,
-      hours: found?.$2.hours ?? 0,
+      status: found?.$2,
       companies: companies,
       companyId: found?.$1.company.id ?? companyId ?? companies.first.id!,
     );
@@ -67,19 +75,17 @@ class ProjectFormScreen extends ConsumerWidget {
 
 class _ProjectForm extends ConsumerStatefulWidget {
   const _ProjectForm({
-    required this.project,
-    required this.hours,
+    required this.status,
     required this.companies,
     required this.companyId,
   });
 
-  /// Null for a new one.
-  final Project? project;
-
-  /// The hours logged on it so far.
-  final double hours;
+  /// The project as it is now; null for a new one.
+  final ProjectStatus? status;
   final List<Company> companies;
   final int companyId;
+
+  Project? get project => status?.project;
 
   @override
   ConsumerState<_ProjectForm> createState() => _ProjectFormState();
@@ -128,6 +134,34 @@ class _ProjectFormState extends ConsumerState<_ProjectForm> {
   Company get _company =>
       widget.companies.firstWhere((company) => company.id == _companyId);
 
+  /// What moves along when another company is picked for a project that has
+  /// hours or payments: "Its 12 lines of hours and the €6,000 paid for it
+  /// move with it." Null when nothing does.
+  String? get _moves {
+    final status = widget.status;
+    if (status == null || _companyId == status.project.companyId) return null;
+    final from = widget.companies.firstWhere(
+      (company) => company.id == status.project.companyId,
+    );
+    final lines = status.entries.length;
+    final paid = _formats.amount(status.paid, from.currency.code);
+    if (lines == 0 && status.paid <= 0) return null;
+    final what = [
+      if (lines > 0)
+        'its ${_formats.count(lines, 'line of hours', 'lines of hours')}',
+      if (status.paid > 0) 'the $paid paid for it',
+    ];
+    final subject = what.join(' and ');
+    final several = lines > 1 || what.length > 1;
+    final symbol = _formats.currencySymbol(_company.currency.code);
+    return [
+      '${subject[0].toUpperCase()}${subject.substring(1)} '
+          '${several ? 'move' : 'moves'} with it.',
+      if (from.currency != _company.currency)
+        'The amounts become $symbol; nothing is converted.',
+    ].join(' ');
+  }
+
   bool get _dirty {
     final project = widget.project;
     if (project == null) {
@@ -167,6 +201,7 @@ class _ProjectFormState extends ConsumerState<_ProjectForm> {
             start: _start,
             rate: _hourly ? parseDecimal(_rate.text) : null,
             fixedPrice: _hourly ? null : parseDecimal(_price.text),
+            archived: widget.project?.archived,
           ),
         );
     if (mounted) context.pop();
@@ -189,7 +224,7 @@ class _ProjectFormState extends ConsumerState<_ProjectForm> {
     const keyboard = TextInputType.numberWithOptions(decimal: true);
     final numbers = [FilteringTextInputFormatter.allow(RegExp(r"[0-9.,\s']"))];
     final rate = parseDecimal(_rate.text);
-    final hours = widget.hours;
+    final hours = widget.status?.hours ?? 0;
 
     return PopScope(
       canPop: !_dirty || _saving,
@@ -209,7 +244,11 @@ class _ProjectFormState extends ConsumerState<_ProjectForm> {
                 const SizedBox(height: 8),
                 DropdownButtonFormField<int>(
                   initialValue: _companyId,
-                  decoration: const InputDecoration(labelText: 'Company'),
+                  decoration: InputDecoration(
+                    labelText: 'Company',
+                    helperText: _moves,
+                    helperMaxLines: 4,
+                  ),
                   items: [
                     for (final company in widget.companies)
                       DropdownMenuItem(
@@ -238,8 +277,8 @@ class _ProjectFormState extends ConsumerState<_ProjectForm> {
                   date: _start,
                   last: ref.watch(todayProvider),
                   helperText:
-                      "${company.name}'s payments without a project fill its "
-                      'projects in start order.',
+                      'A payment goes to the oldest projects first, unless you '
+                      'choose.',
                   onChanged: (date) => setState(() => _start = date),
                 ),
                 const SizedBox(height: 16),

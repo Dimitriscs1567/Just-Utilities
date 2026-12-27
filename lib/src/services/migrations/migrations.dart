@@ -3,6 +3,7 @@ import 'migration.dart';
 import 'v002_home_list.dart';
 import 'v003_other_savings.dart';
 import 'v004_payment_projects.dart';
+import 'v005_archived_projects.dart';
 
 export 'memory_stores.dart';
 export 'migration.dart';
@@ -15,6 +16,7 @@ const migrations = <Migration>[
   v002HomeList,
   v003OtherSavings,
   v004PaymentProjects,
+  v005ArchivedProjects,
 ];
 
 /// The format this version of the app saves its database and writes its

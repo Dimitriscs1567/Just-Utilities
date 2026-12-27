@@ -1,12 +1,13 @@
 import 'package:material_ui/material_ui.dart';
 
-/// Asks before deleting something; true when the user chose [action]
-/// (Delete, or e.g. Remove).
-Future<bool> confirmDelete(
+/// Asks before doing something; true when the user chose [action], which is
+/// red when it's [destructive].
+Future<bool> confirmAction(
   BuildContext context, {
   required String title,
   required String message,
-  String action = 'Delete',
+  required String action,
+  bool destructive = false,
 }) async {
   final confirmed = await showDialog<bool>(
     context: context,
@@ -19,9 +20,11 @@ Future<bool> confirmDelete(
           child: const Text('Cancel'),
         ),
         TextButton(
-          style: TextButton.styleFrom(
-            foregroundColor: Theme.of(context).colorScheme.error,
-          ),
+          style: destructive
+              ? TextButton.styleFrom(
+                  foregroundColor: Theme.of(context).colorScheme.error,
+                )
+              : null,
           onPressed: () => Navigator.pop(context, true),
           child: Text(action),
         ),
@@ -30,6 +33,21 @@ Future<bool> confirmDelete(
   );
   return confirmed ?? false;
 }
+
+/// Asks before deleting something; true when the user chose [action]
+/// (Delete, or e.g. Remove).
+Future<bool> confirmDelete(
+  BuildContext context, {
+  required String title,
+  required String message,
+  String action = 'Delete',
+}) => confirmAction(
+  context,
+  title: title,
+  message: message,
+  action: action,
+  destructive: true,
+);
 
 /// Asks before leaving a form with changes; true when the user chose
 /// Discard.

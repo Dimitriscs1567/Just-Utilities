@@ -6,6 +6,7 @@ import '../../../models/projects/project.dart';
 import '../../../models/shared/year_month.dart';
 import '../../../providers/shared/formats_providers.dart';
 import '../../../utils/formatting.dart';
+import 'row_lock.dart';
 import 'row_menu.dart';
 
 /// A line of hours as a list shows it: with its project and what it costs
@@ -25,7 +26,7 @@ class HoursLine {
 /// Lines of hours by month, newest first: a card a month, headed by the
 /// month with its hours and money, then its lines (what was worked on, its
 /// date and, with [showProject], its project; its hours and money), each
-/// with a ⋮ with Edit and Delete.
+/// with a ⋮ with Edit and Delete, or a lock when its project is archived.
 class HoursList extends ConsumerWidget {
   const HoursList({
     required this.lines,
@@ -178,7 +179,18 @@ class _HoursRow extends ConsumerWidget {
                 Text(formats.amount(cost, currency), style: secondary),
             ],
           ),
-          RowMenu(tooltip: 'Hours options', onEdit: onEdit, onDelete: onDelete),
+          if (line.project.isArchived)
+            RowLock(
+              reason:
+                  "${line.project.name} is archived, so its hours can't be "
+                  'changed',
+            )
+          else
+            RowMenu(
+              tooltip: 'Hours options',
+              onEdit: onEdit,
+              onDelete: onDelete,
+            ),
         ],
       ),
     );

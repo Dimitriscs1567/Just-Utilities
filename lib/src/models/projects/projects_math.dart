@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import '../../utils/cents.dart';
 import '../shared/dated_amounts.dart';
 import '../shared/fill_in_order.dart';
 import '../shared/finance_currency.dart';
@@ -11,17 +12,7 @@ import 'hours_entry.dart';
 import 'payment.dart';
 import 'project.dart';
 
-/// Less than this is nothing: prices and payments are in cents.
-const _cent = 0.005;
-
-double _sum(Iterable<double> values) =>
-    values.fold(0, (sum, value) => sum + value);
-
-List<double> _minus(List<double> values, List<double> less) => [
-  for (final (index, value) in values.indexed) value - less[index],
-];
-
-/// [projects] in the order money without a project pays them: by start
+/// [projects] in the order payments go to them by themselves: by start
 /// date, and on the same date the one added first.
 List<Project> inStartOrder(Iterable<Project> projects) =>
     [...projects]..sort((a, b) {
@@ -29,66 +20,99 @@ List<Project> inStartOrder(Iterable<Project> projects) =>
       return byStart != 0 ? byStart : (a.id ?? 0).compareTo(b.id ?? 0);
     });
 
-/// What [project] costs by the end of [asOf]: the hours logged by then ×
-/// its rate, or its fixed price once it has started.
+/// [entries]' hours; with [asOf], only the ones by the end of that day.
+double _hoursOf(Iterable<HoursEntry> entries, LocalDate? asOf) {
+  var hours = 0.0;
+  for (final entry in entries) {
+    if (asOf == null || !entry.date.isAfter(asOf)) hours += entry.hours;
+  }
+  return hours;
+}
+
+/// What [project] costs, to the cent: the hours logged on it ([entries]) ×
+/// its rate, or its fixed price once it has started. With [asOf], what it
+/// cost by the end of that day.
 double priceOf(
   Project project,
   Iterable<HoursEntry> entries, {
-  required LocalDate asOf,
+  LocalDate? asOf,
 }) {
   final rate = project.rate;
-  if (rate == null) {
-    return project.start.isAfter(asOf) ? 0 : project.fixedPrice!;
-  }
-  var hours = 0.0;
-  for (final entry in entries) {
-    if (!entry.date.isAfter(asOf)) hours += entry.hours;
-  }
-  return hours * rate;
+  if (rate != null) return toCents(_hoursOf(entries, asOf) * rate);
+  final started = asOf == null || !project.start.isAfter(asOf);
+  return started ? toCents(project.fixedPrice!) : 0;
 }
 
-/// What each of [projects], costing [prices], takes of what [parts] of
-/// payments give it: all of it, but no more than its price. A part is to
-/// the cent and a price may not be, so less than a cent beyond the price is
-/// only rounding, and taken too.
-List<double> _taken(
-  List<Project> projects,
-  List<double> prices,
-  Iterable<PaymentProject> parts,
-) {
-  final given = <int, double>{};
-  for (final part in parts) {
-    given[part.projectId] = (given[part.projectId] ?? 0) + part.amount;
-  }
-  return [
-    for (final (index, project) in projects.indexed)
-      switch (given[project.id] ?? 0.0) {
-        final amount when amount - prices[index] < 0.01 => amount,
-        _ => prices[index],
-      },
-  ];
-}
+/// What [payments] give the project [id].
+double _paidTo(int id, Iterable<Payment> payments) =>
+    payments.fold(0, (sum, payment) => sum + payment.partOf(id));
 
-/// What payments of [money] in all, [parts] of it for projects, pay of each
-/// of [projects] (in start order, costing [prices]): first what's for it,
-/// up to its price; then the rest, in start order. The rest is the money
-/// without a project, and what a project got beyond its price (when it
-/// costs less than it did): that comes back to it once it costs more.
-List<double> _paidOf(
-  List<Project> projects,
-  List<double> prices, {
-  required double money,
-  required Iterable<PaymentProject> parts,
+/// How a payment of [amount] splits between a company's [open] projects
+/// (in start order, each with what it owes): the ones [picked] (by id)
+/// first, in that order, then the others, the oldest first, each up to what
+/// it owes. What's beyond everything owed stays, paid ahead, on the last
+/// one the payment reaches; when nothing is owed, on the first one picked,
+/// else on the newest. Every project is in the answer, in the order the
+/// payment pays them, with 0 when it doesn't reach it.
+List<(Project, double)> _split(
+  double amount,
+  List<(Project, double)> open, {
+  List<int> picked = const [],
 }) {
-  final taken = _taken(projects, prices, parts);
-  final rest = fillInOrder(
-    _minus(prices, taken),
-    math.max(0, money - _sum(taken)),
-  );
-  return [
-    for (final (index, price) in prices.indexed)
-      math.min(price, taken[index]) + rest[index],
+  final chosen = [
+    for (final id in picked) ...open.where((item) => item.$1.id == id),
   ];
+  final order = [
+    ...chosen,
+    ...open.where((item) => !picked.contains(item.$1.id)),
+  ];
+  if (order.isEmpty) return const [];
+  final owed = [for (final (_, owed) in order) owed];
+  final parts = [for (final part in fillInOrder(owed, amount)) toCents(part)];
+  final ahead = toCents(amount - parts.fold(0.0, (sum, part) => sum + part));
+  if (ahead > 0) {
+    final last = parts.lastIndexWhere((part) => part > 0);
+    final index = last >= 0 ? last : (chosen.isEmpty ? parts.length - 1 : 0);
+    parts[index] = toCents(parts[index] + ahead);
+  }
+  return [
+    for (final (index, (project, _)) in order.indexed) (project, parts[index]),
+  ];
+}
+
+/// [work]'s payments that have money without a project (its company had
+/// none to connect it to), connected to its open projects as a new payment
+/// would be ([_split]), the oldest payment first. Empty when there's
+/// nothing to connect or nothing to connect it to.
+List<Payment> connectWaiting(CompanyWork work) {
+  final owed = {
+    for (final project in work.projects)
+      if (!project.isArchived)
+        project:
+            priceOf(project, work.entriesOf(project)) -
+            _paidTo(project.id!, work.payments),
+  };
+  if (owed.isEmpty) return const [];
+  final connected = <Payment>[];
+  for (final payment in work.payments) {
+    final waiting = payment.waiting;
+    if (waiting == 0) continue;
+    final parts = _split(waiting, [
+      for (final MapEntry(key: project, value: owed) in owed.entries)
+        (project, toCents(owed)),
+    ]);
+    for (final (project, amount) in parts) {
+      owed[project] = owed[project]! - amount;
+    }
+    connected.add(
+      payment.connectedTo([
+        for (final (project, amount) in parts)
+          if (amount > 0)
+            PaymentProject(projectId: project.id!, amount: amount),
+      ]),
+    );
+  }
+  return connected;
 }
 
 /// A company with everything it has: its projects in start order, their
@@ -109,7 +133,7 @@ class CompanyWork {
   /// Each project's hours (by project id), by date.
   final Map<int, List<HoursEntry>> entries;
 
-  /// By date.
+  /// By date, the ones of a day in the order they were added.
   final List<Payment> payments;
 
   List<HoursEntry> entriesOf(Project project) =>
@@ -117,58 +141,26 @@ class CompanyWork {
 
   /// What each project cost and was paid by the end of [date].
   CompanyStatus statusOn(LocalDate date) {
-    final prices = [
-      for (final project in projects)
-        priceOf(project, entriesOf(project), asOf: date),
-    ];
     final made = [
       for (final payment in payments)
         if (!payment.date.isAfter(date)) payment,
     ];
-    final paid = _sum(made.map((payment) => payment.amount));
-    final parts = _paidOf(
-      projects,
-      prices,
-      money: paid,
-      parts: made.expand((payment) => payment.projects),
-    );
     return CompanyStatus(
       company: company,
       projects: [
-        for (final (index, project) in projects.indexed)
+        for (final project in projects)
           ProjectStatus(
             project: project,
             entries: entriesOf(project),
-            hours: _hoursBy(entriesOf(project), date),
-            price: prices[index],
-            paid: parts[index],
+            hours: _hoursOf(entriesOf(project), date),
+            price: priceOf(project, entriesOf(project), asOf: date),
+            paid: _paidTo(project.id!, made),
           ),
       ],
       payments: payments,
-      paid: paid,
+      paid: made.fold(0, (sum, payment) => sum + payment.amount),
     );
   }
-
-  /// The days something changed what it's owed: hours, payments, a fixed
-  /// price starting.
-  List<LocalDate> get changeDays {
-    final days = <LocalDate>{
-      for (final project in projects) ...[
-        if (!project.hourly) project.start,
-        for (final entry in entriesOf(project)) entry.date,
-      ],
-      for (final payment in payments) payment.date,
-    };
-    return [...days]..sort();
-  }
-}
-
-double _hoursBy(Iterable<HoursEntry> entries, LocalDate date) {
-  var hours = 0.0;
-  for (final entry in entries) {
-    if (!entry.date.isAfter(date)) hours += entry.hours;
-  }
-  return hours;
 }
 
 /// [companies] with their projects, hours and payments, in the companies'
@@ -195,16 +187,20 @@ List<CompanyWork> companiesWork({
             if (project.companyId == company.id) project,
         ],
         entries: byProject,
-        payments: [
-          for (final payment in payments)
-            if (payment.companyId == company.id) payment,
-        ]..sort((a, b) => a.date.compareTo(b.date)),
+        payments:
+            [
+              for (final payment in payments)
+                if (payment.companyId == company.id) payment,
+            ]..sort((a, b) {
+              final byDate = a.date.compareTo(b.date);
+              return byDate != 0 ? byDate : (a.id ?? 0).compareTo(b.id ?? 0);
+            }),
       ),
   ];
 }
 
-/// A project's hours, price and part of its company's payments at one
-/// moment, in its company's currency.
+/// A project's hours, its price and what was paid of it at one moment, in
+/// its company's currency.
 class ProjectStatus {
   const ProjectStatus({
     required this.project,
@@ -223,18 +219,25 @@ class ProjectStatus {
   /// What it costs so far: its hours × its rate, or its fixed price.
   final double price;
 
-  /// What the company's payments pay of it: the ones for it, and its part
-  /// of the money without a project.
+  /// Its parts of the company's payments.
   final double paid;
 
   /// What's still owed for it.
-  double get left => math.max(0, price - paid);
+  double get left => math.max(0, toCents(price - paid));
+
+  /// What it was paid beyond its price: it covers its next hours.
+  double get ahead => math.max(0, toCents(paid - price));
 
   /// Whether it costs something and that's all paid.
-  bool get paidInFull => price > 0 && price - paid < _cent;
+  bool get paidInFull => price > 0 && left == 0;
 
-  /// The share of its price paid, 0 to 1 (0 while it costs nothing).
-  double get paidFraction => price <= 0 ? 0 : (paid / price).clamp(0, 1);
+  /// Whether it can be archived: only an open one that's paid in full.
+  bool get canArchive => !project.isArchived && paidInFull;
+
+  /// The share of its price paid, 0 to 1; while it costs nothing, 1 once
+  /// it's paid ahead.
+  double get paidFraction =>
+      price <= 0 ? (ahead > 0 ? 1 : 0) : (paid / price).clamp(0, 1);
 
   /// What [entry] costs: its hours × the rate; null on a fixed-price
   /// project, whose hours don't change its price.
@@ -244,9 +247,8 @@ class ProjectStatus {
   };
 }
 
-/// A company's projects (in start order, each with its part of the
-/// payments), its payments and what it owes, at one moment, in its
-/// currency.
+/// A company's projects (in start order, each with what was paid of it),
+/// its payments and what it owes, at one moment, in its currency.
 class CompanyStatus {
   const CompanyStatus({
     required this.company,
@@ -257,7 +259,8 @@ class CompanyStatus {
 
   final Company company;
 
-  /// In start order: the order money without a project pays them.
+  /// Open and archived, in start order: the order payments go to them by
+  /// themselves.
   final List<ProjectStatus> projects;
 
   /// By date.
@@ -266,21 +269,46 @@ class CompanyStatus {
   /// Its payments added up.
   final double paid;
 
+  /// The projects that aren't archived, in start order.
+  List<ProjectStatus> get open => [
+    for (final status in projects)
+      if (!status.project.isArchived) status,
+  ];
+
+  /// The archived projects, the last archived first (in start order when
+  /// archived on the same day).
+  List<ProjectStatus> get archived {
+    final list =
+        [
+          for (final (index, status) in projects.indexed)
+            if (status.project.archived case final date?) (date, index, status),
+        ]..sort((a, b) {
+          final byDate = b.$1.compareTo(a.$1);
+          return byDate != 0 ? byDate : a.$2.compareTo(b.$2);
+        });
+    return [for (final (_, _, status) in list) status];
+  }
+
   /// Its projects' prices added up.
   double get price => projects.fold(0, (sum, project) => sum + project.price);
 
   double get hours => projects.fold(0, (sum, project) => sum + project.hours);
 
-  /// What it still owes.
-  double get owed => math.max(0, price - paid);
+  /// What it still owes: one project's money paid ahead doesn't pay
+  /// another.
+  double get owed =>
+      toCents(projects.fold(0, (sum, project) => sum + project.left));
 
-  /// What it has paid beyond everything its projects cost so far; it
-  /// covers the next hours.
-  double get ahead => paid - price >= _cent ? paid - price : 0;
+  /// How much of [price] is paid.
+  double get paidOfPrice => toCents(price - owed);
+
+  /// What it has paid beyond its projects' prices: ahead on a project, for
+  /// its next hours, or before there was one.
+  double get ahead => math.max(0, toCents(paid - paidOfPrice));
 
   /// The share of the price paid, 0 to 1.
   double get paidFraction =>
-      price <= 0 ? (paid > 0 ? 1 : 0) : (paid / price).clamp(0, 1);
+      price <= 0 ? (paid > 0 ? 1 : 0) : (paidOfPrice / price).clamp(0, 1);
 
   ProjectStatus? project(int id) {
     for (final status in projects) {
@@ -288,10 +316,25 @@ class CompanyStatus {
     }
     return null;
   }
+
+  /// The payments that belong to the project [id], by date.
+  List<Payment> paymentsOf(int id) => [
+    for (final payment in payments)
+      if (payment.partOf(id) > 0) payment,
+  ];
+
+  /// The archived projects [payment] belongs to: while there's one, the
+  /// payment can't be changed.
+  List<Project> archivedOf(Payment payment) => [
+    for (final part in payment.projects)
+      if (project(part.projectId)?.project case final project?
+          when project.isArchived)
+        project,
+  ];
 }
 
-/// A payment being added to a company or edited: the projects it can be
-/// for, how it splits between the ones picked, and what it pays.
+/// A payment being added to a company or edited: the open projects it can
+/// go to, and how it splits between them.
 class PaymentPlan {
   PaymentPlan(this.status, {required this.uuid});
 
@@ -312,155 +355,87 @@ class PaymentPlan {
       if (payment.uuid != uuid) payment,
   ];
 
-  late final List<Project> _projects = [
-    for (final status in status.projects) status.project,
-  ];
-  late final List<double> _prices = [
-    for (final status in status.projects) status.price,
-  ];
-
-  /// What the others give the projects they're for.
-  late final List<PaymentProject> _otherParts = [
-    for (final payment in _others) ...payment.projects,
+  /// The open projects, in start order, each with its price less what the
+  /// other payments pay of it: below 0 when they pay it ahead.
+  late final List<(ProjectStatus, double)> _open = [
+    for (final status in status.open)
+      (status, toCents(status.price - _paidTo(status.project.id!, _others))),
   ];
 
-  /// The others' money that counts before this payment's. A new payment
-  /// comes after all of them. An edited one keeps its place among them: of
-  /// a later payment only what's for a project counts, as the rest of it
-  /// pays the oldest projects left after this one's.
-  late final double _moneyBefore = _sum(
-    _others.map(
-      (payment) => _isLater(payment) ? payment.assigned : payment.amount,
-    ),
-  );
+  /// Whether no open project owes anything, so the payment is paid ahead.
+  late final bool nothingOwed = _open.every((item) => item.$2 <= 0);
 
-  bool _isLater(Payment payment) {
-    final saved = _saved;
-    if (saved == null) return false;
-    final byDate = payment.date.compareTo(saved.date);
-    return byDate != 0
-        ? byDate > 0
-        : (payment.id ?? 0).compareTo(saved.id ?? 0) > 0;
-  }
-
-  /// What each of the company's projects has left for this payment.
-  late final List<double> _left = [
-    for (final left in _minus(
-      _prices,
-      _paidOf(_projects, _prices, money: _moneyBefore, parts: _otherParts),
-    ))
-      left < _cent ? 0 : left,
+  /// The projects it can go to, in start order, each with what it owes
+  /// without this payment: the open ones that owe something, and the ones
+  /// it belongs to as saved; every open one when nothing is owed.
+  late final List<(ProjectStatus, double)> choices = [
+    for (final (status, owed) in _open)
+      if (owed > 0 ||
+          nothingOwed ||
+          (_saved?.partOf(status.project.id!) ?? 0) > 0)
+        (status, math.max(0, owed)),
   ];
 
-  /// The projects it can be for, in start order, each with what it has left
-  /// for this payment: the ones that have something, and the ones it's for
-  /// as saved.
-  late final List<(Project, double)> choices = [
-    for (final (index, project) in _projects.indexed)
-      if (_left[index] > 0 ||
-          (_saved?.projects.any((part) => part.projectId == project.id) ??
-              false))
-        (project, _left[index]),
+  /// How [amount] splits when the user picked [picked] (by id), in the
+  /// order it pays them: the ones picked first, up to what each owes, then,
+  /// by itself, the oldest that still owe. What's beyond everything owed
+  /// stays on the last one it reaches, paid ahead. The ones picked are all
+  /// there, with 0 when the payment doesn't reach them.
+  List<PaymentPart> split(double amount, List<int> picked) => [
+    for (final (project, part) in _split(amount, [
+      for (final (status, owed) in _open) (status.project, owed),
+    ], picked: picked))
+      if (part > 0 || picked.contains(project.id))
+        _part(project, part, picked: picked.contains(project.id)),
   ];
 
-  /// [amount] split between the projects [picked] (by id), in that order:
-  /// each gets what it has left, to the cent, while the payment lasts; the
-  /// ones after that get 0.
-  List<PaymentProject> split(double amount, List<int> picked) {
-    final left = {
-      for (final (index, project) in _projects.indexed)
-        project.id: _left[index],
-    };
-    var rest = amount;
-    final parts = <PaymentProject>[];
-    for (final id in picked) {
-      final part = math.max(0.0, math.min(rest, left[id] ?? 0));
-      final cents = (part * 100).roundToDouble() / 100;
-      parts.add(PaymentProject(projectId: id, amount: cents));
-      rest -= cents;
-    }
-    return parts;
-  }
+  /// The split of the payment as it's saved, every project of it picked;
+  /// empty for a new one.
+  late final List<PaymentPart> saved = [
+    for (final part in _saved?.projects ?? const <PaymentProject>[])
+      if (status.project(part.projectId)?.project case final project?)
+        _part(project, part.amount, picked: true),
+  ];
 
-  /// What a payment of [amount], of which [parts] are for projects, pays.
-  PaymentEffect effectOf(double amount, List<PaymentProject> parts) {
-    final allParts = [..._otherParts, ...parts];
-    final paid = _paidOf(
-      _projects,
-      _prices,
-      money: _sum(_others.map((payment) => payment.amount)) + amount,
-      parts: allParts,
-    );
-    PaymentPart partOf(int index, double amount) {
-      final left = _prices[index] - paid[index];
-      return PaymentPart(
-        project: _projects[index],
-        amount: amount,
-        left: left < _cent ? 0 : left,
-      );
-    }
-
-    // What it has beyond the projects it's for comes after the others'
-    // money without a project, on what the projects have left by then.
-    final others = _sum(_taken(_projects, _prices, _otherParts));
-    final taken = _taken(_projects, _prices, allParts);
-    final rest = math.max(0.0, amount - (_sum(taken) - others));
-    final open = _minus(_prices, taken);
-    final before = math.max(0.0, _moneyBefore - others);
-    final was = fillInOrder(open, before);
-    final now = fillInOrder(open, before + rest);
-    final ahead = rest - (_sum(now) - _sum(was));
-    return PaymentEffect(
-      picked: [
-        for (final part in parts)
-          for (final (index, project) in _projects.indexed)
-            if (project.id == part.projectId) partOf(index, part.amount),
-      ],
-      rest: rest >= _cent ? rest : 0,
-      oldest: [
-        for (final (index, before) in was.indexed)
-          if (now[index] - before >= _cent) partOf(index, now[index] - before),
-      ],
-      ahead: ahead >= _cent ? ahead : 0,
+  PaymentPart _part(Project project, double amount, {required bool picked}) {
+    final owed = _open
+        .where((item) => item.$1.project.id == project.id)
+        .map((item) => item.$2)
+        .firstOrNull;
+    final rest = toCents((owed ?? 0) - amount);
+    return PaymentPart(
+      project: project,
+      amount: amount,
+      left: math.max(0, rest),
+      ahead: math.max(0, -rest),
+      picked: picked,
     );
   }
 }
 
-/// What a payment pays: its part of each project it's for, what the rest of
-/// it pays, and what's paid ahead.
-class PaymentEffect {
-  const PaymentEffect({
-    required this.picked,
-    required this.rest,
-    required this.oldest,
-    required this.ahead,
-  });
-
-  /// The projects it's for, in the order they were picked.
-  final List<PaymentPart> picked;
-
-  /// What it has beyond them: all of it when it's for no project.
-  final double rest;
-
-  /// What [rest] pays, the oldest project first.
-  final List<PaymentPart> oldest;
-
-  /// What [rest] has beyond everything owed so far.
-  final double ahead;
-}
-
-/// A payment's part of one project, and what's still owed for the project
-/// with every payment counted.
+/// A payment's part of one project, and how the project stands with every
+/// payment counted.
 class PaymentPart {
   const PaymentPart({
     required this.project,
     required this.amount,
     required this.left,
+    required this.ahead,
+    required this.picked,
   });
 
   final Project project;
   final double amount;
+
+  /// What's still owed for the project.
   final double left;
+
+  /// What the project is paid ahead.
+  final double ahead;
+
+  /// Whether the user picked the project; else the payment goes to it by
+  /// itself.
+  final bool picked;
 }
 
 /// What a chart's scope covers, as dated amounts: one project, one company,
@@ -490,23 +465,19 @@ class ProjectsSeries {
     );
   }
 
-  /// One project of [work]: what it earned, and how its part of the
-  /// company's payments grew (or shrank, when an older project's price
-  /// grew and took money back).
+  /// One project of [work]: what it earned, and its parts of the company's
+  /// payments.
   factory ProjectsSeries.ofProject(CompanyWork work, Project project) {
     final entries = work.entriesOf(project);
-    final paid = <DatedAmount>[];
-    var before = 0.0;
-    for (final day in work.changeDays) {
-      final now = work.statusOn(day).project(project.id!)?.paid ?? 0;
-      if ((now - before).abs() >= _cent) paid.add((day, now - before));
-      before = now;
-    }
     final hours = [for (final entry in entries) (entry.date, entry.hours)];
     return ProjectsSeries(
       hours: hours,
       earned: _earnedOf(project, entries, 1),
-      paid: paid,
+      paid: [
+        for (final payment in work.payments)
+          if (payment.partOf(project.id!) case final part when part > 0)
+            (payment.date, part),
+      ],
       projectHours: [(project, hours)],
     );
   }
@@ -534,8 +505,7 @@ class ProjectsSeries {
   /// fixed price on its project's start date.
   final List<DatedAmount> earned;
 
-  /// Payments on their days; for one project, the changes of its part of
-  /// its company's payments.
+  /// Payments on their days; for one project, its parts of them.
   final List<DatedAmount> paid;
 
   /// Each project's hours, on their days, for hours by project.
@@ -631,8 +601,8 @@ class ProjectsTotals {
   /// Every payment.
   final double paid;
 
-  /// What the companies still owe (one company's money paid ahead doesn't
-  /// pay another's projects).
+  /// What the companies still owe (money paid ahead doesn't pay another
+  /// project).
   final double owed;
 
   /// What companies have paid ahead.
@@ -753,15 +723,16 @@ class ProjectsFigures {
             ),
         ]);
 
-  /// The project whose hours were logged last (the latest added), to log
-  /// hours on next; among [companyId]'s projects when given. Null without
-  /// projects.
+  /// The open project whose hours were logged last (the latest added), to
+  /// log hours on next; among [companyId]'s projects when given. Null
+  /// without an open project.
   Project? lastLogged({int? companyId}) {
     Project? project;
     var latest = -1;
     for (final company in work) {
       if (companyId != null && company.company.id != companyId) continue;
       for (final candidate in company.projects) {
+        if (candidate.isArchived) continue;
         project ??= candidate;
         for (final entry in company.entriesOf(candidate)) {
           if ((entry.id ?? 0) > latest) {

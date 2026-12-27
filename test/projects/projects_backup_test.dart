@@ -1,10 +1,15 @@
 import 'dart:convert';
 
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:just_utilities/src/models/projects/project.dart';
 import 'package:just_utilities/src/models/projects/projects_backup.dart';
 import 'package:just_utilities/src/models/projects/projects_chart.dart';
 import 'package:just_utilities/src/models/shared/backup_file.dart';
+import 'package:just_utilities/src/models/shared/local_date.dart';
+import 'package:just_utilities/src/providers/shared/database_provider.dart';
+import 'package:just_utilities/src/providers/shared/formats_providers.dart';
+import 'package:just_utilities/src/providers/shared/utilities_providers.dart';
 import 'package:just_utilities/src/repositories/projects/projects_repository.dart';
 import 'package:just_utilities/src/services/database/app_database.dart';
 import 'package:just_utilities/src/services/database/memory_databases.dart';
@@ -54,6 +59,23 @@ Future<ProjectsImport> plan(
   await into.data(),
 );
 
+/// Each payment's company, amount and parts, by project.
+List<List<Object>> paymentsIn(ProjectsData data) {
+  final companies = {for (final c in data.companies) c.id: c.name};
+  final projects = {for (final p in data.projects) p.id: p.name};
+  return [
+    for (final payment in data.payments)
+      [
+        companies[payment.companyId]!,
+        payment.amount,
+        {
+          for (final part in payment.projects)
+            projects[part.projectId]!: part.amount,
+        },
+      ],
+  ];
+}
+
 void main() {
   test('an export holds the Projects stores record for record, as the '
       'database keeps them', () async {
@@ -62,6 +84,7 @@ void main() {
       charts: {
         const ProjectsScope.company(1): [ProjectsChartKind.paidPerMonth],
       },
+      archived: {1: '2026-11-20'},
     )(db);
     await ProjectsRepository(db)
         .savePayment(payment(1, '2026-11-28', 300, parts: {3: 140, 2: 160}));
@@ -90,7 +113,9 @@ void main() {
       'start': '2026-02-01',
       'rate': 60.0,
       'fixedPrice': null,
+      'archived': null,
     });
+    expect(stores['projects']!.first.value['archived'], '2026-11-20');
     expect(stores['payments']!.last.value, {
       'uuid': isA<String>(),
       'companyId': 1,
@@ -115,21 +140,33 @@ void main() {
 
     await into.importBackup(await plan(from, into));
 
-    final data = await into.data();
-    final names = {for (final p in data.projects) p.id: p.name};
-    expect(
+    expect(paymentsIn(await into.data()), [
       [
-        for (final part in data.payments.last.projects)
-          (names[part.projectId], part.amount),
+        'Acme',
+        3000.0,
+        {'Website': 3000.0},
       ],
-      [('Support', 140.0), ('App', 160.0)],
-    );
-    expect(data.payments.first.projects, isEmpty);
+      [
+        'Acme',
+        1500.0,
+        {'Website': 1000.0, 'App': 500.0},
+      ],
+      [
+        'Nordic AB',
+        1000.0,
+        {'Shop': 1000.0},
+      ],
+      [
+        'Acme',
+        300.0,
+        {'Support': 140.0, 'App': 160.0},
+      ],
+    ]);
     expect((await plan(from, into)).isEmpty, isTrue);
   });
 
-  test("a payment's part for a project that is another company's here has no "
-      'project', () async {
+  test("a payment's part for a project that is another company's here goes to "
+      'that company', () async {
     final from = await laptop();
     final into = ProjectsRepository(await openDevice('phone.db'));
     await into.importBackup(await plan(from, into));
@@ -146,20 +183,139 @@ void main() {
         rate: support.rate,
       ),
     );
-    await from.savePayment(
-      payment(1, '2026-11-28', 300, parts: {3: 140, 2: 160}),
+    final shared = await from.savePayment(
+      payment(1, '2026-11-27', 300, parts: {3: 90, 2: 210}),
+    );
+    final own = await from.savePayment(
+      payment(1, '2026-11-28', 50, parts: {3: 50}),
     );
 
     await into.importBackup(await plan(from, into));
 
     final data = await into.data();
-    final app = data.projects.firstWhere((p) => p.name == 'App');
-    final added = data.payments.last;
-    expect(added.amount, 300);
+    final added = paymentsIn(data).skip(3);
+    expect(added, [
+      [
+        'Acme',
+        210.0,
+        {'App': 210.0},
+      ],
+      [
+        'Nordic AB',
+        90.0,
+        {'Support': 90.0},
+      ],
+      [
+        'Nordic AB',
+        50.0,
+        {'Support': 50.0},
+      ],
+    ]);
+    // They're here now, so another import adds nothing.
+    expect({
+      for (final payment in data.payments) payment.uuid,
+    }, containsAll([shared.uuid, own.uuid]));
+    expect((await plan(from, into)).isEmpty, isTrue);
+  });
+
+  test('an archived project arrives archived, with its hours and its '
+      'payments; one that is here already stays open', () async {
+    final db = await openDevice('laptop.db');
+    await seedProjects(archived: {1: '2026-11-20'})(db);
+    final from = ProjectsRepository(db);
+    final into = ProjectsRepository(await openDevice('phone.db'));
+    await into.importBackup(await plan(from, into));
+    final data = await into.data();
     expect(
-      [for (final part in added.projects) (part.projectId, part.amount)],
-      [(app.id, 160.0)],
+      {for (final project in data.projects) project.name: project.archived},
+      {
+        'Website': const LocalDate(2026, 11, 20),
+        'App': null,
+        'Support': null,
+        'Shop': null,
+      },
     );
+    expect(paymentsIn(data), hasLength(3));
+
+    await from.archiveProject(4, const LocalDate(2026, 11, 28));
+    await into.importBackup(await plan(from, into));
+    expect((await into.data()).projects.last.archived, isNull);
+  });
+
+  test('hours and payments of a project archived here are left out, and it '
+      'says so', () async {
+    final from = await laptop();
+    final db = await openDevice('phone.db');
+    final into = ProjectsRepository(db);
+    await into.importBackup(await plan(from, into));
+    final website = (await into.data()).projects.first;
+    // The laptop goes on with Website, and with App.
+    await from.saveHours(hours(1, '2026-11-26', 2, 'Fixes'));
+    await from.saveHours(hours(1, '2026-11-27', 1, 'More fixes'));
+    await from.saveHours(hours(2, '2026-11-27', 3, 'Release'));
+    await from.savePayment(
+      payment(1, '2026-11-27', 300, parts: {2: 200, 1: 100}),
+    );
+    await from.savePayment(payment(1, '2026-11-28', 50, parts: {2: 50}));
+    final early = await plan(from, into);
+    expect(early.archivedLeftOut, isEmpty);
+    await into.archiveProject(website.id!, const LocalDate(2026, 11, 28));
+
+    final next = await plan(from, into);
+    expect([for (final entry in next.newEntries) entry.task], ['Release']);
+    expect([for (final p in next.newPayments) p.amount], [50]);
+    expect(next.archivedLeftOut, {website.uuid: (entries: 2, payments: 1)});
+    expect((next.entriesHere, next.paymentsHere), (8, 3));
+
+    // The dialog names it.
+    final container = ProviderContainer(
+      overrides: [
+        databaseProvider.overrideWithValue(db),
+        numberLocaleProvider.overrideWithValue('en_US'),
+      ],
+    );
+    addTearDown(container.dispose);
+    final section = container
+        .read(backupSectionsProvider)
+        .firstWhere((section) => section.key == 'projects');
+    final import = await section.plan(
+      throughJson(ProjectsBackup.storesOf(await from.data())),
+    );
+    expect(import.leftOut, [
+      "2 lines of hours and 1 payment for Website, as it's archived on this "
+          'device.',
+    ]);
+
+    // Archived after the dialog was made: the import leaves them out too.
+    final added = await into.importBackup(early);
+    expect((added.entries, added.payments), (1, 1));
+    expect((await into.data()).payments, hasLength(4));
+  });
+
+  test('a payment that waited for a project goes to one here', () async {
+    final from = ProjectsRepository(await openDevice('laptop.db'));
+    final solo = await from.saveCompany(company('Solo'));
+    await from.savePayment(payment(solo.id!, '2026-09-01', 500));
+    final into = ProjectsRepository(await openDevice('phone.db'));
+    await into.importBackup(await plan(from, into));
+    expect((await into.data()).payments.single.waiting, 500);
+
+    final here = (await into.data()).companies.single.id!;
+    await into.saveProject(hourly(here, 'Shop', '2026-09-01', 50));
+    await from.savePayment(payment(solo.id!, '2026-10-01', 300));
+    await into.importBackup(await plan(from, into));
+    expect(paymentsIn(await into.data()), [
+      [
+        'Solo',
+        500.0,
+        {'Shop': 500.0},
+      ],
+      [
+        'Solo',
+        300.0,
+        {'Shop': 300.0},
+      ],
+    ]);
   });
 
   test(
@@ -272,6 +428,7 @@ void main() {
           'start': '2026-02-01',
           'rate': 60,
           'fixedPrice': null,
+          'archived': null,
           ...project,
         }),
         const BackupRecord(2, {
@@ -281,6 +438,7 @@ void main() {
           'start': '2026-02-01',
           'rate': 60,
           'fixedPrice': null,
+          'archived': '2026-11-20',
         }),
       ],
       'hours': [
@@ -313,6 +471,10 @@ void main() {
     };
     final fine = ProjectsBackup.fromStores(stores());
     expect(fine.projects.first.companyUuid, 'c');
+    expect(
+      [for (final project in fine.projects) project.archived],
+      [null, const LocalDate(2026, 11, 20)],
+    );
     expect(fine.entries.single.projectUuid, 'p');
     expect(fine.payments.single.projects, [('p', 60.0)]);
     expect(
@@ -329,6 +491,8 @@ void main() {
       stores(project: {'rate': null}),
       stores(project: {'rate': 0}),
       stores(project: {'start': '2026-02-30'}),
+      stores(project: {'archived': 'yesterday'}),
+      stores(project: {'archived': true}),
       stores(hoursEntry: {'projectId': 9}),
       stores(hoursEntry: {'hours': 0}),
       // A payment for no project there, another company's, the same one

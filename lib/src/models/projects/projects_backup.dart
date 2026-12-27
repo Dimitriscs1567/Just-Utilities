@@ -1,3 +1,5 @@
+import '../../utils/cents.dart';
+import '../../utils/ids.dart';
 import '../shared/backup_file.dart';
 import '../shared/backup_json.dart';
 import '../shared/chart_period.dart';
@@ -50,6 +52,7 @@ class BackupProject {
     required this.start,
     required this.rate,
     required this.fixedPrice,
+    required this.archived,
   });
 
   final String uuid;
@@ -59,6 +62,9 @@ class BackupProject {
   final double? rate;
   final double? fixedPrice;
 
+  /// The day it was archived; null when it's open.
+  final LocalDate? archived;
+
   /// The project on this device, where its company is [companyId].
   Project toProject(int companyId) => Project(
     uuid: uuid,
@@ -67,6 +73,7 @@ class BackupProject {
     start: start,
     rate: rate,
     fixedPrice: fixedPrice,
+    archived: archived,
   );
 }
 
@@ -112,23 +119,50 @@ class BackupPayment {
   final LocalDate date;
   final double amount;
 
-  /// The projects it's for (by uuid), in order, with what each gets of it.
+  /// The projects it belongs to (by uuid), in order, with what each gets of
+  /// it.
   final List<(String projectUuid, double amount)> projects;
 
-  /// The payment on this device, where its company is [companyId] and that
-  /// company's projects have [projectIds] (by uuid). A part of it for any
-  /// other project has no project here.
-  Payment toPayment(int companyId, Map<String, int> projectIds) => Payment(
-    uuid: uuid,
-    companyId: companyId,
-    date: date,
-    amount: amount,
-    projects: [
-      for (final (projectUuid, amount) in projects)
-        if (projectIds[projectUuid] case final id?)
-          PaymentProject(projectId: id, amount: amount),
-    ],
-  );
+  /// The payment on this device, where its company is [companyId] and
+  /// [projectsHere] are the projects by uuid: itself, and one more for each
+  /// other company that some of its projects moved to here, with their
+  /// parts of it. The first has its uuid.
+  List<Payment> toPayments(int companyId, Map<String, Project> projectsHere) {
+    final byCompany = <int, List<PaymentProject>>{};
+    for (final (projectUuid, amount) in projects) {
+      final project = projectsHere[projectUuid];
+      if (project == null) continue;
+      byCompany
+          .putIfAbsent(project.companyId, () => [])
+          .add(PaymentProject(projectId: project.id!, amount: amount));
+    }
+    final own = byCompany.remove(companyId) ?? const [];
+    final elsewhere = {
+      for (final MapEntry(key: company, value: parts) in byCompany.entries)
+        company: toCents(parts.fold(0, (sum, part) => sum + part.amount)),
+    };
+    final ownAmount = toCents(
+      amount - elsewhere.values.fold(0.0, (sum, amount) => sum + amount),
+    );
+    final payments = <Payment>[];
+    void add(int companyId, double amount, List<PaymentProject> projects) =>
+        payments.add(
+          Payment(
+            uuid: payments.isEmpty ? uuid : newUuid(),
+            companyId: companyId,
+            date: date,
+            amount: amount,
+            projects: projects,
+          ),
+        );
+    if (ownAmount > 0) {
+      add(companyId, elsewhere.isEmpty ? amount : ownAmount, own);
+    }
+    for (final MapEntry(key: company, value: amount) in elsewhere.entries) {
+      add(company, amount, byCompany[company]!);
+    }
+    return payments;
+  }
 }
 
 /// Whose screen a chart in a backup is on: the overview (both null), a
@@ -212,6 +246,9 @@ class ProjectsBackup {
         start: readDate(value, 'start'),
         rate: rate,
         fixedPrice: fixedPrice,
+        archived: value['archived'] == null
+            ? null
+            : readDate(value, 'archived'),
       );
       projectUuids[intKeyOf(record)] = project.uuid;
       projects.putIfAbsent(project.uuid, () => project);
@@ -241,7 +278,7 @@ class ProjectsBackup {
       final value = record.value;
       final companyUuid = companyOf(value['companyId']);
       final amount = readPositive(value, 'amount');
-      // It's for its company's projects, each once, and they get no more
+      // It belongs to projects of its company, each once, which get no more
       // than all of it (to the cent).
       final list = value['projects'];
       if (list is! List<Object?>) damaged();
@@ -382,8 +419,13 @@ class ProjectsBackup {
             BackupRecord(
               payment.id!,
               payment
-                  .withoutProjects(
-                    (id) => projectCompanies[id] != payment.companyId,
+                  .copyWith(
+                    projects: [
+                      for (final part in payment.projects)
+                        if (projectCompanies[part.projectId] ==
+                            payment.companyId)
+                          part,
+                    ],
                   )
                   .toJson(),
             ),
@@ -429,8 +471,9 @@ double? _optionalPositive(Map<String, Object?> json, String key) =>
 /// What importing a backup would add to this device and what it leaves.
 /// Companies, projects, hours, payments and charts are matched by uuid, and
 /// anything this device doesn't have is added; nothing here is removed or
-/// changed. A chart is left out when its screen already shows that kind.
-/// The backup's currency is taken only when this device hasn't picked one.
+/// changed. Hours and payments of a project that's archived here are left
+/// out, and so is a chart whose screen already shows its kind. The backup's
+/// currency is taken only when this device hasn't picked one.
 class ProjectsImport {
   const ProjectsImport({
     required this.newCompanies,
@@ -441,6 +484,7 @@ class ProjectsImport {
     required this.entriesHere,
     required this.newPayments,
     required this.paymentsHere,
+    required this.archivedLeftOut,
     required this.newCharts,
     required this.chartsHere,
     required this.chartsLeftOut,
@@ -503,23 +547,57 @@ class ProjectsImport {
       for (final project in backup.projects)
         if (!projectIds.contains(project.uuid)) project,
     ];
-    final newEntries = [
-      for (final entry in backup.entries)
-        if (!entryIds.contains(entry.uuid)) entry,
-    ];
-    final newPayments = [
-      for (final payment in backup.payments)
-        if (!paymentIds.contains(payment.uuid)) payment,
-    ];
+
+    // What this device doesn't have, but for the projects archived here.
+    final archived = {
+      for (final project in here.projects)
+        if (project.isArchived) project.uuid,
+    };
+    final archivedLeftOut = <String, ({int entries, int payments})>{};
+    void leaveOut(String project, {int entries = 0, int payments = 0}) {
+      final counts = archivedLeftOut[project] ?? (entries: 0, payments: 0);
+      archivedLeftOut[project] = (
+        entries: counts.entries + entries,
+        payments: counts.payments + payments,
+      );
+    }
+
+    final newEntries = <BackupHours>[];
+    var entriesHere = 0;
+    for (final entry in backup.entries) {
+      if (entryIds.contains(entry.uuid)) {
+        entriesHere++;
+      } else if (archived.contains(entry.projectUuid)) {
+        leaveOut(entry.projectUuid, entries: 1);
+      } else {
+        newEntries.add(entry);
+      }
+    }
+    final newPayments = <BackupPayment>[];
+    var paymentsHere = 0;
+    for (final payment in backup.payments) {
+      final locked = payment.projects
+          .map((part) => part.$1)
+          .where(archived.contains)
+          .firstOrNull;
+      if (paymentIds.contains(payment.uuid)) {
+        paymentsHere++;
+      } else if (locked != null) {
+        leaveOut(locked, payments: 1);
+      } else {
+        newPayments.add(payment);
+      }
+    }
     return ProjectsImport(
       newCompanies: newCompanies,
       companiesHere: backup.companies.length - newCompanies.length,
       newProjects: newProjects,
       projectsHere: backup.projects.length - newProjects.length,
       newEntries: newEntries,
-      entriesHere: backup.entries.length - newEntries.length,
+      entriesHere: entriesHere,
       newPayments: newPayments,
-      paymentsHere: backup.payments.length - newPayments.length,
+      paymentsHere: paymentsHere,
+      archivedLeftOut: archivedLeftOut,
       newCharts: newCharts,
       chartsHere: chartsHere,
       chartsLeftOut: chartsLeftOut,
@@ -544,6 +622,11 @@ class ProjectsImport {
   final int entriesHere;
   final List<BackupPayment> newPayments;
   final int paymentsHere;
+
+  /// How many lines of hours and payments are left out because their
+  /// project (by uuid) is archived on this device. A payment of several
+  /// counts for the first one archived.
+  final Map<String, ({int entries, int payments})> archivedLeftOut;
 
   /// Charts to add at the end of their screens.
   final List<BackupProjectsChart> newCharts;

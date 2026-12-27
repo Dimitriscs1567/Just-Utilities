@@ -44,7 +44,8 @@ HoursEntry hours(int projectId, String date, double hours, String task) =>
       task: task,
     );
 
-/// A payment, for the projects of [parts] (id: amount) when given.
+/// A payment, with [parts] (project id: amount) of it for projects; without
+/// them it waits for its company's first project.
 Payment payment(
   int companyId,
   String date,
@@ -66,22 +67,27 @@ Payment payment(
 /// - Acme (EUR, company 1): Website (project 1), a fixed price of €4,000
 ///   from 10 Jan 2026; App (2), €60/h from 1 Feb 2026, 14.5 h (€870) in
 ///   four lines; Support (3), €40/h from 1 Jun 2026, 3.5 h (€140) in two
-///   lines, one of them on 20 Nov 2026; payments of €3,000 (1 Mar 2026) and
-///   €1,500 (15 Aug 2026). So Website is paid in full, App has €370 left
+///   lines, one of them on 20 Nov 2026; payments of €3,000 (1 Mar 2026,
+///   payment 1, all Website's) and €1,500 (15 Aug 2026, payment 2: €1,000
+///   Website's, €500 App's). So Website is paid in full, App has €370 left
 ///   and Support €140: €510 owed.
 /// - with [nordic], Nordic AB (SEK, company 2): Shop (4), 500 kr/h from 1
 ///   Sep 2026, 6 h (3,000 kr), 2 h of them on 25 Nov 2026; a payment of
-///   1,000 kr (1 Oct 2026): 2,000 kr owed.
+///   1,000 kr (1 Oct 2026, payment 3): 2,000 kr owed.
 ///
-/// Then [charts] on their screens, and the totals' currency when given.
+/// Then [charts] on their screens, the totals' currency when given, and
+/// the projects of [archived] (id: date) archived.
 Future<void> Function(AppDatabase db) seedProjects({
   bool nordic = true,
   Map<ProjectsScope, List<ProjectsChartKind>> charts = const {},
   FinanceCurrency? currency = FinanceCurrency.eur,
+  Map<int, String> archived = const {},
 }) => (db) async {
   final repository = ProjectsRepository(db);
   final acme = (await repository.saveCompany(company('Acme'))).id!;
-  await repository.saveProject(fixed(acme, 'Website', '2026-01-10', 4000));
+  final website = (await repository.saveProject(
+    fixed(acme, 'Website', '2026-01-10', 4000),
+  )).id!;
   final app = (await repository.saveProject(
     hourly(acme, 'App', '2026-02-01', 60),
   )).id!;
@@ -98,8 +104,12 @@ Future<void> Function(AppDatabase db) seedProjects({
   ]) {
     await repository.saveHours(entry);
   }
-  await repository.savePayment(payment(acme, '2026-03-01', 3000));
-  await repository.savePayment(payment(acme, '2026-08-15', 1500));
+  await repository.savePayment(
+    payment(acme, '2026-03-01', 3000, parts: {website: 3000}),
+  );
+  await repository.savePayment(
+    payment(acme, '2026-08-15', 1500, parts: {website: 1000, app: 500}),
+  );
   if (nordic) {
     final id = (await repository.saveCompany(
       company('Nordic AB', currency: FinanceCurrency.sek),
@@ -109,7 +119,9 @@ Future<void> Function(AppDatabase db) seedProjects({
     )).id!;
     await repository.saveHours(hours(shop, '2026-09-02', 4, 'Product pages'));
     await repository.saveHours(hours(shop, '2026-11-25', 2, 'Checkout'));
-    await repository.savePayment(payment(id, '2026-10-01', 1000));
+    await repository.savePayment(
+      payment(id, '2026-10-01', 1000, parts: {shop: 1000}),
+    );
   }
   for (final MapEntry(key: scope, value: kinds) in charts.entries) {
     await repository.saveCharts(scope, [
@@ -118,5 +130,8 @@ Future<void> Function(AppDatabase db) seedProjects({
   }
   if (currency != null) {
     await repository.saveSettings(ProjectsSettings(currency: currency));
+  }
+  for (final MapEntry(key: id, value: date) in archived.entries) {
+    await repository.archiveProject(id, LocalDate.parse(date));
   }
 };

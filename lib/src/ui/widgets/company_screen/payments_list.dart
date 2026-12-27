@@ -6,12 +6,15 @@ import '../../../models/projects/payment.dart';
 import '../../../models/projects/projects_math.dart';
 import '../../../models/shared/year_month.dart';
 import '../../../providers/shared/formats_providers.dart';
+import '../../../utils/formatting.dart';
 import '../shared/projects_deletes.dart';
+import '../shared/row_lock.dart';
 import '../shared/row_menu.dart';
 
 /// A company's payments by month, newest first: a card a month headed by
-/// the month and its total, then each payment's date, the projects it's for
-/// and its amount, with a ⋮ with Edit and Delete.
+/// the month and its total, then each payment's date, the projects it
+/// belongs to and its amount, with a ⋮ with Edit and Delete, or a lock when
+/// one of its projects is archived.
 class PaymentsList extends ConsumerWidget {
   const PaymentsList({required this.status, super.key});
 
@@ -85,8 +88,7 @@ class PaymentsList extends ConsumerWidget {
                                 style: theme.textTheme.bodyLarge,
                               ),
                               Text(
-                                paymentProjects(payment, status, formats) ??
-                                    'No project: oldest first',
+                                paymentProjects(payment, status, formats),
                                 style: secondary,
                               ),
                             ],
@@ -97,15 +99,23 @@ class PaymentsList extends ConsumerWidget {
                           formats.amount(payment.amount, code),
                           style: theme.textTheme.bodyLarge,
                         ),
-                        RowMenu(
-                          tooltip: 'Payment options',
-                          onEdit: () => context.go(
-                            '/projects/companies/${company.id}/payments/'
-                            '${payment.id}',
+                        switch (status.archivedOf(payment)) {
+                          [] => RowMenu(
+                            tooltip: 'Payment options',
+                            onEdit: () => context.go(
+                              '/projects/companies/${company.id}/payments/'
+                              '${payment.id}',
+                            ),
+                            onDelete: () =>
+                                deletePayment(context, ref, payment, status),
                           ),
-                          onDelete: () =>
-                              deletePayment(context, ref, payment, status),
-                        ),
+                          final archived => RowLock(
+                            reason:
+                                '${joinWithAnd([for (final project in archived) project.name])} '
+                                '${archived.length == 1 ? 'is' : 'are'} '
+                                "archived, so this payment can't be changed",
+                          ),
+                        },
                       ],
                     ),
                   ),

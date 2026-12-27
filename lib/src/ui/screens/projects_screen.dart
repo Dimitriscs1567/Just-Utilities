@@ -25,8 +25,8 @@ class ProjectsScreen extends ConsumerWidget {
     final figures = ref.watch(projectsFiguresProvider);
     final currency = ref.watch(projectsCurrencyProvider);
     final charts = ref.watch(projectsChartsProvider(_scope)).value;
-    final hasProjects =
-        figures?.work.any((company) => company.projects.isNotEmpty) ?? false;
+    // Hours are logged on open projects.
+    final hasOpen = figures?.lastLogged() != null;
     return Scaffold(
       appBar: AppBar(
         title: const Text('Projects'),
@@ -37,7 +37,7 @@ class ProjectsScreen extends ConsumerWidget {
           ),
         ],
       ),
-      floatingActionButton: hasProjects
+      floatingActionButton: hasOpen
           ? FloatingActionButton.extended(
               onPressed: () => context.go('/projects/hours/new'),
               icon: const Icon(Icons.add),

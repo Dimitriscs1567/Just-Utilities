@@ -5,8 +5,10 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:just_utilities/src/models/projects/payment.dart';
 import 'package:just_utilities/src/models/projects/projects_chart.dart';
+import 'package:just_utilities/src/models/shared/local_date.dart';
 import 'package:just_utilities/src/repositories/projects/projects_repository.dart';
 import 'package:just_utilities/src/services/database/app_database.dart';
+import 'package:just_utilities/src/ui/widgets/shared/row_lock.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../support/projects_seed.dart';
@@ -63,6 +65,38 @@ String choiceText(WidgetTester tester, String project) {
 bool canTap(WidgetTester tester, String project) =>
     tester.widget<ListTile>(choice(project)).enabled;
 
+/// The number [project] has there (its place in the order the payment pays);
+/// null without one.
+String? placeOf(WidgetTester tester, String project) => tester
+    .widgetList<Text>(
+      find.descendant(
+        of: find.descendant(
+          of: choice(project),
+          matching: find.byType(Container),
+        ),
+        matching: find.byType(Text),
+      ),
+    )
+    .firstOrNull
+    ?.data;
+
+/// Whether [project] is ticked there, not only reached.
+bool isTicked(WidgetTester tester, String project) => tester
+    .widgetList<Semantics>(
+      find.ancestor(of: choice(project), matching: find.byType(Semantics)),
+    )
+    .map((semantics) => semantics.properties.checked)
+    .nonNulls
+    .single;
+
+/// The ⋮ of [project]'s row on its company's Projects tab.
+Finder projectMenu(String project) => find.descendant(
+  of: find
+      .ancestor(of: find.text(project), matching: find.byType(InkWell))
+      .first,
+  matching: find.byTooltip('Project options'),
+);
+
 void main() {
   testWidgets('a company, a project, hours and a payment added through the '
       'forms', (tester) async {
@@ -75,8 +109,14 @@ void main() {
     await tester.pump();
     await tapAndSettle(tester, find.text('Save'));
 
-    // A new company opens, on its Projects tab.
+    // A new company opens, on its Projects tab. Hours and payments need a
+    // project.
     expect(find.text('Acme'), findsOneWidget);
+    await tapAndSettle(tester, tab('Hours'));
+    expect(find.text('Log hours'), findsNothing);
+    await tapAndSettle(tester, tab('Payments'));
+    expect(find.text('Add payment'), findsNothing);
+    await tapAndSettle(tester, tab('Projects'));
     expect(find.text('Add your first project'), findsOneWidget);
     await tapAndSettle(tester, find.text('Add project'));
     expect(find.text('New project'), findsOneWidget);
@@ -109,10 +149,9 @@ void main() {
     expect(find.text('New payment · Acme'), findsOneWidget);
     await tester.enterText(find.byType(TextFormField), '100');
     await tester.pump();
-    expect(find.text('Without a project, oldest first:'), findsOneWidget);
-    expect(rich('Website: €100 · €25 left'), findsOneWidget);
+    expect(choiceText(tester, 'Website'), '€100 · €25 left');
     await tapAndSettle(tester, find.text('Save'));
-    expect(find.text('No project: oldest first'), findsOneWidget);
+    expect(find.text('Website'), findsOneWidget);
     expect(find.text('28 Nov 2026'), findsOneWidget);
     expect(find.text('€100'), findsNWidgets(2));
 
@@ -127,6 +166,7 @@ void main() {
     );
     expect(data!.entries.single.hours, 2.5);
     expect(data.payments.single.amount, 100);
+    expect(data.payments.single.waiting, 0);
   });
 
   testWidgets("the overview adds up every company in the chip's currency", (
@@ -188,6 +228,9 @@ void main() {
     expect(find.text('15 Aug 2026'), findsOneWidget);
     expect(find.text('March 2026'), findsOneWidget);
     expect(find.text('€3,000'), findsNWidgets(2));
+    // Each payment names its projects, with their parts when it's shared.
+    expect(find.text('Website'), findsOneWidget);
+    expect(find.text('Website\u00A0€1,000 · App\u00A0€500'), findsOneWidget);
   });
 
   testWidgets("a project's page: its billing, what's paid and its hours", (
@@ -216,59 +259,81 @@ void main() {
     expect(rich('Since Feb 2026'), findsOneWidget);
   });
 
-  testWidgets('a payment without a project shows what it pays, oldest first', (
-    tester,
-  ) async {
+  testWidgets('a payment goes to the oldest projects that owe by itself, and '
+      'says so before it is saved', (tester) async {
     await openProjects(
       tester,
       seed: seedProjects(),
       location: '/projects/companies/1/payments/new',
     );
 
+    expect(
+      find.text('Goes to the oldest first. Tap to choose yourself.'),
+      findsOneWidget,
+    );
+    // Website is paid in full, so it isn't offered.
+    expect(choice('Website'), findsNothing);
+    expect(choiceText(tester, 'App'), '€370 left');
+    expect(choiceText(tester, 'Support'), '€140 left');
+    expect(placeOf(tester, 'App'), isNull);
+
+    await tester.enterText(find.byType(TextFormField), '300');
+    await tester.pumpAndSettle();
+    expect(choiceText(tester, 'App'), '€300 · €70 left');
+    expect(placeOf(tester, 'App'), '1');
+    expect(isTicked(tester, 'App'), isFalse);
+    expect(choiceText(tester, 'Support'), '€140 left');
+    expect(placeOf(tester, 'Support'), isNull);
+
+    // More than everything owed stays on the last one it reaches.
     await tester.enterText(find.byType(TextFormField), '1000');
     await tester.pumpAndSettle();
-    expect(rich('App: €370 · now paid in full'), findsOneWidget);
-    expect(rich('Support: €140 · now paid in full'), findsOneWidget);
-    expect(find.text('€490 paid ahead, for the next hours'), findsOneWidget);
+    expect(choiceText(tester, 'App'), '€370 · now paid in full');
+    expect(choiceText(tester, 'Support'), '€630 · €490 paid ahead');
+    expect(placeOf(tester, 'Support'), '2');
+
+    await tapAndSettle(tester, find.text('Save'));
+    expect(find.text('App\u00A0€370 · Support\u00A0€630'), findsOneWidget);
+    await tapAndSettle(tester, tab('Projects'));
+    expect(
+      find.text('€5,010 of €5,010 paid · €490 paid ahead'),
+      findsOneWidget,
+    );
+    expect(find.text('€490 paid ahead'), findsOneWidget);
+    await tapAndSettle(tester, find.text('Support'));
+    expect(rich('3.5 h · €490 paid ahead'), findsOneWidget);
   });
 
-  testWidgets('a payment is for the projects ticked, in that order; its row '
-      'names them', (tester) async {
+  testWidgets('a payment goes first to the projects ticked, in that order; '
+      'its row names them', (tester) async {
     final app = await openProjects(
       tester,
       seed: seedProjects(),
       location: '/projects/companies/1/payments/new',
     );
 
-    // Website is paid in full, so it isn't offered.
-    expect(
-      find.text('For (optional): tap in the order it pays'),
-      findsOneWidget,
-    );
-    expect(choice('Website'), findsNothing);
-    expect(choiceText(tester, 'App'), '€370 left');
-    expect(choiceText(tester, 'Support'), '€140 left');
-
+    // More than Support has left: the rest goes to the oldest by itself.
     await tester.enterText(find.byType(TextFormField), '300');
     await tester.pumpAndSettle();
-    expect(rich('App: €300 · €70 left'), findsOneWidget);
-
-    // More than Support has left: the rest pays the oldest, or a second
-    // project.
     await tapAndSettle(tester, choice('Support'));
+    expect(find.text('Support first, the rest to the oldest.'), findsOneWidget);
     expect(choiceText(tester, 'Support'), '€140 · now paid in full');
-    expect(find.text('The other €160, oldest first:'), findsOneWidget);
-    expect(rich('App: €160 · €210 left'), findsOneWidget);
+    expect(placeOf(tester, 'Support'), '1');
+    expect(isTicked(tester, 'Support'), isTrue);
+    expect(choiceText(tester, 'App'), '€160 · €210 left');
+    expect(placeOf(tester, 'App'), '2');
+    expect(isTicked(tester, 'App'), isFalse);
 
     await tapAndSettle(tester, choice('App'));
+    expect(
+      find.text('Support and App first, the rest to the oldest.'),
+      findsOneWidget,
+    );
     expect(choiceText(tester, 'App'), '€160 · €210 left');
-    expect(rich('oldest first'), findsNothing);
-    expect(find.text('1'), findsOneWidget);
-    expect(find.text('2'), findsOneWidget);
+    expect(isTicked(tester, 'App'), isTrue);
 
     await tapAndSettle(tester, find.text('Save'));
     expect(find.text('Support\u00A0€140 · App\u00A0€160'), findsOneWidget);
-    expect(find.text('No project: oldest first'), findsNWidgets(2));
 
     await tapAndSettle(tester, tab('Projects'));
     expect(find.text('Paid in full'), findsNWidgets(2));
@@ -281,6 +346,42 @@ void main() {
       PaymentProject(projectId: 3, amount: 140),
       PaymentProject(projectId: 2, amount: 160),
     ]);
+  });
+
+  testWidgets('when nothing is owed, a payment is paid ahead on the newest, '
+      'or on the project ticked', (tester) async {
+    await openProjects(
+      tester,
+      seed: (db) async {
+        await seedProjects()(db);
+        await ProjectsRepository(
+          db,
+        ).savePayment(payment(1, '2026-11-20', 510, parts: {2: 370, 3: 140}));
+        // Costs nothing yet.
+        await ProjectsRepository(db)
+            .saveProject(hourly(1, 'Maintenance', '2026-11-25', 50));
+      },
+      location: '/projects/companies/1/payments/new',
+    );
+
+    expect(
+      find.text(
+        'Nothing is owed, so the newest is paid ahead. Tap to choose '
+        'yourself.',
+      ),
+      findsOneWidget,
+    );
+    expect(choiceText(tester, 'Website'), 'Paid in full');
+    expect(choiceText(tester, 'Maintenance'), 'No hours yet');
+    await tester.enterText(find.byType(TextFormField), '250');
+    await tester.pumpAndSettle();
+    expect(choiceText(tester, 'Maintenance'), '€250 · €250 paid ahead');
+
+    await tapAndSettle(tester, choice('App'));
+    expect(find.text('Nothing is owed, so App is paid ahead.'), findsOneWidget);
+    expect(choiceText(tester, 'App'), '€250 · €250 paid ahead');
+    expect(choiceText(tester, 'Maintenance'), 'No hours yet');
+    expect(canTap(tester, 'Maintenance'), isFalse);
   });
 
   testWidgets('once a payment is used up no other project can be ticked, only '
@@ -299,8 +400,11 @@ void main() {
     await tapAndSettle(tester, choice('App'));
     expect(choiceText(tester, 'App'), '€370 left');
 
+    // Unticked, it goes to the oldest again, and any can be ticked.
     await tapAndSettle(tester, choice('Support'));
     expect(choiceText(tester, 'Support'), '€140 left');
+    expect(choiceText(tester, 'App'), '€100 · €270 left');
+    expect(canTap(tester, 'Support'), isTrue);
     await tapAndSettle(tester, choice('App'));
     expect(choiceText(tester, 'App'), '€100 · €270 left');
     expect(canTap(tester, 'Support'), isFalse);
@@ -341,24 +445,33 @@ void main() {
     expect(find.text('Discard changes?'), findsOneWidget);
   });
 
-  testWidgets('an older payment can be said to be for a project that later '
-      'money pays', (tester) async {
+  testWidgets('an edited payment has its projects ticked, and can go to '
+      'others', (tester) async {
     await openProjects(
       tester,
       seed: seedProjects(),
       location: '/projects/companies/1/payments/1',
     );
 
-    expect(choiceText(tester, 'Website'), '€4,000 left');
-    expect(choiceText(tester, 'App'), '€870 left');
-    // The second payment pays Website's last €1,000.
-    expect(rich('Website: €3,000 · now paid in full'), findsOneWidget);
-    await tapAndSettle(tester, choice('Website'));
     expect(choiceText(tester, 'Website'), '€3,000 · now paid in full');
+    expect(isTicked(tester, 'Website'), isTrue);
+    // What the other payment leaves on it.
+    expect(choiceText(tester, 'App'), '€370 left');
+    expect(canTap(tester, 'App'), isFalse);
+
+    await tapAndSettle(tester, choice('Website'));
+    await tapAndSettle(tester, choice('App'));
+    await tapAndSettle(tester, choice('Support'));
+    expect(choiceText(tester, 'App'), '€370 · now paid in full');
+    expect(choiceText(tester, 'Support'), '€140 · now paid in full');
+    expect(choiceText(tester, 'Website'), '€2,490 · €510 left');
+    expect(placeOf(tester, 'Website'), '3');
     await tapAndSettle(tester, find.text('Save'));
 
-    expect(find.text('Website'), findsOneWidget);
-    expect(find.text('No project: oldest first'), findsOneWidget);
+    expect(
+      find.text('App\u00A0€370 · Support\u00A0€140 · Website\u00A0€2,490'),
+      findsOneWidget,
+    );
   });
 
   testWidgets("a saved split stays until the payment's amount or projects "
@@ -427,9 +540,8 @@ void main() {
     expect(find.text('Nordic AB'), findsOneWidget);
   });
 
-  testWidgets('a project row has Edit and Delete; deleting asks first', (
-    tester,
-  ) async {
+  testWidgets('deleting a project asks first, naming its hours and what was '
+      'paid for it', (tester) async {
     await openProjects(tester, seed: seedProjects(nordic: false));
 
     await tapAndSettle(tester, find.byTooltip('Project options').first);
@@ -437,16 +549,282 @@ void main() {
     expect(find.text('Delete App?'), findsOneWidget);
     expect(
       find.text(
-        "This deletes its 4 lines of hours. Acme's payments then fill its "
-        'other projects.',
+        'This deletes its 4 lines of hours and its €500 of the payment of 15 '
+        "Aug 2026, which becomes €1,000. It can't be undone.",
       ),
       findsOneWidget,
     );
     await tapAndSettle(tester, find.text('Delete').last);
     expect(find.text('App'), findsNothing);
-    // Without App, the €500 it had goes to Support (€140), €360 ahead.
-    expect(find.text('€360 paid ahead'), findsOneWidget);
+    expect(find.text('€4,000 of €4,140 paid'), findsOneWidget);
+
+    // Website has a payment of its own, and part of the other.
+    await tapAndSettle(tester, find.text('Acme'));
+    await tapAndSettle(tester, projectMenu('Website'));
+    await tapAndSettle(tester, find.text('Delete'));
+    expect(
+      find.text("This deletes its 2 payments, €4,000. It can't be undone."),
+      findsOneWidget,
+    );
   });
+
+  testWidgets("a project's own payments go with it, and its part of a shared "
+      'one', (tester) async {
+    await openProjects(
+      tester,
+      seed: seedProjects(),
+      location: '/projects/companies/1/projects/1',
+    );
+
+    await tapAndSettle(tester, find.byTooltip('Project options'));
+    await tapAndSettle(tester, find.text('Delete project'));
+    expect(
+      find.text(
+        'This deletes its 1 payment, €3,000. It also takes its €1,000 out of '
+        "the payment of 15 Aug 2026, which becomes €500. It can't be undone.",
+      ),
+      findsOneWidget,
+    );
+    await tapAndSettle(tester, find.text('Delete'));
+
+    // Back on its company's page.
+    expect(find.text('Projects · 2'), findsOneWidget);
+    await tapAndSettle(tester, tab('Payments'));
+    expect(find.text('App'), findsOneWidget);
+    expect(find.text('€500'), findsNWidgets(2));
+  });
+
+  testWidgets('a project moved to another company says what moves with it', (
+    tester,
+  ) async {
+    await openProjects(
+      tester,
+      seed: seedProjects(),
+      location: '/projects/companies/1/projects/2/edit',
+    );
+
+    await tapAndSettle(tester, find.text('Acme'));
+    await tapAndSettle(tester, find.text('Nordic AB').last);
+    expect(
+      find.text(
+        'Its 4 lines of hours and the €500 paid for it move with it. The '
+        'amounts become kr; nothing is converted.',
+      ),
+      findsOneWidget,
+    );
+    await tapAndSettle(tester, find.text('Save'));
+    expect(rich('14.5 h · kr500 paid · kr370 left'), findsOneWidget);
+  });
+
+  testWidgets('a project that is paid in full can be archived: it moves to '
+      'the other side of a switch, still in the sums', (tester) async {
+    await openProjects(
+      tester,
+      seed: seedProjects(),
+      location: '/projects/companies/1',
+    );
+    expect(find.text('Projects · 3'), findsOneWidget);
+    expect(rich('Archived'), findsNothing);
+
+    // One that still owes can't be.
+    await tapAndSettle(tester, projectMenu('App'));
+    expect(find.text("Once it's paid in full"), findsOneWidget);
+    await tapAndSettle(tester, find.text('Archive'));
+    expect(find.byType(AlertDialog), findsNothing);
+    await tester.tapAt(const Offset(5, 5));
+    await tester.pumpAndSettle();
+
+    await tapAndSettle(tester, projectMenu('Website'));
+    expect(find.text("Once it's paid in full"), findsNothing);
+    await tapAndSettle(tester, find.text('Archive'));
+    expect(find.text('Archive Website?'), findsOneWidget);
+    expect(
+      find.text(
+        "It stays in the charts and totals. While it's archived, its hours "
+        "and payments can't be changed and no hours can be added.\n\n"
+        'That includes the €1,500 payment it shares with App.',
+      ),
+      findsOneWidget,
+    );
+    await tapAndSettle(tester, find.text('Archive'));
+
+    expect(find.text('Open · 2'), findsOneWidget);
+    expect(find.text('Archived · 1'), findsOneWidget);
+    expect(find.text('Projects · 3'), findsNothing);
+    expect(find.text('Website'), findsNothing);
+    expect(find.text('App'), findsOneWidget);
+    expect(find.text('€4,500 of €5,010 paid'), findsOneWidget);
+
+    await tapAndSettle(tester, find.text('Archived · 1'));
+    expect(find.text('App'), findsNothing);
+    expect(find.text('€4,000 · archived 28 Nov 2026'), findsOneWidget);
+    expect(find.text('€4,500 of €5,010 paid'), findsOneWidget);
+    await tapAndSettle(tester, projectMenu('Website'));
+    expect(find.text('Edit'), findsNothing);
+    expect(find.text('Delete'), findsNothing);
+    await tapAndSettle(tester, find.text('Unarchive'));
+
+    // The last one is open again, so there's no switch.
+    expect(find.text('Projects · 3'), findsOneWidget);
+    expect(find.text('From 10 Jan 2026 · fixed price €4,000'), findsOneWidget);
+  });
+
+  testWidgets("an archived project's hours and payments are locked, and say "
+      'why', (tester) async {
+    await openProjects(
+      tester,
+      seed: (db) async {
+        await seedProjects()(db);
+        final repository = ProjectsRepository(db);
+        await repository.savePayment(
+          payment(1, '2026-11-20', 140, parts: {3: 140}),
+        );
+        await repository.archiveProject(3, const LocalDate(2026, 11, 21));
+      },
+      location: '/projects/companies/1',
+    );
+
+    await tapAndSettle(tester, tab('Hours'));
+    // Support has two lines, App four.
+    expect(find.byType(RowLock), findsNWidgets(2));
+    expect(find.byTooltip('Hours options'), findsNWidgets(4));
+    await tapAndSettle(tester, find.byType(RowLock).first);
+    // It stays long enough to be read.
+    await tester.pump(const Duration(seconds: 3));
+    expect(
+      find.text("Support is archived, so its hours can't be changed"),
+      findsOneWidget,
+    );
+    await tester.pump(const Duration(seconds: 2));
+    await tester.pumpAndSettle();
+    expect(
+      find.text("Support is archived, so its hours can't be changed"),
+      findsNothing,
+    );
+
+    await tapAndSettle(tester, tab('Payments'));
+    expect(find.byType(RowLock), findsOneWidget);
+    expect(find.byTooltip('Payment options'), findsNWidgets(2));
+    expect(
+      find.byTooltip("Support is archived, so this payment can't be changed"),
+      findsOneWidget,
+    );
+
+    // The payment form doesn't offer it, nor does the hours one.
+    await tapAndSettle(tester, find.text('Add payment'));
+    expect(choice('App'), findsOneWidget);
+    expect(choice('Support'), findsNothing);
+    await tapAndSettle(tester, find.byType(CloseButton));
+    await tapAndSettle(tester, tab('Hours'));
+    await tapAndSettle(tester, find.text('Log hours'));
+    await tapAndSettle(tester, find.text('App · Acme'));
+    expect(find.text('Website · Acme'), findsWidgets);
+    expect(find.text('Support · Acme'), findsNothing);
+  });
+
+  testWidgets("an archived project's page has its date, no Log hours, and only "
+      'Unarchive', (tester) async {
+    await openProjects(
+      tester,
+      seed: (db) async {
+        await seedProjects()(db);
+        final repository = ProjectsRepository(db);
+        await repository.savePayment(
+          payment(1, '2026-11-20', 140, parts: {3: 140}),
+        );
+        await repository.archiveProject(3, const LocalDate(2026, 11, 21));
+      },
+      location: '/projects/companies/1/projects/3',
+    );
+
+    expect(rich('3.5 h · Paid in full'), findsOneWidget);
+    expect(find.text('Archived 21 Nov 2026'), findsOneWidget);
+    expect(find.text('Log hours'), findsNothing);
+    expect(find.byType(RowLock), findsNWidgets(2));
+    // Its charts can still be arranged.
+    expect(find.text('Add chart'), findsOneWidget);
+
+    await tapAndSettle(tester, find.byTooltip('Project options'));
+    expect(find.text('Edit project'), findsNothing);
+    expect(find.text('Delete project'), findsNothing);
+    await tapAndSettle(tester, find.text('Unarchive project'));
+    expect(find.text('Archived 21 Nov 2026'), findsNothing);
+    expect(find.text('Log hours'), findsOneWidget);
+    expect(find.byType(RowLock), findsNothing);
+  });
+
+  testWidgets("the overview's card says how many are archived; the sums have "
+      'them too', (tester) async {
+    await openProjects(tester, seed: seedProjects(archived: {1: '2026-11-20'}));
+
+    expect(find.text('€692'), findsOneWidget);
+    expect(find.text('€4,500 of €5,010 paid'), findsOneWidget);
+    expect(find.text('1 archived'), findsOneWidget);
+    expect(rich('Paid in full'), findsNothing);
+  });
+
+  testWidgets('with every project archived there is nothing to log hours on '
+      'or pay', (tester) async {
+    await openProjects(
+      tester,
+      seed: (db) async {
+        final repository = ProjectsRepository(db);
+        await repository.saveCompany(company('Solo'));
+        await repository.saveProject(fixed(1, 'Logo', '2026-05-01', 800));
+        await repository.savePayment(
+          payment(1, '2026-06-01', 800, parts: {1: 800}),
+        );
+        await repository.archiveProject(1, const LocalDate(2026, 6, 2));
+      },
+    );
+    expect(find.text('Log hours'), findsNothing);
+
+    await tapAndSettle(tester, find.text('Solo'));
+    expect(find.text('Open · 0'), findsOneWidget);
+    expect(rich('No open projects.'), findsOneWidget);
+    expect(find.text('Add project'), findsOneWidget);
+    await tapAndSettle(tester, tab('Hours'));
+    expect(find.text('Log hours'), findsNothing);
+    await tapAndSettle(tester, tab('Payments'));
+    expect(find.text('Add payment'), findsNothing);
+    expect(find.byType(RowLock), findsOneWidget);
+  });
+
+  for (final (what, path, message) in [
+    ('its form', 'projects/1/edit', 'Unarchive it to change it.'),
+    ('its hours', 'hours/7', 'Unarchive it to change its hours.'),
+    (
+      'new hours on it',
+      'projects/1/hours/new',
+      'Unarchive it to log hours on it.',
+    ),
+    (
+      'a payment it shares',
+      'payments/2',
+      'Unarchive it to change this payment.',
+    ),
+  ]) {
+    testWidgets('$what, opened directly, says that the project is archived', (
+      tester,
+    ) async {
+      await openProjects(
+        tester,
+        seed: (db) async {
+          await seedProjects(nordic: false)(db);
+          final repository = ProjectsRepository(db);
+          await repository.saveHours(hours(1, '2026-01-12', 2, 'Kick-off'));
+          await repository.archiveProject(1, const LocalDate(2026, 11, 20));
+        },
+        location: '/projects/companies/1/$path',
+      );
+
+      expect(find.text('Website is archived'), findsOneWidget);
+      expect(find.text(message), findsOneWidget);
+      expect(find.text('Save'), findsNothing);
+      await tapAndSettle(tester, find.text('Open Website'));
+      expect(find.text('Archived 20 Nov 2026'), findsOneWidget);
+    });
+  }
 
   testWidgets("Log hours on the overview is on the last hours' project", (
     tester,

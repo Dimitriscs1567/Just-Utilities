@@ -6,13 +6,14 @@ import '../../../models/projects/projects_math.dart';
 import '../../../providers/shared/formats_providers.dart';
 import '../../theme/app_theme.dart';
 import '../shared/paid_bar.dart';
+import '../shared/project_state.dart';
 import '../shared/projects_deletes.dart';
 import '../shared/row_menu.dart';
 
 /// A company on the overview, in its currency: what it owes, a paid bar,
 /// its projects that still owe (each with what's left, a ⋮ with Edit and
-/// Delete), and the paid-off ones on one grey line. It opens the company's
-/// page; a project opens the project's.
+/// Delete), and on one grey line the paid-off ones and how many are
+/// archived. It opens the company's page; a project opens the project's.
 class CompanyCard extends ConsumerWidget {
   const CompanyCard({required this.status, super.key});
 
@@ -29,14 +30,15 @@ class CompanyCard extends ConsumerWidget {
     final secondary = theme.textTheme.bodySmall?.copyWith(
       color: theme.colorScheme.onSurfaceVariant,
     );
-    final open = [
-      for (final project in status.projects)
+    final owing = [
+      for (final project in status.open)
         if (!project.paidInFull) project,
     ];
     final paidOff = [
-      for (final project in status.projects)
+      for (final project in status.open)
         if (project.paidInFull) project.project.name,
     ];
+    final archived = status.archived.length;
     final (owes, owesColor) = status.owed > 0
         ? (
             '${formats.amount(status.owed, code)} owed',
@@ -89,8 +91,13 @@ class CompanyCard extends ConsumerWidget {
                 Padding(
                   padding: const EdgeInsets.only(top: 4, bottom: 4),
                   child: Text(
-                    '${formats.amount(status.paid, code)} of '
-                    '${formats.amount(status.price, code)} paid',
+                    [
+                      '${formats.amount(status.paidOfPrice, code)} of '
+                          '${formats.amount(status.price, code)} paid',
+                      // Without anything owed, it's said above.
+                      if (status.owed > 0 && status.ahead > 0)
+                        '${formats.amount(status.ahead, code)} paid ahead',
+                    ].join(' · '),
                     style: secondary,
                   ),
                 ),
@@ -100,16 +107,20 @@ class CompanyCard extends ConsumerWidget {
                   padding: const EdgeInsets.symmetric(vertical: 4),
                   child: Text('No projects yet', style: secondary),
                 ),
-              for (final project in open) ...[
+              for (final project in owing) ...[
                 const Divider(height: 1, endIndent: 12),
                 _ProjectLine(status: project, company: status),
               ],
-              if (paidOff.isNotEmpty) ...[
+              if (paidOff.isNotEmpty || archived > 0) ...[
                 const Divider(height: 1, endIndent: 12),
                 Padding(
                   padding: const EdgeInsets.symmetric(vertical: 10),
                   child: Text(
-                    'Paid in full: ${paidOff.join(', ')}',
+                    [
+                      if (paidOff.isNotEmpty)
+                        'Paid in full: ${paidOff.join(', ')}',
+                      if (archived > 0) '${formats.whole(archived)} archived',
+                    ].join(' · '),
                     style: secondary,
                   ),
                 ),
@@ -141,6 +152,7 @@ class _ProjectLine extends ConsumerWidget {
     final secondary = theme.textTheme.bodySmall?.copyWith(
       color: theme.colorScheme.onSurfaceVariant,
     );
+    final (state, color) = projectState(context, formats, status, code);
     return InkWell(
       onTap: () => context.go(path),
       child: Padding(
@@ -164,20 +176,13 @@ class _ProjectLine extends ConsumerWidget {
               ),
             ),
             Text(
-              status.price > 0
-                  ? '${formats.amount(status.left, code)} left'
-                  : 'No hours yet',
-              style: theme.textTheme.bodyMedium?.copyWith(
-                color: status.price > 0
-                    ? theme.colorScheme.tertiary
-                    : theme.colorScheme.onSurfaceVariant,
-              ),
+              state,
+              style: theme.textTheme.bodyMedium?.copyWith(color: color),
             ),
             RowMenu(
               tooltip: 'Project options',
               onEdit: () => context.go('$path/edit'),
-              onDelete: () =>
-                  deleteProject(context, ref, status, company.company),
+              onDelete: () => deleteProject(context, ref, status, company),
             ),
           ],
         ),

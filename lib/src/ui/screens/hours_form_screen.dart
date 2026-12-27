@@ -13,15 +13,16 @@ import '../../providers/shared/formats_providers.dart';
 import '../../providers/shared/today_providers.dart';
 import '../../utils/formatting.dart';
 import '../../utils/ids.dart';
+import '../widgets/shared/archived_notice.dart';
 import '../widgets/shared/centered_list_view.dart';
 import '../widgets/shared/confirm_dialog.dart';
 import '../widgets/shared/date_field.dart';
 import '../widgets/shared/empty_state.dart';
 
-/// Logs hours ([entryId] null) or edits a line of them: the project, the
-/// date, the hours and what was worked on. A new line is on [projectId],
-/// else on the project of the latest hours (of [companyId]'s projects when
-/// given).
+/// Logs hours ([entryId] null) or edits a line of them: the project (an open
+/// one), the date, the hours and what was worked on. A new line is on
+/// [projectId], else on the project of the latest hours (of [companyId]'s
+/// projects when given).
 class HoursFormScreen extends ConsumerWidget {
   const HoursFormScreen({
     this.companyId,
@@ -44,12 +45,21 @@ class HoursFormScreen extends ConsumerWidget {
       );
     }
     HoursEntry? entry;
-    final projects = <(Project, Company)>[];
+    // The archived project the hours are on, or would be.
+    Project? archived;
+    final open = <(Project, Company)>[];
     for (final work in figures.work) {
       for (final project in work.projects) {
-        projects.add((project, work.company));
-        for (final line in work.entriesOf(project)) {
-          if (line.id == entryId) entry = line;
+        final line = work
+            .entriesOf(project)
+            .where((line) => line.id == entryId)
+            .firstOrNull;
+        entry ??= line;
+        if (!project.isArchived) {
+          open.add((project, work.company));
+        } else if (line != null ||
+            (entryId == null && project.id == projectId)) {
+          archived = project;
         }
       }
     }
@@ -61,11 +71,19 @@ class HoursFormScreen extends ConsumerWidget {
             'been deleted.',
       );
     }
-    if (projects.isEmpty) {
+    if (archived != null) {
+      return ArchivedNotice(
+        project: archived,
+        message: entry == null
+            ? 'Unarchive it to log hours on it.'
+            : 'Unarchive it to change its hours.',
+      );
+    }
+    if (open.isEmpty) {
       return _missing(
         context,
         'Add a project first',
-        'Hours are logged on a project.',
+        'Hours are logged on an open project.',
       );
     }
     final project =
@@ -73,7 +91,7 @@ class HoursFormScreen extends ConsumerWidget {
         projectId ??
         figures.lastLogged(companyId: companyId)?.id ??
         figures.lastLogged()!.id!;
-    return _HoursForm(entry: entry, projects: projects, projectId: project);
+    return _HoursForm(entry: entry, projects: open, projectId: project);
   }
 
   Widget _missing(BuildContext context, String title, String message) =>
@@ -101,7 +119,7 @@ class _HoursForm extends ConsumerStatefulWidget {
   /// Null for new hours.
   final HoursEntry? entry;
 
-  /// Every project, with its company, in the companies' order.
+  /// Every open project, with its company, in the companies' order.
   final List<(Project, Company)> projects;
   final int projectId;
 

@@ -115,18 +115,40 @@ class _ProjectsSectionImport implements SectionImport {
     ];
   }
 
+  /// "3 lines of hours and 1 payment": [counts] added up.
+  String _locked(Iterable<({int entries, int payments})> counts) {
+    final entries = counts.fold(0, (sum, count) => sum + count.entries);
+    final payments = counts.fold(0, (sum, count) => sum + count.payments);
+    return joinWithAnd([
+      if (entries > 0)
+        _formats.count(entries, 'line of hours', 'lines of hours'),
+      if (payments > 0) _formats.count(payments, 'payment', 'payments'),
+    ]);
+  }
+
   @override
-  List<String> get leftOut => switch (_plan.chartsLeftOut) {
-    final all when all.length <= 3 => [
-      for (final item in all)
-        '${item.chart.kind.title}, which ${_screen(item.place)} already '
-            'shows.',
-    ],
-    final all => [
-      '${_formats.count(all.length, 'chart', 'charts')} whose screen '
-          'already shows that kind.',
-    ],
-  };
+  List<String> get leftOut {
+    final archived = _plan.archivedLeftOut;
+    return [
+      if (archived.length <= 3)
+        for (final MapEntry(key: uuid, value: counts) in archived.entries)
+          '${_locked([counts])} for ${_plan.names[uuid]}, as it\'s archived on '
+              'this device.'
+      else
+        '${_locked(archived.values)} for projects archived on this device.',
+      ...switch (_plan.chartsLeftOut) {
+        final all when all.length <= 3 => [
+          for (final item in all)
+            '${item.chart.kind.title}, which ${_screen(item.place)} already '
+                'shows.',
+        ],
+        final all => [
+          '${_formats.count(all.length, 'chart', 'charts')} whose screen '
+              'already shows that kind.',
+        ],
+      },
+    ];
+  }
 
   @override
   Future<List<String>> apply() async {

@@ -4,25 +4,27 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../models/projects/payment.dart';
-import '../../models/projects/project.dart';
 import '../../models/projects/projects_math.dart';
 import '../../models/shared/local_date.dart';
 import '../../providers/projects/project_actions.dart';
 import '../../providers/projects/projects_providers.dart';
 import '../../providers/shared/formats_providers.dart';
 import '../../providers/shared/today_providers.dart';
+import '../../utils/cents.dart';
 import '../../utils/formatting.dart';
 import '../../utils/ids.dart';
 import '../theme/app_theme.dart';
+import '../widgets/shared/archived_notice.dart';
 import '../widgets/shared/centered_list_view.dart';
 import '../widgets/shared/confirm_dialog.dart';
 import '../widgets/shared/date_field.dart';
 import '../widgets/shared/empty_state.dart';
 
 /// Adds a payment from [companyId] ([paymentId] null) or edits one: its
-/// date, its amount, and the projects it's for, ticked in the order it pays
-/// them. As you type and tick it says what each gets, and what the rest of
-/// the payment (all of it without a project) pays, oldest project first.
+/// date, its amount, and the projects it goes to. By itself it goes to the
+/// oldest that still owe; the user can tick others, in the order it pays
+/// them. As you type and tick, the list shows which projects it reaches and
+/// what each gets.
 class PaymentFormScreen extends ConsumerWidget {
   const PaymentFormScreen({required this.companyId, this.paymentId, super.key});
 
@@ -43,23 +45,44 @@ class PaymentFormScreen extends ConsumerWidget {
         .where((payment) => payment.id == paymentId)
         .firstOrNull;
     if (status == null || (paymentId != null && payment == null)) {
-      return Scaffold(
+      return _missing(
+        context,
+        status == null ? "This company isn't here" : "This payment isn't here",
+        'It may have been deleted.',
+      );
+    }
+    if (payment != null) {
+      if (status.archivedOf(payment).firstOrNull case final archived?) {
+        return ArchivedNotice(
+          project: archived,
+          message: 'Unarchive it to change this payment.',
+        );
+      }
+    }
+    if (status.open.isEmpty) {
+      return _missing(
+        context,
+        'Add a project first',
+        'A payment belongs to the projects it pays, and '
+            '${status.company.name} has no open one.',
+      );
+    }
+    return _PaymentForm(status: status, payment: payment);
+  }
+
+  Widget _missing(BuildContext context, String title, String message) =>
+      Scaffold(
         appBar: AppBar(title: const Text('Projects')),
         body: EmptyState(
           icon: Icons.search_off,
-          title: status == null
-              ? "This company isn't here"
-              : "This payment isn't here",
-          message: 'It may have been deleted.',
+          title: title,
+          message: message,
           action: FilledButton(
             onPressed: () => context.go('/projects'),
             child: const Text('Back to Projects'),
           ),
         ),
       );
-    }
-    return _PaymentForm(status: status, payment: payment);
-  }
 }
 
 class _PaymentForm extends ConsumerStatefulWidget {
@@ -88,7 +111,8 @@ class _PaymentFormState extends ConsumerState<_PaymentForm> {
       widget.payment?.date ?? ref.read(todayProvider);
   late LocalDate _date = _initialDate;
 
-  /// The projects ticked (by id), in the order they were.
+  /// The projects ticked (by id), in the order they were: the ones the
+  /// payment belongs to, when it's edited.
   late final List<int> _picked = [
     for (final part in widget.payment?.projects ?? const <PaymentProject>[])
       part.projectId,
@@ -112,20 +136,32 @@ class _PaymentFormState extends ConsumerState<_PaymentForm> {
 
   PaymentPlan get _plan => PaymentPlan(widget.status, uuid: _uuid);
 
-  /// What each project ticked gets. An edited payment's split stays as
-  /// saved until its amount or its ticks change; then it's worked out anew.
-  List<PaymentProject> get _parts {
-    final payment = widget.payment;
+  /// The amount typed, to the cent (an edited payment's as it's saved until
+  /// it changes); null while it isn't one.
+  double? get _typed {
     final amount = parseDecimal(_amount.text);
-    return payment != null && !_repicked && amount == payment.amount
-        ? payment.projects
+    if (amount == null || amount == widget.payment?.amount) return amount;
+    final cents = toCents(amount);
+    return cents > 0 ? cents : null;
+  }
+
+  /// What each project gets, in the order the payment pays them. An edited
+  /// payment's split stays as saved until its amount or its ticks change;
+  /// then it's worked out anew.
+  List<PaymentPart> get _parts {
+    final amount = _typed;
+    return widget.payment != null &&
+            !_repicked &&
+            amount == widget.payment!.amount
+        ? _plan.saved
         : _plan.split(amount ?? 0, _picked);
   }
 
-  /// [_parts] to save: without the projects the payment doesn't reach.
+  /// [_parts] to save: the projects the payment reaches.
   List<PaymentProject> get _reached => [
     for (final part in _parts)
-      if (part.amount > 0) part,
+      if (part.amount > 0)
+        PaymentProject(projectId: part.project.id!, amount: part.amount),
   ];
 
   bool get _dirty {
@@ -135,7 +171,7 @@ class _PaymentFormState extends ConsumerState<_PaymentForm> {
           _date != _initialDate ||
           _picked.isNotEmpty;
     }
-    return parseDecimal(_amount.text) != payment.amount ||
+    return _typed != payment.amount ||
         _date != payment.date ||
         !PaymentProject.sameList(_reached, payment.projects);
   }
@@ -154,7 +190,7 @@ class _PaymentFormState extends ConsumerState<_PaymentForm> {
     if (text == null || text.trim().isEmpty) return 'Enter the amount';
     final amount = parseDecimal(text);
     if (amount == null) return 'Enter a number, like 5000';
-    return amount > 0 ? null : 'Enter more than 0';
+    return toCents(amount) > 0 ? null : 'Enter more than 0';
   }
 
   Future<void> _save() async {
@@ -168,7 +204,7 @@ class _PaymentFormState extends ConsumerState<_PaymentForm> {
             uuid: _uuid,
             companyId: widget.status.company.id!,
             date: _date,
-            amount: parseDecimal(_amount.text)!,
+            amount: _typed!,
             projects: _reached,
           ),
         );
@@ -179,6 +215,23 @@ class _PaymentFormState extends ConsumerState<_PaymentForm> {
     if (await confirmDiscard(context) && mounted) context.pop();
   }
 
+  /// Where the payment goes, above the list: "Goes to the oldest first. Tap
+  /// to choose yourself.", "App first, the rest to the oldest."
+  String _where(PaymentPlan plan) {
+    final names = [
+      for (final id in _picked) ?widget.status.project(id)?.project.name,
+    ];
+    if (plan.nothingOwed) {
+      return names.isEmpty
+          ? 'Nothing is owed, so the newest is paid ahead. Tap to choose '
+                'yourself.'
+          : 'Nothing is owed, so ${names.first} is paid ahead.';
+    }
+    return names.isEmpty
+        ? 'Goes to the oldest first. Tap to choose yourself.'
+        : '${joinWithAnd(names)} first, the rest to the oldest.';
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -186,13 +239,6 @@ class _PaymentFormState extends ConsumerState<_PaymentForm> {
     final company = widget.status.company;
     final code = company.currency.code;
     final plan = _plan;
-    final amount = parseDecimal(_amount.text);
-    final effect = amount == null || amount <= 0
-        ? null
-        : plan.effectOf(amount, _parts);
-    final secondary = theme.textTheme.bodyMedium?.copyWith(
-      color: theme.colorScheme.onSurfaceVariant,
-    );
 
     return PopScope(
       canPop: !_dirty || _saving,
@@ -229,64 +275,29 @@ class _PaymentFormState extends ConsumerState<_PaymentForm> {
                   inputFormatters: [
                     FilteringTextInputFormatter.allow(RegExp(r"[0-9.,\s']")),
                   ],
+                  // It only closes the keyboard: the projects come next.
                   textInputAction: TextInputAction.done,
-                  // With projects to tick, Done only closes the keyboard.
-                  onFieldSubmitted: plan.choices.isEmpty
-                      ? (_) => _save()
-                      : null,
                   decoration: InputDecoration(
                     labelText: 'Amount (${formats.currencySymbol(code)})',
                   ),
                   validator: _validate,
                 ),
-                if (plan.choices.isNotEmpty) ...[
-                  const SizedBox(height: 16),
-                  Text(
-                    'For (optional): tap in the order it pays',
-                    style: secondary,
+                const SizedBox(height: 16),
+                Text(
+                  _where(plan),
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    color: theme.colorScheme.onSurfaceVariant,
                   ),
-                  const SizedBox(height: 6),
-                  _ProjectsCard(
-                    choices: plan.choices,
-                    picked: _picked,
-                    effect: effect,
-                    currency: code,
-                    onTap: _toggle,
-                  ),
-                ],
-                if (effect != null &&
-                    (effect.oldest.isNotEmpty || effect.ahead > 0)) ...[
-                  const SizedBox(height: 12),
-                  if (effect.oldest.isNotEmpty) ...[
-                    Text(
-                      _picked.isEmpty
-                          ? 'Without a project, oldest first:'
-                          : 'The other ${formats.amount(effect.rest, code)}, '
-                                'oldest first:',
-                      style: secondary,
-                    ),
-                    const SizedBox(height: 4),
-                  ],
-                  for (final part in effect.oldest)
-                    Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 2),
-                      child: Text.rich(
-                        TextSpan(
-                          text: '${part.project.name}: ',
-                          children: [_paid(context, formats, part, code)],
-                        ),
-                      ),
-                    ),
-                  if (effect.ahead > 0)
-                    Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 2),
-                      child: Text(
-                        '${formats.amount(effect.ahead, code)} paid ahead, '
-                        'for the next hours',
-                        style: secondary,
-                      ),
-                    ),
-                ],
+                ),
+                const SizedBox(height: 6),
+                _ProjectsCard(
+                  choices: plan.choices,
+                  parts: _parts,
+                  picked: _picked,
+                  hasAmount: _typed != null,
+                  currency: code,
+                  onTap: _toggle,
+                ),
                 const SizedBox(height: 24),
                 Align(
                   alignment: Alignment.centerRight,
@@ -304,97 +315,105 @@ class _PaymentFormState extends ConsumerState<_PaymentForm> {
   }
 }
 
-/// What [part]'s project gets and still owes after it: "€2,950 · now paid
-/// in full", "€1,050 · €2,500 left".
-TextSpan _paid(
-  BuildContext context,
-  Formats formats,
-  PaymentPart part,
-  String currency,
-) => TextSpan(
-  text: formats.amount(part.amount, currency),
-  children: [
-    if (part.left > 0)
-      TextSpan(
-        text: ' · ${formats.amount(part.left, currency)} left',
-        style: TextStyle(color: Theme.of(context).colorScheme.tertiary),
-      )
-    else
-      TextSpan(
-        text: ' · now paid in full',
-        style: TextStyle(color: FinanceColors.of(context).gain),
-      ),
-  ],
-);
-
-/// The projects a payment can be for, to tick in the order it pays them:
-/// each with what it has left or, once ticked, its place in the order and
-/// what it gets. When the payment is used up, only the ticked ones can
-/// still be tapped, to untick them.
+/// The projects a payment can go to, to tick in the order it pays them: the
+/// ones it reaches with their place in that order (filled when ticked,
+/// outlined when it goes to them by itself) and what each gets, the others
+/// with what they owe. When the ticked ones use the payment up, only they
+/// can still be tapped, to untick them.
 class _ProjectsCard extends ConsumerWidget {
   const _ProjectsCard({
     required this.choices,
+    required this.parts,
     required this.picked,
-    required this.effect,
+    required this.hasAmount,
     required this.currency,
     required this.onTap,
   });
 
-  /// In start order, each with what it has left for the payment.
-  final List<(Project, double)> choices;
+  /// In start order, each with what it owes without the payment.
+  final List<(ProjectStatus, double)> choices;
 
-  /// The ticked ones (by id), in the order they were.
+  /// The ticked ones, then the ones the payment reaches by itself.
+  final List<PaymentPart> parts;
+
+  /// The ticked ones (by id).
   final List<int> picked;
 
-  /// Null until there's an amount.
-  final PaymentEffect? effect;
+  /// Whether an amount is typed; until then nothing is reached.
+  final bool hasAmount;
   final String currency;
   final ValueChanged<int> onTap;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final formats = ref.watch(formatsProvider);
-    final scheme = Theme.of(context).colorScheme;
-    final effect = this.effect;
-    final parts = {
-      for (final part in effect?.picked ?? const <PaymentPart>[])
-        part.project.id: part,
-    };
-    final usedUp = effect != null && effect.rest <= 0;
+    final usedUp =
+        hasAmount && picked.isNotEmpty && parts.every((part) => part.picked);
     return Card(
       clipBehavior: Clip.antiAlias,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          for (final (index, (project, left)) in choices.indexed) ...[
+          for (final (index, (status, owed)) in choices.indexed) ...[
             if (index > 0) const Divider(height: 1),
-            _ProjectTile(
-              name: project.name,
-              place: switch (picked.indexOf(project.id!)) {
-                -1 => null,
-                final index => index + 1,
-              },
-              detail: switch (parts[project.id]) {
-                final part? when part.amount > 0 => _paid(
-                  context,
-                  formats,
-                  part,
-                  currency,
-                ),
-                _? => const TextSpan(text: 'Nothing left for it'),
-                null when left > 0 => TextSpan(
-                  text: '${formats.amount(left, currency)} left',
-                  style: usedUp ? null : TextStyle(color: scheme.tertiary),
-                ),
-                null => const TextSpan(text: 'Nothing left to pay'),
-              },
-              onTap: picked.contains(project.id) || (left > 0 && !usedUp)
-                  ? () => onTap(project.id!)
-                  : null,
-            ),
+            _tile(context, formats, status, owed, usedUp: usedUp),
           ],
         ],
       ),
+    );
+  }
+
+  Widget _tile(
+    BuildContext context,
+    Formats formats,
+    ProjectStatus status,
+    double owed, {
+    required bool usedUp,
+  }) {
+    final id = status.project.id!;
+    final ticked = picked.contains(id);
+    final place = parts.indexWhere((part) => part.project.id == id);
+    final enabled = ticked || !usedUp;
+    return _ProjectTile(
+      name: status.project.name,
+      place: place < 0 ? null : place + 1,
+      ticked: ticked,
+      detail: place >= 0 && parts[place].amount > 0
+          ? _gets(context, formats, parts[place])
+          : ticked && hasAmount
+          ? const TextSpan(text: 'Nothing left for it')
+          : owed > 0
+          ? TextSpan(
+              text: '${formats.amount(owed, currency)} left',
+              style: enabled
+                  ? TextStyle(color: Theme.of(context).colorScheme.tertiary)
+                  : null,
+            )
+          : TextSpan(text: status.price > 0 ? 'Paid in full' : 'No hours yet'),
+      onTap: enabled ? () => onTap(id) : null,
+    );
+  }
+
+  /// What [part]'s project gets, and how it stands then: "€2,950 · now paid
+  /// in full", "€1,050 · €2,500 left", "€500 · €250 paid ahead".
+  TextSpan _gets(BuildContext context, Formats formats, PaymentPart part) {
+    final gain = FinanceColors.of(context).gain;
+    final (state, color) = part.left > 0
+        ? (
+            '${formats.amount(part.left, currency)} left',
+            Theme.of(context).colorScheme.tertiary,
+          )
+        : part.ahead > 0
+        ? ('${formats.amount(part.ahead, currency)} paid ahead', gain)
+        : ('now paid in full', gain);
+    return TextSpan(
+      text: formats.amount(part.amount, currency),
+      children: [
+        TextSpan(
+          text: ' · $state',
+          style: TextStyle(color: color),
+        ),
+      ],
     );
   }
 }
@@ -403,15 +422,17 @@ class _ProjectTile extends StatelessWidget {
   const _ProjectTile({
     required this.name,
     required this.place,
+    required this.ticked,
     required this.detail,
     required this.onTap,
   });
 
   final String name;
 
-  /// Its place in the order the payment pays, from 1; null when it isn't
-  /// ticked.
+  /// Its place in the order the payment pays, from 1; null when it's
+  /// neither ticked nor reached.
   final int? place;
+  final bool ticked;
   final TextSpan detail;
 
   /// Null when it can't be ticked.
@@ -424,36 +445,38 @@ class _ProjectTile extends StatelessWidget {
     final place = this.place;
     return MergeSemantics(
       child: Semantics(
-        checked: place != null,
+        checked: ticked,
         child: ListTile(
           enabled: onTap != null,
           onTap: onTap,
           visualDensity: VisualDensity.compact,
-          tileColor: place == null
-              ? null
-              : scheme.primaryContainer.withValues(alpha: 0.5),
+          tileColor: ticked
+              ? scheme.primaryContainer.withValues(alpha: 0.5)
+              : null,
           leading: Container(
             width: 24,
             height: 24,
             alignment: Alignment.center,
             decoration: BoxDecoration(
               shape: BoxShape.circle,
-              color: place == null ? null : scheme.primary,
-              border: place == null
-                  ? Border.all(
+              color: ticked ? scheme.primary : null,
+              border: ticked
+                  ? null
+                  : Border.all(
                       width: 2,
-                      color: onTap == null
+                      color: place != null
+                          ? scheme.primary
+                          : onTap == null
                           ? scheme.outlineVariant
                           : scheme.outline,
-                    )
-                  : null,
+                    ),
             ),
             child: place == null
                 ? null
                 : Text(
                     '$place',
                     style: theme.textTheme.labelMedium?.copyWith(
-                      color: scheme.onPrimary,
+                      color: ticked ? scheme.onPrimary : scheme.primary,
                     ),
                   ),
           ),

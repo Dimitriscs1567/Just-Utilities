@@ -2,31 +2,27 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../../../models/projects/company.dart';
 import '../../../models/projects/projects_math.dart';
 import '../../../providers/shared/formats_providers.dart';
-import '../../theme/app_theme.dart';
 import '../shared/paid_bar.dart';
-import '../shared/projects_deletes.dart';
-import '../shared/row_menu.dart';
+import '../shared/project_menu.dart';
+import '../shared/project_state.dart';
 
-/// A project on its company's Projects tab: its start date, hours and
-/// price, a paid bar, what's left or "Paid in full", and a ⋮ with Edit and
-/// Delete. It opens the project's page.
+/// An open project on its company's Projects tab: its start date, hours and
+/// price, a paid bar, what's left or "Paid in full", and its ⋮ (Edit,
+/// Archive, Delete). It opens the project's page.
 class ProjectRow extends ConsumerWidget {
   const ProjectRow({required this.status, required this.company, super.key});
 
   final ProjectStatus status;
-  final Company company;
+  final CompanyStatus company;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
     final formats = ref.watch(formatsProvider);
-    final finance = FinanceColors.of(context);
     final project = status.project;
-    final code = company.currency.code;
-    final path = '/projects/companies/${company.id}/projects/${project.id}';
+    final code = company.company.currency.code;
     final secondary = theme.textTheme.bodySmall?.copyWith(
       color: theme.colorScheme.onSurfaceVariant,
     );
@@ -40,16 +36,9 @@ class ProjectRow extends ConsumerWidget {
         if (status.hours > 0) formats.hours(status.hours),
       ],
     ];
-    final (state, color) = status.paidInFull
-        ? ('Paid in full', finance.gain)
-        : status.price > 0
-        ? (
-            '${formats.amount(status.left, code)} left',
-            theme.colorScheme.tertiary,
-          )
-        : ('No hours yet', theme.colorScheme.onSurfaceVariant);
+    final (state, color) = projectState(context, formats, status, code);
     return InkWell(
-      onTap: () => context.go(path),
+      onTap: () => context.go(_path(status)),
       child: Padding(
         padding: const EdgeInsets.only(left: 16, top: 8, bottom: 8, right: 4),
         child: Row(
@@ -63,7 +52,7 @@ class ProjectRow extends ConsumerWidget {
                   const SizedBox(height: 6),
                   PaidBar(
                     fraction: status.paidFraction,
-                    full: status.paidInFull,
+                    full: status.paidInFull || status.ahead > 0,
                   ),
                 ],
               ),
@@ -73,14 +62,61 @@ class ProjectRow extends ConsumerWidget {
               state,
               style: theme.textTheme.bodyMedium?.copyWith(color: color),
             ),
-            RowMenu(
-              tooltip: 'Project options',
-              onEdit: () => context.go('$path/edit'),
-              onDelete: () => deleteProject(context, ref, status, company),
-            ),
+            ProjectMenu(status: status, company: company),
           ],
         ),
       ),
     );
   }
 }
+
+/// An archived project on its company's Projects tab: what it cost and the
+/// day it was archived, and its ⋮ (Unarchive). It opens the project's page.
+class ArchivedProjectRow extends ConsumerWidget {
+  const ArchivedProjectRow({
+    required this.status,
+    required this.company,
+    super.key,
+  });
+
+  final ProjectStatus status;
+  final CompanyStatus company;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final theme = Theme.of(context);
+    final formats = ref.watch(formatsProvider);
+    final project = status.project;
+    final price = formats.amount(status.price, company.company.currency.code);
+    return InkWell(
+      onTap: () => context.go(_path(status)),
+      child: Padding(
+        padding: const EdgeInsets.only(left: 16, top: 6, bottom: 6, right: 4),
+        child: Row(
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(project.name, style: theme.textTheme.bodyLarge),
+                  Text(
+                    '$price · archived ${formats.date(project.archived!)}',
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: theme.colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            ProjectMenu(status: status, company: company),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// The page of [status]'s project.
+String _path(ProjectStatus status) =>
+    '/projects/companies/${status.project.companyId}/projects/'
+    '${status.project.id}';

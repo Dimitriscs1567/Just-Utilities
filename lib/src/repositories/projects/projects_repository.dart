@@ -4,7 +4,9 @@ import '../../models/projects/payment.dart';
 import '../../models/projects/project.dart';
 import '../../models/projects/projects_backup.dart';
 import '../../models/projects/projects_chart.dart';
+import '../../models/projects/projects_math.dart';
 import '../../models/projects/projects_settings.dart';
+import '../../models/shared/local_date.dart';
 import '../../services/database/app_database.dart';
 
 /// The user's Projects data: companies, their projects, the hours logged on
@@ -74,50 +76,108 @@ class ProjectsRepository {
       );
 
   /// Saves a new project (returned with its id) or an edited one. One that
-  /// moved to another company is taken out of the payments that were for
-  /// it: they're the company's it left.
-  Future<Project> saveProject(Project project) async {
-    final id = project.id;
-    if (id == null) {
-      return project.copyWith(id: await _db.add(_projects, project.toJson()));
-    }
-    await _db.transaction((session) async {
-      final saved = await session.get(_projects, id);
-      if (saved != null &&
-          Project.fromJson(id, saved).companyId != project.companyId) {
-        await _takeOutOfPayments(session, id);
-      }
-      await session.put(_projects, id, project.toJson());
-    });
-    return project;
-  }
+  /// moved to another company takes what was paid for it along: payments
+  /// that are all for it move too, and one it shares with other projects is
+  /// split in two. Its company's payments that wait for a project go to it.
+  Future<Project> saveProject(Project project) =>
+      _db.transaction((session) async {
+        final id = project.id;
+        if (id == null) {
+          final added = project.copyWith(
+            id: await session.add(_projects, project.toJson()),
+          );
+          await _connectWaiting(session, project.companyId);
+          return added;
+        }
+        final record = await session.get(_projects, id);
+        await session.put(_projects, id, project.toJson());
+        if (record != null &&
+            Project.fromJson(id, record).companyId != project.companyId) {
+          for (final payment in await _paymentsOf(session, id)) {
+            final (:stays, :goes) = payment.movedWith(
+              id,
+              companyId: project.companyId,
+            );
+            if (stays != null) {
+              await session.put(_payments, payment.id!, stays.toJson());
+              await session.add(_payments, goes.toJson());
+            } else {
+              await session.put(_payments, payment.id!, goes.toJson());
+            }
+          }
+          await _connectWaiting(session, project.companyId);
+        }
+        return project;
+      });
 
-  /// Deletes the project with its hours and its page's charts, and takes it
-  /// out of the payments that were for it.
+  /// Archives the project on [date], or opens it again (null).
+  Future<void> archiveProject(int id, LocalDate? date) =>
+      _db.transaction((session) async {
+        final record = await session.get(_projects, id);
+        if (record == null) return;
+        final project = Project.fromJson(id, record).archivedOn(date);
+        await session.put(_projects, id, project.toJson());
+        await _connectWaiting(session, project.companyId);
+      });
+
+  /// Deletes the project with its hours, its page's charts and what was
+  /// paid for it: payments that are all for it, and its part of the ones it
+  /// shares with other projects.
   Future<void> deleteProject(int id) =>
       _db.transaction((session) => _deleteProject(session, id));
 
   static Future<void> _deleteProject(DatabaseSession session, int id) async {
     await session.deleteWhere(_hours, DataQuery(where: ('projectId', id)));
-    await _takeOutOfPayments(session, id);
+    for (final payment in await _paymentsOf(session, id)) {
+      if (payment.without(id) case final rest?) {
+        await session.put(_payments, payment.id!, rest.toJson());
+      } else {
+        await session.delete(_payments, payment.id!);
+      }
+    }
     await session.delete(_charts, ProjectsScope.project(id).key);
     await session.delete(_projects, id);
   }
 
-  /// Leaves the parts of payments that were for the project [id] without a
-  /// project.
-  static Future<void> _takeOutOfPayments(
+  /// The payments that belong to the project [id].
+  static Future<List<Payment>> _paymentsOf(
     DatabaseSession session,
     int id,
+  ) async => [
+    for (final record in await session.find(_payments))
+      if (Payment.fromJson(record.key, record.value) case final payment
+          when payment.partOf(id) > 0)
+        payment,
+  ];
+
+  /// Connects the money of the company's payments that waits for a project
+  /// (it had none) to its open projects, if it has any now.
+  static Future<void> _connectWaiting(
+    DatabaseSession session,
+    int companyId,
   ) async {
-    for (final record in await session.find(_payments)) {
-      final payment = Payment.fromJson(record.key, record.value);
-      if (payment.projects.every((part) => part.projectId != id)) continue;
-      await session.put(
-        _payments,
-        record.key,
-        payment.withoutProjects((projectId) => projectId == id).toJson(),
-      );
+    final ofCompany = DataQuery(where: ('companyId', companyId));
+    final payments = [
+      for (final r in await session.find(_payments, ofCompany))
+        Payment.fromJson(r.key, r.value),
+    ];
+    if (payments.every((payment) => payment.waiting == 0)) return;
+    final company = await session.get(_companies, companyId);
+    if (company == null) return;
+    final work = companiesWork(
+      companies: [Company.fromJson(companyId, company)],
+      projects: [
+        for (final r in await session.find(_projects, ofCompany))
+          Project.fromJson(r.key, r.value),
+      ],
+      entries: [
+        for (final r in await session.find(_hours))
+          HoursEntry.fromJson(r.key, r.value),
+      ],
+      payments: payments,
+    ).single;
+    for (final payment in connectWaiting(work)) {
+      await session.put(_payments, payment.id!, payment.toJson());
     }
   }
 
@@ -216,10 +276,10 @@ class ProjectsRepository {
   /// Adds what [plan] adds, in one transaction, and says what it added.
   /// Anything that has appeared here since the plan was made is skipped (a
   /// uuid, a kind of chart on its screen), so importing twice adds nothing
-  /// the second time. A project, line of hours or payment is added under
-  /// the company or project of its uuid, here already or added with it; a
-  /// payment stays without a project where the one it's for is another
-  /// company's here.
+  /// the second time; so are hours and payments of a project archived here.
+  /// A project, line of hours or payment is added under the company or
+  /// project of its uuid, here already or added with it; a payment's part
+  /// for a project that moved to another company here goes to that company.
   Future<ImportedProjects> importBackup(ProjectsImport plan) => _db.transaction(
     (session) async {
       final companyIds = <String, int>{
@@ -236,22 +296,23 @@ class ProjectsRepository {
         companies++;
       }
 
-      final projectIds = <String, int>{};
-      final projectCompanies = <String, int>{};
+      final projectsHere = <String, Project>{};
       for (final r in await session.find(_projects)) {
         final project = Project.fromJson(r.key, r.value);
-        projectIds[project.uuid] = r.key;
-        projectCompanies[project.uuid] = project.companyId;
+        projectsHere[project.uuid] = project;
       }
+      final archivedHere = {
+        for (final project in projectsHere.values)
+          if (project.isArchived) project.uuid,
+      };
       var projects = 0;
-      for (final project in plan.newProjects) {
-        final companyId = companyIds[project.companyUuid];
-        if (companyId == null || projectIds.containsKey(project.uuid)) continue;
-        projectIds[project.uuid] = await session.add(
-          _projects,
-          project.toProject(companyId).toJson(),
+      for (final item in plan.newProjects) {
+        final companyId = companyIds[item.companyUuid];
+        if (companyId == null || projectsHere.containsKey(item.uuid)) continue;
+        final project = item.toProject(companyId);
+        projectsHere[item.uuid] = project.copyWith(
+          id: await session.add(_projects, project.toJson()),
         );
-        projectCompanies[project.uuid] = companyId;
         projects++;
       }
 
@@ -261,8 +322,12 @@ class ProjectsRepository {
       };
       var entries = 0;
       for (final entry in plan.newEntries) {
-        final projectId = projectIds[entry.projectUuid];
-        if (projectId == null || !entryIds.add(entry.uuid)) continue;
+        final projectId = projectsHere[entry.projectUuid]?.id;
+        if (projectId == null ||
+            archivedHere.contains(entry.projectUuid) ||
+            !entryIds.add(entry.uuid)) {
+          continue;
+        }
         await session.add(_hours, entry.toEntry(projectId).toJson());
         entries++;
       }
@@ -274,15 +339,18 @@ class ProjectsRepository {
       var payments = 0;
       for (final payment in plan.newPayments) {
         final companyId = companyIds[payment.companyUuid];
-        if (companyId == null || !paymentIds.add(payment.uuid)) continue;
-        await session.add(
-          _payments,
-          payment.toPayment(companyId, {
-            for (final MapEntry(key: uuid, value: id) in projectIds.entries)
-              if (projectCompanies[uuid] == companyId) uuid: id,
-          }).toJson(),
-        );
+        if (companyId == null ||
+            payment.projects.any((part) => archivedHere.contains(part.$1)) ||
+            !paymentIds.add(payment.uuid)) {
+          continue;
+        }
+        for (final item in payment.toPayments(companyId, projectsHere)) {
+          await session.add(_payments, item.toJson());
+        }
         payments++;
+      }
+      for (final companyId in companyIds.values) {
+        await _connectWaiting(session, companyId);
       }
 
       final lists = _chartsByScope(await session.find(_charts));
@@ -299,7 +367,7 @@ class ProjectsRepository {
             final id? => ProjectsScope.company(id),
             null => null,
           },
-          (_, final uuid?) => switch (projectIds[uuid]) {
+          (_, final uuid?) => switch (projectsHere[uuid]?.id) {
             final id? => ProjectsScope.project(id),
             null => null,
           },

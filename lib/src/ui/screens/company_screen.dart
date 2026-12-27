@@ -28,9 +28,10 @@ enum CompanyTab {
 
 enum _CompanyAction { edit, delete }
 
-/// One company: its Projects tab (what it owes, its projects in start
-/// order, its charts), its Hours tab (every line of hours by month) and its
-/// Payments tab (its payments by month), each with its own button.
+/// One company: its Projects tab (what it owes, its open projects in start
+/// order or its archived ones, its charts), its Hours tab (every line of
+/// hours by month) and its Payments tab (its payments by month), each with
+/// its own button: hours and payments need an open project.
 class CompanyScreen extends ConsumerStatefulWidget {
   const CompanyScreen({
     required this.companyId,
@@ -99,7 +100,7 @@ class _CompanyScreenState extends ConsumerState<CompanyScreen>
     final company = status.company;
     final path = '/projects/companies/${company.id}';
     final tab = CompanyTab.values[_tabs.index];
-    final hasProjects = status.projects.isNotEmpty;
+    final hasOpen = status.open.isNotEmpty;
     return Scaffold(
       appBar: AppBar(
         title: Text(company.name),
@@ -133,17 +134,17 @@ class _CompanyScreenState extends ConsumerState<CompanyScreen>
           icon: const Icon(Icons.add),
           label: const Text('Add project'),
         ),
-        CompanyTab.hours when hasProjects => FloatingActionButton.extended(
+        CompanyTab.hours when hasOpen => FloatingActionButton.extended(
           onPressed: () => context.go('$path/hours/new'),
           icon: const Icon(Icons.add),
           label: const Text('Log hours'),
         ),
-        CompanyTab.hours => null,
-        CompanyTab.payments => FloatingActionButton.extended(
+        CompanyTab.payments when hasOpen => FloatingActionButton.extended(
           onPressed: () => context.go('$path/payments/new'),
           icon: const Icon(Icons.add),
           label: const Text('Add payment'),
         ),
+        _ => null,
       },
       body: SafeArea(
         child: TabBarView(
@@ -169,13 +170,23 @@ class _CompanyScreenState extends ConsumerState<CompanyScreen>
   }
 }
 
-class _ProjectsTab extends ConsumerWidget {
+class _ProjectsTab extends ConsumerStatefulWidget {
   const _ProjectsTab({required this.status});
 
   final CompanyStatus status;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<_ProjectsTab> createState() => _ProjectsTabState();
+}
+
+class _ProjectsTabState extends ConsumerState<_ProjectsTab> {
+  /// Whether the switch is on the archived projects; it shows only while
+  /// there are some.
+  bool _onArchived = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final status = widget.status;
     final theme = Theme.of(context);
     final formats = ref.watch(formatsProvider);
     final company = status.company;
@@ -185,6 +196,9 @@ class _ProjectsTab extends ConsumerWidget {
     final secondary = theme.textTheme.bodyMedium?.copyWith(
       color: theme.colorScheme.onSurfaceVariant,
     );
+    final open = status.open;
+    final archived = status.archived;
+    final showArchived = _onArchived && archived.isNotEmpty;
     return CenteredListView(
       bottomPadding: 96,
       children: [
@@ -207,7 +221,7 @@ class _ProjectsTab extends ConsumerWidget {
                 const SizedBox(height: 4),
                 Text(
                   [
-                    '${formats.amount(status.paid, code)} of '
+                    '${formats.amount(status.paidOfPrice, code)} of '
                         '${formats.amount(status.price, code)} paid',
                     if (status.ahead > 0)
                       '${formats.amount(status.ahead, code)} paid ahead',
@@ -233,37 +247,71 @@ class _ProjectsTab extends ConsumerWidget {
                   const SizedBox(height: 4),
                   Text(
                     'A project is billed by the hour or at a fixed price. '
-                    "${company.name}'s payments can each be for some of its "
-                    'projects; the rest fills them in the order they '
-                    'started.',
+                    'Each payment ${company.name} makes belongs to its '
+                    'projects: the oldest first, or the ones you choose.',
                     style: secondary,
                   ),
                 ],
               ),
             ),
           )
-        else
+        else ...[
+          if (archived.isNotEmpty) ...[
+            SegmentedButton<bool>(
+              segments: [
+                ButtonSegment(
+                  value: false,
+                  label: Text('Open · ${open.length}'),
+                ),
+                ButtonSegment(
+                  value: true,
+                  label: Text('Archived · ${archived.length}'),
+                ),
+              ],
+              selected: {showArchived},
+              onSelectionChanged: (selected) =>
+                  setState(() => _onArchived = selected.single),
+            ),
+            const SizedBox(height: 12),
+          ],
           Card(
             clipBehavior: Clip.antiAlias,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 14, 16, 4),
-                  child: Text(
-                    'Projects · ${status.projects.length}',
-                    style: theme.textTheme.titleMedium,
+                if (archived.isEmpty)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 14, 16, 4),
+                    child: Text(
+                      'Projects · ${open.length}',
+                      style: theme.textTheme.titleMedium,
+                    ),
+                  )
+                else
+                  const SizedBox(height: 4),
+                if (!showArchived && open.isEmpty)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+                    child: Text(
+                      'No open projects. Add one, or unarchive one to work on '
+                      'it again.',
+                      style: secondary,
+                    ),
                   ),
-                ),
-                for (final (index, project) in status.projects.indexed) ...[
+                for (final (index, project)
+                    in (showArchived ? archived : open).indexed) ...[
                   if (index > 0)
                     const Divider(height: 1, indent: 16, endIndent: 16),
-                  ProjectRow(status: project, company: company),
+                  if (showArchived)
+                    ArchivedProjectRow(status: project, company: status)
+                  else
+                    ProjectRow(status: project, company: status),
                 ],
                 const SizedBox(height: 4),
               ],
             ),
           ),
+        ],
         const SizedBox(height: 16),
         if (charts != null && charts.isEmpty)
           Align(
@@ -289,7 +337,7 @@ class _HoursTab extends ConsumerWidget {
       return EmptyState(
         icon: Icons.schedule,
         title: 'No hours yet',
-        message: status.projects.isEmpty
+        message: status.open.isEmpty
             ? 'Add a project, then log the hours you work on it.'
             : "Log the hours you work on ${company.name}'s projects.",
       );
@@ -324,9 +372,11 @@ class _PaymentsTab extends StatelessWidget {
       return EmptyState(
         icon: Icons.payments_outlined,
         title: 'No payments yet',
-        message:
-            'Add what ${company.name} pays you, for the projects you pick; '
-            'money without a project fills them in the order they started.',
+        message: status.open.isEmpty
+            ? 'Add a project first: a payment belongs to the projects it '
+                  'pays.'
+            : 'Add what ${company.name} pays you. It goes to the oldest '
+                  'projects first, or to the ones you choose.',
       );
     }
     return CenteredListView(

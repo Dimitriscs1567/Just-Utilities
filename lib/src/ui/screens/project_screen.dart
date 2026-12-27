@@ -6,18 +6,18 @@ import '../../models/projects/projects_chart.dart';
 import '../../models/projects/projects_math.dart';
 import '../../providers/projects/projects_providers.dart';
 import '../../providers/shared/formats_providers.dart';
-import '../theme/app_theme.dart';
 import '../widgets/shared/centered_list_view.dart';
 import '../widgets/shared/empty_state.dart';
 import '../widgets/shared/hours_list.dart';
 import '../widgets/shared/paid_bar.dart';
+import '../widgets/shared/project_menu.dart';
+import '../widgets/shared/project_state.dart';
 import '../widgets/shared/projects_charts_section.dart';
 import '../widgets/shared/projects_deletes.dart';
 
-enum _ProjectAction { edit, delete }
-
 /// One project: its company, rate (or fixed price) and start date, what it
 /// costs and how much of that is paid, its charts, and its hours by month.
+/// While it's archived its hours are locked and no more can be logged.
 class ProjectScreen extends ConsumerStatefulWidget {
   const ProjectScreen({required this.projectId, super.key});
 
@@ -73,31 +73,15 @@ class _ProjectScreenState extends ConsumerState<ProjectScreen> {
     return Scaffold(
       appBar: AppBar(
         title: Text(project.name),
-        actions: [
-          PopupMenuButton<_ProjectAction>(
-            tooltip: 'Project options',
-            onSelected: (action) => switch (action) {
-              _ProjectAction.edit => context.go('$path/edit'),
-              _ProjectAction.delete => _delete(status, company),
-            },
-            itemBuilder: (context) => const [
-              PopupMenuItem(
-                value: _ProjectAction.edit,
-                child: Text('Edit project'),
-              ),
-              PopupMenuItem(
-                value: _ProjectAction.delete,
-                child: Text('Delete project'),
-              ),
-            ],
-          ),
-        ],
+        actions: [ProjectMenu(status: status, company: company, onPage: true)],
       ),
-      floatingActionButton: FloatingActionButton.extended(
-        onPressed: () => context.go('$path/hours/new'),
-        icon: const Icon(Icons.add),
-        label: const Text('Log hours'),
-      ),
+      floatingActionButton: project.isArchived
+          ? null
+          : FloatingActionButton.extended(
+              onPressed: () => context.go('$path/hours/new'),
+              icon: const Icon(Icons.add),
+              label: const Text('Log hours'),
+            ),
       body: SafeArea(
         child: CenteredListView(
           bottomPadding: 96,
@@ -120,7 +104,9 @@ class _ProjectScreenState extends ConsumerState<ProjectScreen> {
             ),
             if (status.entries.isEmpty)
               Text(
-                project.hourly
+                project.isArchived
+                    ? 'No hours were logged on it.'
+                    : project.hourly
                     ? 'Log the hours you work on it; each one costs its rate.'
                     : "Log the hours you work on it; they don't change its "
                           'price.',
@@ -140,21 +126,10 @@ class _ProjectScreenState extends ConsumerState<ProjectScreen> {
       ),
     );
   }
-
-  Future<void> _delete(ProjectStatus status, CompanyStatus company) {
-    final router = GoRouter.of(context);
-    return deleteProject(
-      context,
-      ref,
-      status,
-      company.company,
-      leave: () => router.go('/projects/companies/${company.company.id}'),
-    );
-  }
 }
 
 /// What the project costs, its company, rate or fixed price and start
-/// date, and how much is paid.
+/// date, how much is paid, and the day it was archived.
 class _Header extends ConsumerWidget {
   const _Header({required this.status, required this.company});
 
@@ -165,7 +140,6 @@ class _Header extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
     final formats = ref.watch(formatsProvider);
-    final finance = FinanceColors.of(context);
     final project = status.project;
     final code = company.company.currency.code;
     final secondary = theme.textTheme.bodyMedium?.copyWith(
@@ -175,6 +149,7 @@ class _Header extends ConsumerWidget {
       final rate? => '${formats.amount(rate, code)}/h',
       null => 'fixed price',
     };
+    final (state, color) = projectState(context, formats, status, code);
     return Card(
       child: Padding(
         padding: const EdgeInsets.all(16),
@@ -191,30 +166,45 @@ class _Header extends ConsumerWidget {
               style: theme.textTheme.headlineSmall,
             ),
             const SizedBox(height: 6),
-            PaidBar(fraction: status.paidFraction, full: status.paidInFull),
+            PaidBar(
+              fraction: status.paidFraction,
+              full: status.paidInFull || status.ahead > 0,
+            ),
             const SizedBox(height: 4),
             Text.rich(
               TextSpan(
                 children: [
                   TextSpan(text: formats.hours(status.hours)),
-                  if (status.paidInFull)
+                  if (status.left > 0)
                     TextSpan(
-                      text: ' · Paid in full',
-                      style: TextStyle(color: finance.gain),
-                    )
-                  else if (status.price > 0) ...[
-                    TextSpan(
-                      text: ' · ${formats.amount(status.paid, code)} paid · ',
+                      text: ' · ${formats.amount(status.paid, code)} paid',
                     ),
+                  if (status.price > 0 || status.ahead > 0) ...[
+                    const TextSpan(text: ' · '),
                     TextSpan(
-                      text: '${formats.amount(status.left, code)} left',
-                      style: TextStyle(color: theme.colorScheme.tertiary),
+                      text: state,
+                      style: TextStyle(color: color),
                     ),
                   ],
                 ],
               ),
               style: secondary,
             ),
+            if (project.archived case final date?)
+              Padding(
+                padding: const EdgeInsets.only(top: 6),
+                child: Row(
+                  children: [
+                    Icon(
+                      Icons.archive_outlined,
+                      size: 16,
+                      color: theme.colorScheme.onSurfaceVariant,
+                    ),
+                    const SizedBox(width: 6),
+                    Text('Archived ${formats.date(date)}', style: secondary),
+                  ],
+                ),
+              ),
           ],
         ),
       ),

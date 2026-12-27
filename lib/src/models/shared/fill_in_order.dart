@@ -1,8 +1,8 @@
 import 'dart:math' as math;
 
 /// What filling [prices], in their order, with [paid] gives each: each takes
-/// what's left of [paid], up to its price. Projects fills a company's
-/// projects in start order this way, Rent a rent's months oldest first.
+/// what's left of [paid], up to its price. Projects splits a payment between
+/// a company's projects this way, Rent a rent's payments between its months.
 List<double> fillInOrder(List<double> prices, double paid) {
   var left = paid;
   final parts = <double>[];

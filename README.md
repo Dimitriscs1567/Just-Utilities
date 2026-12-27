@@ -94,38 +94,40 @@ the **hours** you work on them and the **payments** the company makes.
   the price). It has a **start date**.
 - Log hours with their date, the hours (1.5 for an hour and a half) and
   what you worked on; the form shows what they cost.
-- A company's **payment can be for some of its projects**: in its form,
-  tick them in the order it pays them. Each gets what it has left, and
-  what's over goes to the next one ticked; once the payment is used up, no
-  other can be ticked. The split is saved with the payment, so hours
-  logged later don't change it; only editing the payment's amount or its
-  projects does.
-- Money **without a project** (a payment with none ticked, or what one has
-  over) **fills the company's projects in the order they started**, each
-  until it's paid in full (its price so far). Hours logged later on an
-  older project raise its price, so this money moves back to it from newer
-  ones; money beyond every price shows as **paid ahead** and covers the
-  next hours. A fixed price is owed from its start date. The payment form
-  shows what all of a payment pays, project by project.
+- Every **payment belongs to projects** of its company. By itself it goes
+  to the oldest that still owe (by start date), each up to what it owes;
+  the form shows which ones it reaches and what each gets, and you can tick
+  others, in the order it should pay them. Money beyond everything owed is
+  **paid ahead** on the last project it reaches and covers its next hours.
+  The split is saved with the payment: hours logged later don't move it,
+  only editing the payment's amount or its projects does. A fixed price is
+  owed from its start date.
+- A project that's paid in full can be **archived** (in its ⋮). It still
+  counts in the totals and the charts, but it, its hours and its payments
+  (the ones it shares with other projects too) can't be changed, and no
+  hours can be added. The day it was archived is kept; **Unarchive** opens
+  it again.
 - The **overview** has the totals (still owed; earned and paid; this
   month's hours and money) in one currency picked on the chip in the app
   bar, the other converted at today's ECB rate; then a card per company
-  with what it owes and its projects that still owe (the paid-off ones on
-  one grey line). **Log hours** starts on the project of your latest
-  hours.
-- A **company's page** has three tabs: **Projects** (what it owes, each
-  project in start order with a paid bar, and its charts), **Hours** (every
-  line of hours by month) and **Payments** (its payments by month, each
-  with the projects it's for).
+  with what it owes and its projects that still owe (the paid-off ones and
+  how many are archived on one grey line). **Log hours** starts on the open
+  project of your latest hours.
+- A **company's page** has three tabs: **Projects** (what it owes, its
+  open projects in start order with a paid bar, or the archived ones with a
+  switch above the list, and its charts), **Hours** (every line of hours by
+  month) and **Payments** (its payments by month, each with its projects).
 - A **project's page** shows its rate or price, start date, what it costs,
   what's paid and left, its charts and its hours by month.
 - Charts you pick, arrange and give a period, on the overview, a company's
   Projects tab and a project's page: earned and paid over time, hours per
   month, earned per month, paid per month, per year, hours by project.
 - Every project, line of hours and payment has a ⋮ menu with Edit and
-  Delete. Deleting a project deletes its hours, and what was paid for it
-  then has no project (as when it moves to another company); deleting a
-  company deletes its projects, hours and payments (both ask first).
+  Delete, or a lock when an archived project keeps it from changing (tap it
+  to see which). Deleting a project deletes its hours and what was paid for
+  it: its payments, and its part of the ones it shares. Moving it to another
+  company takes them along. Deleting a company deletes its projects, hours
+  and payments. Deleting asks first.
 
 ### Rent
 
@@ -233,7 +235,8 @@ Settings → Backup has two rows:
   and never removes or changes anything here: something edited here keeps
   its edit, and something deleted here comes back if the backup still has
   it. A chart is left out when its screen or tab already shows that kind,
-  a balance or salary when this device has another one for its month, a
+  a balance or salary when this device has another one for its month, hours
+  and payments of a project that's archived here, a
   rent change when its rent has another for that month here, a rent's
   payments and changes when the rent is in another currency here than in
   the backup, a car's month of km or fitting when the car has another for
@@ -242,11 +245,13 @@ Settings → Backup has two rows:
   device hasn't picked one. A utility the import adds something to is put
   on home.
 
-The database and backup files share one format, and its version: now 4
+The database and backup files share one format, and its version: now 5
 (2 added the home list, and a database from before it puts on home every
 utility that has data; 3 added other savings, and balances from before it
-get 0; 4 added the projects a payment is for, and payments from before it
-have none). When the format changes, the version goes up and one migration, in
+get 0; 4 added the projects a payment belongs to, and payments from before
+it go to the oldest projects that owe, the oldest payment first; 5 added
+the day a project was archived, and projects from before it are open).
+When the format changes, the version goes up and one migration, in
 a file of its own in `lib/src/services/migrations/` that says what it
 changes, brings older data up to date: the database's when the app opens
 it, and a backup's stores when it's imported. An app older than a backup
@@ -366,7 +371,7 @@ lib/src/ui/screens/              every screen
 lib/src/ui/widgets/shared/       widgets used by more than one screen
 lib/src/ui/widgets/<screen>/     one screen's own widgets
 lib/src/ui/theme/                colors and component styles
-lib/src/utils/                   small helpers (formats, ids, text)
+lib/src/utils/                   small helpers (formats, ids, text, cents)
 test/                            tests
 tool/app_icon/                   icon generator
 web_dev_config.yaml              dev server proxy for /yahoo/

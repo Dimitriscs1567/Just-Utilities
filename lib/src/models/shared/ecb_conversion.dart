@@ -1,3 +1,4 @@
+import '../../utils/cents.dart';
 import 'finance_currency.dart';
 import 'fx_rates.dart';
 import 'local_date.dart';
@@ -23,7 +24,7 @@ class EcbConversion {
     final rate = convertMoney(1, from.code, to.code, rates);
     if (rate == null || rate <= 0) return null;
     return EcbConversion(
-      amount: _cents(amount * rate),
+      amount: toCents(amount * rate),
       rate: rate,
       date: rates.date,
     );
@@ -43,14 +44,12 @@ class EcbConversion {
 
   /// [value] (in the converted currency) at the same rate.
   EcbConversion withAmount(double value) =>
-      EcbConversion(amount: _cents(value * rate), rate: rate, date: date);
+      EcbConversion(amount: toCents(value * rate), rate: rate, date: date);
 
   /// How much of the other currency a euro buys at this rate, for "1 € =
   /// 11.208 kr", when an amount in [from] converts between EUR and SEK.
   double perEuro(FinanceCurrency from) =>
       from == FinanceCurrency.eur ? rate : 1 / rate;
-
-  static double _cents(double value) => (value * 100).roundToDouble() / 100;
 
   @override
   bool operator ==(Object other) =>

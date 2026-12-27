@@ -8,6 +8,7 @@ import '../../models/projects/projects_chart.dart';
 import '../../models/projects/projects_settings.dart';
 import '../../models/shared/finance_currency.dart';
 import '../../repositories/projects/projects_repository.dart';
+import '../shared/today_providers.dart';
 import 'projects_providers.dart';
 
 final projectActionsProvider = Provider<ProjectActions>(ProjectActions.new);
@@ -28,12 +29,20 @@ class ProjectActions {
   Future<void> deleteCompany(Company company) =>
       _repository.deleteCompany(company.id!);
 
-  /// Saves a new project (returned with its id) or an edited one.
+  /// Saves a new project (returned with its id) or an edited one; one that
+  /// moved to another company takes what was paid for it along.
   Future<Project> saveProject(Project project) =>
       _repository.saveProject(project);
 
-  /// Deletes the project with its hours; its company's payments then fill
-  /// its other projects.
+  /// Archives the project, today: it, its hours and its payments can't be
+  /// changed until it's unarchived.
+  Future<void> archiveProject(Project project) =>
+      _repository.archiveProject(project.id!, _ref.read(todayProvider));
+
+  Future<void> unarchiveProject(Project project) =>
+      _repository.archiveProject(project.id!, null);
+
+  /// Deletes the project with its hours and what was paid for it.
   Future<void> deleteProject(Project project) =>
       _repository.deleteProject(project.id!);
 
