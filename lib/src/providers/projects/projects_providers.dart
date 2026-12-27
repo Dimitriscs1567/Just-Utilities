@@ -1,7 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../models/projects/company.dart';
-import '../../models/projects/company_money.dart';
 import '../../models/projects/hours_entry.dart';
 import '../../models/projects/payment.dart';
 import '../../models/projects/project.dart';
@@ -9,11 +8,11 @@ import '../../models/projects/projects_chart.dart';
 import '../../models/projects/projects_math.dart';
 import '../../models/projects/projects_settings.dart';
 import '../../models/shared/finance_currency.dart';
-import '../../models/shared/fx_rates.dart';
+import '../../models/shared/shown_money.dart';
 import '../../repositories/projects/projects_repository.dart';
 import '../shared/database_provider.dart';
 import '../shared/exchange_rates_providers.dart';
-import '../shared/formats_providers.dart';
+import '../shared/shown_money_provider.dart';
 import '../shared/today_providers.dart';
 
 final projectsRepositoryProvider = Provider<ProjectsRepository>(
@@ -93,19 +92,11 @@ final projectsNeedRatesProvider = Provider<bool>((ref) {
 
 /// How the pages show the money of a company whose currency is the one
 /// given: in the picked one.
-final companyMoneyProvider = Provider.family<CompanyMoney, FinanceCurrency>((
-  ref,
-  own,
-) {
-  final picked = ref.watch(projectsCurrencyProvider);
-  final rates = ref.watch(fxRatesProvider).value;
-  return CompanyMoney(
-    ref.watch(formatsProvider),
-    own: own,
-    picked: picked,
-    factor: convertMoney(1, own.code, picked.code, rates),
-  );
-});
+final companyMoneyProvider = Provider.family<ShownMoney, FinanceCurrency>(
+  (ref, own) => ref.watch(
+    shownMoneyProvider((own: own, picked: ref.watch(projectsCurrencyProvider))),
+  ),
+);
 
 /// Projects' companies with their projects, hours and payments, their
 /// status today, and the overview's figures in the picked currency; null

@@ -154,7 +154,7 @@ class _Header extends ConsumerWidget {
       color: theme.colorScheme.onSurfaceVariant,
     );
     final billing = switch (project.rate) {
-      final rate? => money.perHour(rate),
+      final rate? => '${money.exact(rate)}/h',
       null => 'fixed price',
     };
     final (state, color) = projectState(context, status, money);

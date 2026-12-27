@@ -8,8 +8,8 @@ import '../../models/shared/year_month.dart';
 import '../../services/database/app_database.dart';
 
 /// The user's Rent data: rents, their changes and payments, each screen's
-/// charts and the currency of the totals. Every record is read and written
-/// through its model's `fromJson` / `toJson`.
+/// charts and the currency picked to show amounts in. Every record is read
+/// and written through its model's `fromJson` / `toJson`.
 class RentRepository {
   RentRepository(this._db);
 
@@ -119,7 +119,7 @@ class RentRepository {
       ?RentScope.fromKey(r.key): RentChart.listFromJson(r.value),
   };
 
-  /// The currency the user picked for the totals; null until they pick one.
+  /// The currency the user picked on the chip; null until they pick one.
   Stream<RentSettings?> watchSettings() => _db
       .watchRecord(_settings, _settingsKey)
       .map((json) => json == null ? null : RentSettings.fromJson(json));

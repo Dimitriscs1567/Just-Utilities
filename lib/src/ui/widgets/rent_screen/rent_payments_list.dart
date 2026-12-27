@@ -5,14 +5,16 @@ import 'package:material_ui/material_ui.dart';
 import '../../../models/rent/rent_math.dart';
 import '../../../models/rent/rent_payment.dart';
 import '../../../models/shared/year_month.dart';
+import '../../../providers/rent/rent_providers.dart';
 import '../../../providers/shared/formats_providers.dart';
 import '../shared/row_menu.dart';
+import 'payment_amounts.dart';
 import 'rent_deletes.dart';
 
 /// A rent's payments by month, newest first: a card a month headed by the
-/// month and its total in the rent's currency, then each payment's amount
-/// (and what it came to, when converted), its date (and the ECB rate it was
-/// converted at), and a ⋮ with Edit and Delete.
+/// month and its total, then each payment's amount ([paymentAmount]), its
+/// date (and the ECB rate it was saved converted at), and a ⋮ with Edit and
+/// Delete.
 class RentPaymentsList extends ConsumerWidget {
   const RentPaymentsList({required this.status, super.key});
 
@@ -23,7 +25,7 @@ class RentPaymentsList extends ConsumerWidget {
     final theme = Theme.of(context);
     final formats = ref.watch(formatsProvider);
     final rent = status.rent;
-    final code = rent.currency.code;
+    final money = ref.watch(rentMoneyProvider(rent.currency));
     final secondary = theme.textTheme.bodySmall?.copyWith(
       color: theme.colorScheme.onSurfaceVariant,
     );
@@ -67,10 +69,7 @@ class RentPaymentsList extends ConsumerWidget {
                         ),
                       ),
                       Text(
-                        formats.amount(
-                          payments.fold(0.0, (sum, p) => sum + p.inRent),
-                          code,
-                        ),
+                        paymentsTotal(formats, payments, money),
                         style: secondary,
                       ),
                     ],
@@ -93,7 +92,7 @@ class RentPaymentsList extends ConsumerWidget {
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               Text(
-                                paymentAmount(formats, payment, code),
+                                paymentAmount(formats, payment, money),
                                 style: theme.textTheme.bodyLarge,
                               ),
                               Text(dateLine(payment), style: secondary),

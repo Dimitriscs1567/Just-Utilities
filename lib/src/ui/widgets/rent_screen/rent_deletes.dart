@@ -5,23 +5,11 @@ import '../../../models/rent/rent_change.dart';
 import '../../../models/rent/rent_math.dart';
 import '../../../models/rent/rent_payment.dart';
 import '../../../providers/rent/rent_actions.dart';
+import '../../../providers/rent/rent_providers.dart';
 import '../../../providers/shared/formats_providers.dart';
 import '../../../utils/formatting.dart';
 import '../shared/confirm_dialog.dart';
-
-/// A payment's amount as lists and questions show it: "850 € = 9 471 kr"
-/// when it was converted into its rent's currency ([rentCurrency]), else
-/// its amount.
-String paymentAmount(
-  Formats formats,
-  RentPayment payment,
-  String rentCurrency,
-) => switch (payment.conversion) {
-  final conversion? =>
-    '${formats.amount(payment.amount, payment.currency.code)} = '
-        '${formats.amount(conversion.amount, rentCurrency)}',
-  null => formats.amount(payment.amount, payment.currency.code),
-};
+import 'payment_amounts.dart';
 
 /// Asks, then deletes [status]'s rent with its changes and payments; true
 /// when it did. Once the user agrees, [leave] goes away from the rent's
@@ -63,13 +51,14 @@ Future<bool> deleteRentPayment(
   RentStatus status,
 ) async {
   final formats = ref.read(formatsProvider);
+  final money = ref.read(rentMoneyProvider(status.rent.currency));
   final actions = ref.read(rentActionsProvider);
   final confirmed = await confirmDelete(
     context,
     title: 'Delete this payment?',
     message:
         '${formats.date(payment.date)} · '
-        '${paymentAmount(formats, payment, status.rent.currency.code)}',
+        '${paymentAmount(formats, payment, money)}',
   );
   if (confirmed) await actions.deletePayment(payment);
   return confirmed;
@@ -85,15 +74,15 @@ Future<bool> deleteRentChange(
 ) async {
   final formats = ref.read(formatsProvider);
   final actions = ref.read(rentActionsProvider);
-  final code = work.rent.currency.code;
+  final money = ref.read(rentMoneyProvider(work.rent.currency));
   final before = work.rentOf(change.month.addMonths(-1));
   final confirmed = await confirmDelete(
     context,
     title: 'Delete this change?',
     message:
         'From ${formats.longMonth(change.month)} · '
-        '${formats.amount(change.amount, code)}. The rent stays '
-        '${formats.amount(before, code)} from then on.',
+        '${money.amount(change.amount)}. The rent stays '
+        '${money.amount(before)} from then on.',
   );
   if (confirmed) await actions.deleteChange(change);
   return confirmed;

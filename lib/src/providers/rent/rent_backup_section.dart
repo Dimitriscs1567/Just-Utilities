@@ -9,7 +9,7 @@ import '../shared/formats_providers.dart';
 import 'rent_providers.dart';
 
 /// The Rent part of the backup: the stores of rents, rent changes,
-/// payments, charts and the currency of the totals.
+/// payments, charts and the picked currency.
 class RentBackupSection implements BackupSection {
   RentBackupSection(this._ref);
 

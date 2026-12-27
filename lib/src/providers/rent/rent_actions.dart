@@ -44,7 +44,7 @@ class RentActions {
   Future<void> saveCharts(RentScope scope, List<RentChart> charts) =>
       _repository.saveCharts(scope, charts);
 
-  /// Shows the totals in [currency] from now on.
+  /// Shows every amount in [currency] from now on.
   Future<void> setCurrency(FinanceCurrency currency) =>
       _repository.saveSettings(RentSettings(currency: currency));
 

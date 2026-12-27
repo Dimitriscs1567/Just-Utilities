@@ -6,7 +6,7 @@ import '../../../models/shared/year_month.dart';
 import '../../../providers/shared/formats_providers.dart';
 import '../../../providers/shared/today_providers.dart';
 
-/// The overview's totals, in the totals' currency: what's unpaid, the rent
+/// The overview's totals, in the chip's currency: what's unpaid, the rent
 /// due so far and what's been paid, and this month's rent.
 class RentTotalsCard extends ConsumerWidget {
   const RentTotalsCard({

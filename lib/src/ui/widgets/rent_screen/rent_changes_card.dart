@@ -3,13 +3,15 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../models/rent/rent_math.dart';
+import '../../../providers/rent/rent_providers.dart';
 import '../../../providers/shared/formats_providers.dart';
 import '../shared/row_menu.dart';
 import 'rent_deletes.dart';
 
 /// The Rent tab's card: the rent a month from each change on, newest
 /// first, each with a ⋮ (Edit and Delete), and last the first month's,
-/// whose ⋮ edits the rent; under it the rent's currency and last month.
+/// whose ⋮ edits the rent; under it the rent's own currency (the amounts
+/// are in the chip's) and its last month.
 class RentChangesCard extends ConsumerWidget {
   const RentChangesCard({required this.status, super.key});
 
@@ -21,6 +23,7 @@ class RentChangesCard extends ConsumerWidget {
     final formats = ref.watch(formatsProvider);
     final rent = status.rent;
     final code = rent.currency.code;
+    final money = ref.watch(rentMoneyProvider(rent.currency));
     final path = '/rent/${rent.id}';
     final last = rent.lastMonth;
     final secondary = theme.textTheme.bodySmall?.copyWith(
@@ -49,7 +52,7 @@ class RentChangesCard extends ConsumerWidget {
               ],
             ),
           ),
-          Text(formats.amount(amount, code), style: theme.textTheme.bodyLarge),
+          Text(money.amount(amount), style: theme.textTheme.bodyLarge),
           menu,
         ],
       ),
@@ -102,8 +105,10 @@ class RentChangesCard extends ConsumerWidget {
         const SizedBox(height: 12),
         Text(
           last == null
-              ? 'In $code · no last month, so a new month comes on each 1st.'
-              : 'In $code · its last month is ${formats.longMonth(last)}.',
+              ? 'Charged in $code · no last month, so a new month comes on '
+                    'each 1st.'
+              : 'Charged in $code · its last month is '
+                    '${formats.longMonth(last)}.',
           style: secondary,
         ),
       ],

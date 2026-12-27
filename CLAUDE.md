@@ -196,7 +196,9 @@ Widget test gotchas:
   and payment forms have one, the amount. Its forms close with a
   `CloseButton`, which `tester.pageBack()` doesn't find: tap
   `find.byType(CloseButton)`. The app bar's ⋮ is "Rent options", the Rent
-  tab's first row's "First month options".
+  tab's first row's "First month options". `pickCurrency(tester, 'EUR')`
+  picks on the chip of either of its pages (the seed picks SEK), and
+  `ecb(down: () => …)` answers nothing while that's true.
 - Cars' tests open it with `home: ['cars']` and a `location`, seeded by
   `seedCars()` (`test/support/cars_seed.dart`, in a new database: the
   Volvo is car 1, its months Mar – Nov 2026 are km 1–9 (October is 8),
@@ -823,6 +825,23 @@ Payments.xlsx`, each project's price, paid and remaining; all in €)
   Edit and Delete, deleting asks first, and deleting a rent deletes its
   payments and changes; backups carry Rent; Remove from home deletes it
   all.
+- **Everything Rent shows is in the currency picked on the chip**, as in
+  Projects (asked 2026-12-27: "Yes, Rent too", to the question whether
+  Rent's cards and pages should follow its chip like Projects' now do).
+  Until then only the totals and the overview's charts did, each rent
+  staying in its own currency. Now:
+  - the rent cards, a rent's page (its three tabs and its charts) and the
+    questions asked before deleting are in it too, the other currency
+    converted at today's ECB rate, and **the chip is on a rent's page as
+    well**;
+  - **the forms stay in the rent's, or the payment's, currency**;
+  - a payment **made in the picked currency** for a rent in the other one
+    shows **what was paid** (option A of three): "€850", its month's total
+    adding up what the rows show. On the Months tab it still counts as what
+    it came to in the rent's currency ("€843 of €872 paid" at today's
+    rate). With the rent's own currency picked it reads "€850 =
+    kr9,470.70", as before. Not chosen: B, "€850 = kr9,470.70" whichever
+    currency is picked; C, "€843" with "paid €850" under it.
 
 **Cars utility** (the fifth utility; asked and agreed 2026-12-02)
 - The user's request: a utility called **Cars**: add a car with a
@@ -1203,9 +1222,9 @@ Named to the user; ask before changing the *behavior* they describe.
   refresh saves them when a stock isn't in €, and `EcbRates`
   (`ecbRatesProvider`, started with the app; it was Finances' own
   `FinancesRates` until Projects came) fetches them once a run, as soon as
-  Finances or Projects needs them (`ratesNeededProvider`: an amount or a
-  company not in the currency on its utility's chip), with "Try again" after a
-  failure. While a needed rate is missing the cards wait and the charts
+  Finances, Projects or Rent needs them (`ratesNeededProvider`: an amount,
+  a company or a rent not in the currency on its utility's chip), with "Try
+  again" after a failure. While a needed rate is missing the cards wait and the charts
   say so; with one, a line (`RatesNote`, shared) says "Converted at the
   ECB rate of 27 Nov 2026: 1 € = 11.208 kr." Removing a utility keeps the
   rates.
@@ -1242,20 +1261,23 @@ Named to the user; ask before changing the *behavior* they describe.
   company with the latest hours (else the first company's, else EUR),
   `projectsCurrencyProvider`; the pick is kept in the database
   (`projectsSettings`), as a backup carries it. Its menu says "Show
-  amounts in" (the other utilities' "Show totals in").
-- Projects writes a company's money through `CompanyMoney`
-  (`companyMoneyProvider(company.currency)`): in the company's own currency
-  with cents only when it has any (`Formats.amount`: €7,000, €112.50);
-  converted, in whole units (kr78,666), as Finances' lists, but what would
-  round to 0 keeps its cents (€0.36), and an hour's price is to the cent
-  (kr561.90/h). The totals and the charts are in whole units
-  (`wholeMoney`), hours with up to two decimals (`Formats.hours`: 1.5 h).
-- While the rate is missing, a company's amounts and charts stay in its own
-  currency on every page (the overview's totals and charts wait), under
-  the reason and "Try again" (`RatesNote`, on each tab with amounts and on
-  a project's page; with the rate, "Converted at the ECB rate of …").
-- A company's or project's name that doesn't fit next to the chip takes two
-  smaller lines in the app bar instead of being cut (`NameTitle`).
+  amounts in", as Rent's does (Finances' and Cars' say "Show totals in").
+- Projects and Rent write a company's or a rent's money through
+  `ShownMoney` (`companyMoneyProvider(company.currency)`,
+  `rentMoneyProvider(rent.currency)`): in its own currency with cents only
+  when it has any (`Formats.amount`: €7,000, €112.50); converted, in whole
+  units (kr78,666), as Finances' lists, but what would round to 0 keeps
+  its cents (€0.36), and an hour's price is to the cent (kr561.90/h). The
+  totals and the charts are in whole units (`wholeMoney`), hours with up
+  to two decimals (`Formats.hours`: 1.5 h).
+- While the rate is missing, a company's or a rent's amounts and charts
+  stay in its own currency on every page (the overview's totals and charts
+  wait), under the reason and "Try again" (`RatesNote`, on each tab with
+  amounts and on a project's page; with the rate, "Converted at the ECB
+  rate of …").
+- A company's, a project's or a rent's name that doesn't fit next to the
+  chip takes two smaller lines in the app bar instead of being cut
+  (`NameTitle`).
 - A line of hours is above 0 and at most 24 hours, and "What you worked
   on" is required. Hours, payments and start dates can't be in the future
   (the pickers stop at today); new ones are dated today.
@@ -1388,10 +1410,19 @@ Named to the user; ask before changing the *behavior* they describe.
   the rent's); picking another rent in its dropdown doesn't change the
   currency. Its date can't be in the future; it can be before the rent's
   first month (it's paid ahead).
-- Until the chip is used, Rent's totals are in the currency of the rent
-  with the latest payment (else the first rent's, else EUR); the pick is
-  kept in the database (`rentSettings`). `ratesNeededProvider` includes
-  Rent (a rent not in the totals' currency).
+- Until the chip is used, Rent is shown in the currency of the rent with
+  the latest payment (else the first rent's, else EUR),
+  `rentCurrencyProvider`; the pick is kept in the database
+  (`rentSettings`). `ratesNeededProvider` includes Rent (a rent not in the
+  picked currency).
+- What a payment's row and its delete question say (`paymentAmount`) and
+  its month's total (`paymentsTotal`) are in
+  `rent_screen/payment_amounts.dart`: the total is to the cent when every
+  payment in it was made in the currency shown, else in whole units. The
+  charts draw a payment as the Months tab counts it: what it came to in
+  the rent's currency, at today's rate.
+- The line under the Rent tab's card says "Charged in SEK · …" (it was "In
+  SEK · …"), as the amounts above it can be in euros now.
 - A rent's first month can be in the future (it "Starts Jan 2027"; its
   card says what it costs from then), and starts on this month in the
   form; its last month and a change's month can be any later month (the
@@ -1444,7 +1475,9 @@ Named to the user; ask before changing the *behavior* they describe.
   (`ui/widgets/shared/money_per_month_chart.dart`). `MonthField` got a
   `label`, an earliest month (`first`), `helperText` and an optional month
   (`onCleared`, `emptyText`: a ✕ empties it); `CurrencySwitch` can be
-  locked (`enabled`); `RowMenu`'s Delete is optional.
+  locked (`enabled`); `RowMenu`'s Delete is optional. Since 2026-12-27 also
+  `ShownMoney` (it was Projects' `CompanyMoney`), given by
+  `shownMoneyProvider`, and `NameTitle`.
 - Cars' tile is a car (`Icons.directions_car_outlined`), "Kilometers and
   tyres". No version went up when Cars came: its stores were new (as with
   Finances, Projects and Rent).
@@ -1600,7 +1633,8 @@ lib/
                         between Projects' projects, Rent's payments
                         between months), dated_amounts.dart
                         (DatedAmount, runningTotal, monthlyTotals,
-                        totalFrom: their charts)
+                        totalFrom: their charts), ShownMoney (their
+                        money written in the chip's currency)
       stocks/           Stock, Purchase, Quote, Split, PriceHistory,
                         Projection (+ GrowthMethod), ChartSpec (+
                         ChartScope, ChartKind), StocksBackup (+
@@ -1624,9 +1658,7 @@ lib/
                         CompanyStatus, ProjectStatus, PaymentPlan (a
                         payment being added or edited) + PaymentPart,
                         connectWaiting, ProjectsSeries, yearlyTotals,
-                        ProjectsFigures, …); company_money.dart
-                        (CompanyMoney: a company's money written in the
-                        chip's currency)
+                        ProjectsFigures, …)
       rent/             Rent, RentChange, RentPayment (+ RentConversion),
                         RentSettings, RentChart (+ RentScope,
                         RentChartKind), RentBackup (+ RentData,
@@ -1667,7 +1699,9 @@ lib/
                         frankfurterProvider, fxRatesProvider,
                         ecbRatesOnProvider: a date's rates), ecb_rates
                         (EcbRates, ratesNeededProvider: the ECB rates for
-                        Finances, Projects and Rent)
+                        Finances, Projects and Rent),
+                        shown_money_provider (shownMoneyProvider: the
+                        ShownMoney of an own and a picked currency)
       stocks/           stocks_providers, price_refresh (PriceRefresher),
                         stock_actions (StockActions),
                         stocks_backup_section (StocksBackupSection)
@@ -1682,8 +1716,9 @@ lib/
                         project_actions (ProjectActions),
                         projects_backup_section (ProjectsBackupSection)
       rent/             rent_providers (rents, changes, payments, charts,
-                        the totals' currency, rentFiguresProvider,
-                        rentSeriesProvider), rent_actions (RentActions),
+                        the chip's currency, rentMoneyProvider,
+                        rentFiguresProvider, rentSeriesProvider),
+                        rent_actions (RentActions),
                         rent_backup_section (RentBackupSection)
       cars/             cars_providers (cars, months of km, tyres,
                         fittings, charts, the totals' currency,
@@ -1759,10 +1794,10 @@ lib/
                         projections); MonthField, CurrencySwitch (the
                         Finances, Projects and Rent forms), DateField;
                         Projects' and Rent's: PaidBar, RowMenu (⋮ Edit /
-                        Delete), MoneyPerMonthChart (+ chartMonths);
+                        Delete), MoneyPerMonthChart (+ chartMonths),
+                        NameTitle (a long name in the app bar);
                         Projects': ProjectsCurrencyChip (on its three
-                        pages), NameTitle (a long name in the app bar),
-                        HoursList (lines of hours by month),
+                        pages), HoursList (lines of hours by month),
                         ProjectMenu (a project's ⋮, with the archive
                         question), projectState ("€370 left"), RowLock
                         (instead of a ⋮ when something's archived),
@@ -1770,6 +1805,7 @@ lib/
                         ProjectsChartsSection (+ AddProjectsChartButton),
                         the Projects charts, projects_deletes.dart (the
                         delete questions, paymentProjects); Rent's:
+                        RentCurrencyChip (on its two pages),
                         RentChartsSection (+
                         AddRentChartButton), rent_charts.dart
                         (RentAndPaidChart, RentPerYearChart); Cars':
@@ -1789,8 +1825,9 @@ lib/
         company_screen/  ProjectRow, ArchivedProjectRow, PaymentsList
         rents_screen/   RentTotalsCard, RentCard
         rent_screen/    RentMonthsList, RentPaymentsList,
-                        RentChangesCard, rent_deletes.dart (the delete
-                        questions, paymentAmount)
+                        RentChangesCard, payment_amounts.dart
+                        (paymentAmount, paymentsTotal), rent_deletes.dart
+                        (the delete questions)
         cars_screen/    CarsTotalsCard, CarCard
         car_screen/     KmMonthsList, tyre_cards.dart (OnTheCarCard,
                         TyreKindCard, PastTyresCard), FittingsList,
@@ -1810,9 +1847,10 @@ web_dev_config.yaml     dev server proxy for /yahoo/
   utility (`stocks/`, `finances/`, `projects/`, `rent/`, `cars/`) for what
   only that utility uses, and `shared/` for what more than one utility or
   the app itself uses (dates, months, chart periods, the ECB rates and a
-  conversion at one, the SEK | EUR currency, home, backup, preferences,
-  the router, the list of utilities). A file moves to `shared/` once a
-  second utility needs it; a new utility gets its own folder in each.
+  conversion at one, the SEK | EUR currency and money written in the
+  picked one, home, backup, preferences, the router, the list of
+  utilities). A file moves to `shared/` once a second utility needs it; a
+  new utility gets its own folder in each.
 - `models/`: every model (a file per concept), and the calculations that
   produce models; `utils/`: small helpers models and others share.
 - `repositories/`: every repository; they read and write through the
@@ -1918,9 +1956,8 @@ quote, history and splits in one transaction; `forget(symbol)` drops them).
 
 `fxRates` (key `latest`): `{date, perEuro: {code: rate}, fetchedAt}`, the
 latest ECB rates (`ExchangeRates`, `fxRatesProvider`), shared by Stocks'
-overall, what Finances and Projects show, and Rent's totals. They can be
-fetched again, so they aren't in a backup, and removing a utility keeps
-them.
+overall and what Finances, Projects and Rent show. They can be fetched
+again, so they aren't in a backup, and removing a utility keeps them.
 `PriceRefresher` saves them when a stock isn't in €, `EcbRates` when
 Finances, Projects or Rent needs them (`ratesNeededProvider`). A date's
 rates (`ecbRatesOnProvider`, for a Rent payment in its rent's other
@@ -2010,9 +2047,9 @@ records. `projectsFiguresProvider`
 gives `ProjectsFigures`: every company's work and status today, each in
 its own currency, and the overview's totals and chart series in the chip's
 (null while a rate is missing). The pages write a company's money with
-`companyMoneyProvider(company.currency)` (`CompanyMoney`: `amount`,
-`perHour`, `needsRate`, `waiting`, and `shown` and `factor`: the currency
-and what amounts are multiplied by), which the forms don't use;
+`companyMoneyProvider(company.currency)` (`ShownMoney`: `amount`, `exact`
+(an hour's price), `needsRate`, `waiting`, and `shown` and `factor`: the
+currency and what amounts are multiplied by), which the forms don't use;
 `projectsSeriesProvider(scope)` is a screen's `ProjectsSeries` (hours,
 earned and paid as dated amounts), its money × that same factor. Checked in
 `test/projects/projects_math_test.dart` with made-up figures (the user's
@@ -2045,8 +2082,8 @@ that aren't there "This company / project / payment isn't here" or
 - `rentCharts` (string key `overview` or `rent:<id>`): `{charts: [{uuid,
   kind, period}]}` (`RentChartKind` / `ChartPeriod` names), a screen's
   charts in order.
-- `rentSettings` (key `settings`): `{currency}`, the totals' currency once
-  picked on the chip.
+- `rentSettings` (key `settings`): `{currency}`, the currency every amount
+  is shown in, once picked on the chip.
 
 `deleteRent` deletes the rent's changes, payments and page's charts in
 the same transaction. Months aren't stored: `RentWork.monthsBy(date)`
@@ -2058,10 +2095,13 @@ in the rent's currency: `RentPayment.inRent`) through `fillInOrder`,
 giving `RentStatus` / `MonthStatus` (due, paid, unpaid, `ahead`,
 `paidInFull` months, `effectOf` a payment). `rentFiguresProvider` gives
 `RentFigures`: every rent's work and status today (`todayProvider`, so a
-new month appears on its 1st), and the overview's totals and chart series
-in the totals' currency (null while a rate is missing);
-`rentSeriesProvider(scope)` a screen's `RentSeries` (each month's rent on
-its 1st, payments on their days). Checked in `test/rent/rent_math_test.dart`
+new month appears on its 1st), each in its own currency, and the
+overview's totals and chart series in the chip's (null while a rate is
+missing). The pages write a rent's money with
+`rentMoneyProvider(rent.currency)` (`ShownMoney`, as Projects' do), which
+the forms don't use; `rentSeriesProvider(scope)` is a screen's
+`RentSeries` (each month's rent on its 1st, payments on their days), a
+rent's × that same factor. Checked in `test/rent/rent_math_test.dart`
 with made-up figures. Changes go through `RentActions`
 (`rentActionsProvider`). Routes (nested under `/rent`): `new`,
 `payments/new` and `:rentId` (+ `edit`, `payments/new`,

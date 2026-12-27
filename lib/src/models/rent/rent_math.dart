@@ -272,10 +272,10 @@ class RentPaymentPart {
 }
 
 /// What a chart's scope covers, as dated amounts: one rent, or every rent
-/// in the totals' currency.
+/// in the picked currency.
 class RentSeries {
   /// [work]'s months due by [today] (each month's rent on its 1st) and its
-  /// payments by then, its money × [factor] (into the totals' currency).
+  /// payments by then, its money × [factor] (into the picked currency).
   factory RentSeries.ofRent(
     RentWork work, {
     required LocalDate today,
@@ -347,7 +347,7 @@ List<RentYear> rentYears(RentSeries series) {
   ];
 }
 
-/// The overview's totals, in the totals' currency.
+/// The overview's totals, in the picked currency.
 class RentTotals {
   const RentTotals({
     required this.due,
@@ -375,7 +375,7 @@ class RentTotals {
 }
 
 /// Rent's rents with their status today, and everything the overview shows
-/// in the totals' [currency].
+/// in the picked [currency].
 class RentFigures {
   RentFigures({
     required this.currency,
@@ -393,7 +393,7 @@ class RentFigures {
            ),
        };
 
-  /// The totals' currency.
+  /// The currency picked on the chip.
   final FinanceCurrency currency;
   final LocalDate today;
 

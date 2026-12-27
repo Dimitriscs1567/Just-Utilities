@@ -1,7 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
-import '../../../models/projects/company_money.dart';
 import '../../../models/projects/projects_math.dart';
+import '../../../models/shared/shown_money.dart';
 import '../../theme/app_theme.dart';
 
 /// How a project stands, and its color: "€370 left", "Paid in full", "€250
@@ -9,7 +9,7 @@ import '../../theme/app_theme.dart';
 (String text, Color color) projectState(
   BuildContext context,
   ProjectStatus status,
-  CompanyMoney money,
+  ShownMoney money,
 ) {
   final scheme = Theme.of(context).colorScheme;
   final gain = FinanceColors.of(context).gain;

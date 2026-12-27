@@ -1,9 +1,9 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../../../models/projects/company_money.dart';
 import '../../../models/projects/hours_entry.dart';
 import '../../../models/projects/project.dart';
+import '../../../models/shared/shown_money.dart';
 import '../../../models/shared/year_month.dart';
 import '../../../providers/shared/formats_providers.dart';
 import '../../../utils/formatting.dart';
@@ -42,7 +42,7 @@ class HoursList extends ConsumerWidget {
   final List<HoursLine> lines;
 
   /// How their company's money is shown.
-  final CompanyMoney money;
+  final ShownMoney money;
   final ValueChanged<HoursLine> onEdit;
   final ValueChanged<HoursLine> onDelete;
 
@@ -135,7 +135,7 @@ class _HoursRow extends ConsumerWidget {
   });
 
   final HoursLine line;
-  final CompanyMoney money;
+  final ShownMoney money;
   final bool showProject;
   final VoidCallback onEdit;
   final VoidCallback onDelete;

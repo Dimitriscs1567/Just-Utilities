@@ -3,17 +3,16 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../models/rent/rent_chart.dart';
-import '../../providers/rent/rent_actions.dart';
 import '../../providers/rent/rent_providers.dart';
 import '../widgets/rents_screen/rent_card.dart';
 import '../widgets/rents_screen/rent_totals_card.dart';
 import '../widgets/shared/centered_list_view.dart';
-import '../widgets/shared/currency_chip.dart';
 import '../widgets/shared/empty_state.dart';
 import '../widgets/shared/rates_note.dart';
 import '../widgets/shared/rent_charts_section.dart';
+import '../widgets/shared/rent_currency_chip.dart';
 
-/// Rent's overview: the totals in the chip's currency, a card per rent,
+/// Rent's overview, in the chip's currency: the totals, a card per rent,
 /// "Add rent", the charts, and "Add payment".
 class RentsScreen extends ConsumerWidget {
   const RentsScreen({super.key});
@@ -29,12 +28,7 @@ class RentsScreen extends ConsumerWidget {
     return Scaffold(
       appBar: AppBar(
         title: const Text('Rent'),
-        actions: [
-          CurrencyChip(
-            current: currency,
-            onSelected: ref.read(rentActionsProvider).setCurrency,
-          ),
-        ],
+        actions: const [RentCurrencyChip()],
       ),
       floatingActionButton: hasRents
           ? FloatingActionButton.extended(

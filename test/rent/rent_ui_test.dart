@@ -2,6 +2,8 @@ import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
+import 'package:just_utilities/src/models/rent/rent_chart.dart';
+import 'package:just_utilities/src/models/shared/finance_currency.dart';
 import 'package:just_utilities/src/repositories/rent/rent_repository.dart';
 import 'package:just_utilities/src/services/database/app_database.dart';
 import 'package:material_ui/material_ui.dart';
@@ -12,20 +14,23 @@ import '../support/test_app.dart';
 
 /// The ECB's answers: today's rates (27 Nov 2026) are 11 kronor a euro,
 /// and a date's rates (from 27 Nov 2026, the working day before 28 Nov)
-/// 11.25; [dated] answers a date's rates with that status instead.
-RecordingClient ecb({int dated = 200}) => RecordingClient((request) async {
-  final latest = request.url.path.endsWith('/latest');
-  if (!latest && dated != 200) return http.Response('', dated);
-  return http.Response(
-    jsonEncode({
-      'amount': 1.0,
-      'base': 'EUR',
-      'date': '2026-11-27',
-      'rates': {'SEK': latest ? 11.0 : 11.25},
-    }),
-    200,
-  );
-});
+/// 11.25; [dated] answers a date's rates with that status instead. While
+/// [down] says so, nothing is answered.
+RecordingClient ecb({int dated = 200, bool Function()? down}) =>
+    RecordingClient((request) async {
+      final latest = request.url.path.endsWith('/latest');
+      if (down?.call() ?? false) return http.Response('', 503);
+      if (!latest && dated != 200) return http.Response('', dated);
+      return http.Response(
+        jsonEncode({
+          'amount': 1.0,
+          'base': 'EUR',
+          'date': '2026-11-27',
+          'rates': {'SEK': latest ? 11.0 : 11.25},
+        }),
+        200,
+      );
+    });
 
 Future<void> tapAndSettle(WidgetTester tester, Finder finder) async {
   await tester.tap(finder);
@@ -52,6 +57,13 @@ Finder rich(String text) => find.textContaining(text, findRichText: true);
 /// A rent page's tab.
 Finder tab(String title) =>
     find.descendant(of: find.byType(TabBar), matching: find.text(title));
+
+/// Picks [currency] on the app bar's chip.
+Future<void> pickCurrency(WidgetTester tester, String currency) async {
+  await tapAndSettle(tester, find.byTooltip('Currency of the amounts'));
+  expect(find.text('Show amounts in'), findsOneWidget);
+  await tapAndSettle(tester, find.textContaining('$currency ('));
+}
 
 void main() {
   testWidgets('a rent, a payment in euros and a change of rent added '
@@ -119,7 +131,9 @@ void main() {
     expect(find.text('From November 2026'), findsOneWidget);
     expect(find.text('The first month'), findsOneWidget);
     expect(
-      find.text('In SEK · no last month, so a new month comes on each 1st.'),
+      find.text(
+        'Charged in SEK · no last month, so a new month comes on each 1st.',
+      ),
       findsOneWidget,
     );
 
@@ -134,9 +148,8 @@ void main() {
     expect(data.changes.single.month.toString(), '2026-12');
   });
 
-  testWidgets("the overview adds up every rent in the chip's currency", (
-    tester,
-  ) async {
+  testWidgets("the overview is in the chip's currency: the totals and every "
+      'rent', (tester) async {
     await openRent(tester, seed: seedRent(), fx: ecb());
 
     expect(find.text('Unpaid'), findsOneWidget);
@@ -157,17 +170,175 @@ void main() {
     expect(find.text('October 2026'), findsOneWidget);
     expect(find.text('kr500 left'), findsOneWidget);
     expect(find.text('Paid in full: Aug 2026 – Sep 2026'), findsOneWidget);
-    expect(find.text('€400 paid ahead'), findsOneWidget);
-    expect(find.text('€1,200 of €1,200 paid · until Feb 2027'), findsOneWidget);
+    // Studio is in euros: 400 a month.
+    expect(find.text('kr4,400 paid ahead'), findsOneWidget);
+    expect(
+      find.text('kr13,200 of kr13,200 paid · until Feb 2027'),
+      findsOneWidget,
+    );
+    expect(rich('€'), findsOneWidget); // The rate.
 
-    await tapAndSettle(tester, find.text('SEK'));
-    await tapAndSettle(tester, find.text('EUR (€)'));
+    await pickCurrency(tester, 'EUR');
     expect(find.text('€909'), findsOneWidget);
     expect(
       find.text('Rent €4,564 · paid €4,055 · €400 paid ahead'),
       findsOneWidget,
     );
     expect(find.text('November: €1,264 due'), findsOneWidget);
+    expect(find.text('€909 unpaid'), findsOneWidget);
+    expect(find.text('€2,455 of €3,364 paid'), findsOneWidget);
+    expect(find.text('€864 left'), findsOneWidget);
+    expect(find.text('€45 left'), findsOneWidget);
+    expect(find.text('€400 paid ahead'), findsOneWidget);
+    expect(find.text('€1,200 of €1,200 paid · until Feb 2027'), findsOneWidget);
+    expect(rich('kr'), findsOneWidget);
+  });
+
+  testWidgets("a rent's page is all in the currency picked on its chip", (
+    tester,
+  ) async {
+    await openRent(
+      tester,
+      seed: seedRent(
+        studio: false,
+        charts: {
+          const RentScope.rent(1): [RentChartKind.perYear],
+        },
+      ),
+      fx: ecb(),
+      location: '/rent/1',
+    );
+    expect(find.text('kr10,000'), findsOneWidget);
+    // Nothing to convert, so no rate is asked for.
+    expect(rich('Converted at'), findsNothing);
+
+    await pickCurrency(tester, 'EUR');
+    const rate = 'Converted at the ECB rate of 27 Nov 2026: 1 € = 11 kr.';
+    expect(find.text(rate), findsOneWidget);
+    expect(find.text('€909'), findsOneWidget);
+    expect(find.text('€864 a month · since Aug 2026'), findsOneWidget);
+    expect(find.text('€2,455 of €3,364 paid'), findsOneWidget);
+    // What the year's rent comes to, in its chart and above its months.
+    expect(find.text('2026 so far'), findsOneWidget);
+    expect(find.text('€3,364'), findsNWidgets(2));
+    expect(rich('paid €2,455'), findsOneWidget);
+    expect(find.text('Rent €864'), findsOneWidget);
+    expect(find.text('€864 left'), findsOneWidget);
+    expect(find.text('€818 of €864 paid'), findsOneWidget);
+    expect(find.text('€45 left'), findsOneWidget);
+    expect(find.text('Rent €818'), findsNWidgets(2));
+    // Only the rate is in kronor.
+    expect(rich('kr'), findsOneWidget);
+
+    // A payment made in euros is what was paid, at the rate it was saved
+    // at; one in kronor is converted at today's.
+    await tapAndSettle(tester, tab('Payments'));
+    expect(find.text(rate), findsOneWidget);
+    expect(find.text('€800'), findsNWidgets(2));
+    expect(find.text('29 Sep 2026 · ECB 1 € = 11.25 kr'), findsOneWidget);
+    expect(find.text('€818'), findsNWidgets(4));
+    expect(rich('kr'), findsNWidgets(2));
+    await tapAndSettle(tester, find.byTooltip('Payment options').first);
+    await tapAndSettle(tester, find.text('Delete'));
+    expect(find.text('29 Sep 2026 · €800'), findsOneWidget);
+    await tapAndSettle(tester, find.text('Cancel'));
+    await tapAndSettle(tester, find.byTooltip('Payment options').last);
+    await tapAndSettle(tester, find.text('Delete'));
+    expect(find.text('28 Jul 2026 · €818'), findsOneWidget);
+    await tapAndSettle(tester, find.text('Cancel'));
+
+    await tapAndSettle(tester, tab('Rent'));
+    expect(find.text(rate), findsOneWidget);
+    expect(find.text('€864'), findsOneWidget);
+    expect(find.text('€818'), findsOneWidget);
+    expect(rich('Charged in SEK'), findsOneWidget);
+    expect(rich('kr'), findsOneWidget);
+    await tapAndSettle(tester, find.byTooltip('Change options'));
+    await tapAndSettle(tester, find.text('Delete'));
+    expect(
+      find.text('From October 2026 · €864. The rent stays €818 from then on.'),
+      findsOneWidget,
+    );
+    await tapAndSettle(tester, find.text('Cancel'));
+
+    // Back on the overview: the same currency.
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    expect(find.text('EUR'), findsOneWidget);
+    expect(find.text('€909 unpaid'), findsOneWidget);
+  });
+
+  testWidgets("the forms stay in the rent's currency", (tester) async {
+    final app = await openRent(
+      tester,
+      seed: seedRent(studio: false, currency: FinanceCurrency.eur),
+      fx: ecb(),
+      location: '/rent/1',
+    );
+    expect(find.text('€909'), findsOneWidget);
+
+    await tapAndSettle(tester, find.text('Add payment'));
+    await tapAndSettle(tester, find.text('SEK'));
+    expect(find.text('Amount (kr)'), findsOneWidget);
+    await tester.enterText(find.byType(TextFormField), '1100');
+    await tester.pumpAndSettle();
+    expect(rich('October 2026: kr500 · now paid in full'), findsOneWidget);
+    expect(rich('November 2026: kr600 · kr8,900 left'), findsOneWidget);
+    await tapAndSettle(tester, find.text('Save'));
+    expect(find.text('€809'), findsOneWidget);
+    await tapAndSettle(tester, tab('Payments'));
+    expect(find.text('28 Nov 2026'), findsOneWidget);
+    expect(find.text('€100'), findsNWidgets(2));
+
+    await tapAndSettle(tester, tab('Rent'));
+    await tapAndSettle(tester, find.text('Change rent'));
+    await tester.enterText(find.byType(TextFormField), '9900');
+    await tester.pump();
+    expect(
+      find.text('From December 2026 on: kr9,900 a month instead of kr9,500.'),
+      findsOneWidget,
+    );
+    await tapAndSettle(tester, find.text('Save'));
+    expect(find.text('€900'), findsOneWidget);
+
+    // Saved as typed.
+    final data = await tester.runAsync(
+      () => RentRepository(app.database).data(),
+    );
+    expect(data!.payments.last.amount, 1100);
+    expect(data.payments.last.conversion, isNull);
+    expect(data.changes.last.amount, 9900);
+  });
+
+  testWidgets('while the ECB rate is missing, the amounts are as typed', (
+    tester,
+  ) async {
+    var down = true;
+    await openRent(
+      tester,
+      seed: seedRent(currency: FinanceCurrency.eur),
+      fx: ecb(down: () => down),
+    );
+
+    expect(rich("Couldn't fetch today's ECB rate"), findsOneWidget);
+    expect(find.text('Unpaid'), findsNothing);
+    expect(find.text('kr10,000 unpaid'), findsOneWidget);
+    expect(find.text('€400 paid ahead'), findsOneWidget);
+
+    await tapAndSettle(tester, find.text('Apartment'));
+    expect(rich("Couldn't fetch today's ECB rate"), findsOneWidget);
+    expect(find.text('EUR'), findsOneWidget);
+    expect(find.text('kr10,000'), findsOneWidget);
+    await tapAndSettle(tester, tab('Payments'));
+    expect(find.text('€800 = kr9,000'), findsOneWidget);
+
+    // Once it's here, everything changes.
+    down = false;
+    await tapAndSettle(tester, find.text('Try again'));
+    expect(rich("Couldn't fetch"), findsNothing);
+    expect(find.text('€800'), findsNWidgets(2));
+    await tapAndSettle(tester, tab('Months'));
+    expect(find.text('€909'), findsOneWidget);
   });
 
   testWidgets("a rent's Months, Payments and Rent tabs", (tester) async {

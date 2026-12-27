@@ -154,11 +154,17 @@ Rents and what's paid for them, month by month.
   oldest first**; money beyond the months due so far is **paid ahead** and
   pays the next months as they come. The payment form shows what it comes
   to and what it pays, month by month.
+- The **chip in the app bar** ("EUR ▾"), on the overview and on every
+  rent's page, picks the currency Rent **shows** all its amounts in:
+  totals, rents, months, payments, rent changes and charts. What's in the
+  other currency is converted at today's ECB rate, in whole kronor or
+  euros (as typed until the rate is there); a payment made in the picked
+  currency shows exactly what was paid. The forms stay in the rent's or
+  the payment's currency.
 - The **overview** has the totals (unpaid; rent and paid so far; this
-  month's rent) in one currency picked on the chip in the app bar, the
-  other converted at today's ECB rate; then a card per rent with what's
-  unpaid, its unpaid months, and its paid-off months on one grey line.
-  **Add payment** starts on the rent of your latest payment.
+  month's rent), then a card per rent with what's unpaid, its unpaid
+  months, and its paid-off months on one grey line. **Add payment** starts
+  on the rent of your latest payment.
 - A **rent's page** has three tabs: **Months** (what's unpaid, its
   charts, every month by year with what's left of it), **Payments** (by
   month, each converted one with its rate) and **Rent** (what it costs a
@@ -224,7 +230,7 @@ Settings → Backup has two rows:
   and projections, Finances' balances, salaries, charts and currency of
   the totals, Projects' companies, projects, hours, payments, charts and
   picked currency, Rent's rents, rent changes, payments (with
-  their conversions), charts and currency of the totals, and Cars' cars
+  their conversions), charts and picked currency, and Cars' cars
   (with their costs' conversions), months of km, sets of tyres, fittings,
   charts and currency of the totals. The file holds
   those stores of the database record for record, exactly as the database
@@ -368,9 +374,9 @@ lib/src/services/migrations/     the format changes, run on the database
                                  and on backups alike
 lib/src/services/backup/         backup files: reading, writing, sharing
 lib/src/services/prices/         Yahoo Finance and the ECB rates (Stocks'
-                                 overall, Finances' and Projects' amounts,
-                                 Rent's totals, a Rent payment's date and a
-                                 car's purchase date)
+                                 overall, Finances', Projects' and Rent's
+                                 amounts, a Rent payment's date and a car's
+                                 purchase date)
 lib/src/services/routing/        go_router routes
 lib/src/ui/screens/              every screen
 lib/src/ui/widgets/shared/       widgets used by more than one screen

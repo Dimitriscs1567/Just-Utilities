@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../models/rent/rent_math.dart';
 import '../../../models/shared/year_month.dart';
+import '../../../providers/rent/rent_providers.dart';
 import '../../../providers/shared/formats_providers.dart';
 import '../../../utils/formatting.dart';
 import '../../theme/app_theme.dart';
@@ -12,9 +13,10 @@ import '../shared/paid_bar.dart';
 /// How many unpaid months a card names; it counts the rest.
 const _monthsShown = 3;
 
-/// A rent on the overview, in its currency: what's unpaid (or paid ahead),
-/// a paid bar, its unpaid months newest first with what's left of each, and
-/// the months paid in full on one grey line. It opens the rent's page.
+/// A rent on the overview, in the chip's currency: what's unpaid (or paid
+/// ahead), a paid bar, its unpaid months newest first with what's left of
+/// each, and the months paid in full on one grey line. It opens the rent's
+/// page.
 class RentCard extends ConsumerWidget {
   const RentCard({required this.status, super.key});
 
@@ -26,20 +28,17 @@ class RentCard extends ConsumerWidget {
     final formats = ref.watch(formatsProvider);
     final finance = FinanceColors.of(context);
     final rent = status.rent;
-    final code = rent.currency.code;
+    final money = ref.watch(rentMoneyProvider(rent.currency));
     final secondary = theme.textTheme.bodySmall?.copyWith(
       color: theme.colorScheme.onSurfaceVariant,
     );
     final (state, stateColor) = status.unpaid > 0
-        ? (
-            '${formats.amount(status.unpaid, code)} unpaid',
-            theme.colorScheme.tertiary,
-          )
+        ? ('${money.amount(status.unpaid)} unpaid', theme.colorScheme.tertiary)
         : status.ahead > 0
         ? (
             status.ended
-                ? '${formats.amount(status.ahead, code)} overpaid'
-                : '${formats.amount(status.ahead, code)} paid ahead',
+                ? '${money.amount(status.ahead)} overpaid'
+                : '${money.amount(status.ahead)} paid ahead',
             finance.gain,
           )
         : status.started
@@ -88,8 +87,8 @@ class RentCard extends ConsumerWidget {
                   padding: const EdgeInsets.only(top: 4, bottom: 4),
                   child: Text(
                     [
-                      '${formats.amount(status.paidOfDue, code)} of '
-                          '${formats.amount(status.due, code)} paid',
+                      '${money.amount(status.paidOfDue)} of '
+                          '${money.amount(status.due)} paid',
                       if (last != null)
                         status.ended
                             ? 'ended ${formats.month(last)}'
@@ -102,7 +101,7 @@ class RentCard extends ConsumerWidget {
                 Padding(
                   padding: const EdgeInsets.symmetric(vertical: 4),
                   child: Text(
-                    '${formats.amount(status.monthRent, code)} a month from '
+                    '${money.amount(status.monthRent)} a month from '
                     '${formats.longMonth(rent.firstMonth)}',
                     style: secondary,
                   ),
@@ -120,7 +119,7 @@ class RentCard extends ConsumerWidget {
                         ),
                       ),
                       Text(
-                        '${formats.amount(month.left, code)} left',
+                        '${money.amount(month.left)} left',
                         style: theme.textTheme.bodyMedium?.copyWith(
                           color: theme.colorScheme.tertiary,
                         ),

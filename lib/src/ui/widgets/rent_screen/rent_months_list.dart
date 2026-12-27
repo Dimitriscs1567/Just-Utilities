@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../models/rent/rent_math.dart';
+import '../../../providers/rent/rent_providers.dart';
 import '../../../providers/shared/formats_providers.dart';
 import '../../theme/app_theme.dart';
 
@@ -18,7 +19,7 @@ class RentMonthsList extends ConsumerWidget {
     final theme = Theme.of(context);
     final formats = ref.watch(formatsProvider);
     final finance = FinanceColors.of(context);
-    final code = status.rent.currency.code;
+    final money = ref.watch(rentMoneyProvider(status.rent.currency));
     final secondary = theme.textTheme.bodySmall?.copyWith(
       color: theme.colorScheme.onSurfaceVariant,
     );
@@ -68,9 +69,8 @@ class RentMonthsList extends ConsumerWidget {
                         child: Text('$year', style: theme.textTheme.titleSmall),
                       ),
                       Text(
-                        formats.amount(
-                          months.fold(0.0, (sum, month) => sum + month.rent),
-                          code,
+                        money.amount(
+                          months.fold(0, (sum, month) => sum + month.rent),
                         ),
                         style: secondary,
                       ),
@@ -97,10 +97,9 @@ class RentMonthsList extends ConsumerWidget {
                               ),
                               Text(
                                 month.paid > 0 && !month.paidInFull
-                                    ? '${formats.amount(month.paid, code)} of '
-                                          '${formats.amount(month.rent, code)} '
-                                          'paid'
-                                    : 'Rent ${formats.amount(month.rent, code)}',
+                                    ? '${money.amount(month.paid)} of '
+                                          '${money.amount(month.rent)} paid'
+                                    : 'Rent ${money.amount(month.rent)}',
                                 style: secondary,
                               ),
                             ],
@@ -115,7 +114,7 @@ class RentMonthsList extends ConsumerWidget {
                           )
                         else
                           Text(
-                            '${formats.amount(month.left, code)} left',
+                            '${money.amount(month.left)} left',
                             style: theme.textTheme.bodyMedium?.copyWith(
                               color: theme.colorScheme.tertiary,
                             ),

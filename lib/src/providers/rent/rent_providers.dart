@@ -7,9 +7,11 @@ import '../../models/rent/rent_math.dart';
 import '../../models/rent/rent_payment.dart';
 import '../../models/rent/rent_settings.dart';
 import '../../models/shared/finance_currency.dart';
+import '../../models/shared/shown_money.dart';
 import '../../repositories/rent/rent_repository.dart';
 import '../shared/database_provider.dart';
 import '../shared/exchange_rates_providers.dart';
+import '../shared/shown_money_provider.dart';
 import '../shared/today_providers.dart';
 
 final rentRepositoryProvider = Provider<RentRepository>(
@@ -46,9 +48,9 @@ final rentSettingsProvider = StreamProvider<RentSettings?>(
   (ref) => ref.watch(rentRepositoryProvider).watchSettings(),
 );
 
-/// The currency Rent's totals and overview charts are in: the one picked on
-/// the chip, until then the currency of the rent with the latest payment
-/// (else the first rent's), else EUR.
+/// The currency Rent's pages show every amount in: the one picked on the
+/// chip, until then the currency of the rent with the latest payment (else
+/// the first rent's), else EUR.
 final rentCurrencyProvider = Provider<FinanceCurrency>((ref) {
   final picked = ref.watch(rentSettingsProvider).value?.currency;
   if (picked != null) return picked;
@@ -66,7 +68,7 @@ final rentCurrencyProvider = Provider<FinanceCurrency>((ref) {
       FinanceCurrency.eur;
 });
 
-/// Whether some rent isn't in the totals' currency, so Rent needs today's
+/// Whether some rent isn't in the picked currency, so Rent needs today's
 /// ECB rate.
 final rentNeedRatesProvider = Provider<bool>((ref) {
   final currency = ref.watch(rentCurrencyProvider);
@@ -74,8 +76,16 @@ final rentNeedRatesProvider = Provider<bool>((ref) {
   return rents.any((rent) => rent.currency != currency);
 });
 
+/// How the pages show the money of a rent whose currency is the one given:
+/// in the picked one.
+final rentMoneyProvider = Provider.family<ShownMoney, FinanceCurrency>(
+  (ref, own) => ref.watch(
+    shownMoneyProvider((own: own, picked: ref.watch(rentCurrencyProvider))),
+  ),
+);
+
 /// Rent's rents with their changes and payments, their status today, and
-/// the overview's figures in the totals' currency; null while they load.
+/// the overview's figures in the picked currency; null while they load.
 final rentFiguresProvider = Provider<RentFigures?>((ref) {
   final rents = ref.watch(rentsProvider).value;
   final changes = ref.watch(rentChangesProvider).value;
@@ -97,9 +107,10 @@ final rentFiguresProvider = Provider<RentFigures?>((ref) {
   );
 });
 
-/// What [scope]'s charts draw: the overview's in the totals' currency (null
-/// while a rate is missing), a rent's in its currency (null when it isn't
-/// here). Null while the figures load.
+/// What [scope]'s charts draw, in the picked currency. Null while the
+/// figures load, for a rent that isn't here, and for the overview while a
+/// rate is missing; a rent's stay in its own currency until then, as the
+/// rest of its page ([rentMoneyProvider]).
 final rentSeriesProvider = Provider.family<RentSeries?, RentScope>((
   ref,
   scope,
@@ -108,7 +119,11 @@ final rentSeriesProvider = Provider.family<RentSeries?, RentScope>((
   if (figures == null) return null;
   if (scope.rentId case final id?) {
     return switch (figures.workOf(id)) {
-      final work? => RentSeries.ofRent(work, today: figures.today),
+      final work? => RentSeries.ofRent(
+        work,
+        today: figures.today,
+        factor: ref.watch(rentMoneyProvider(work.rent.currency)).factor,
+      ),
       null => null,
     };
   }

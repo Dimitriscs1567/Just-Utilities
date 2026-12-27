@@ -1,9 +1,9 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../../../models/projects/company_money.dart';
 import '../../../models/projects/payment.dart';
 import '../../../models/projects/projects_math.dart';
+import '../../../models/shared/shown_money.dart';
 import '../../../providers/projects/project_actions.dart';
 import '../../../providers/projects/projects_providers.dart';
 import '../../../providers/shared/formats_providers.dart';
@@ -82,7 +82,7 @@ String _deletes(
   ProjectStatus status,
   CompanyStatus company,
   Formats formats,
-  CompanyMoney money,
+  ShownMoney money,
 ) {
   final id = status.project.id!;
   final lines = status.entries.length;
@@ -130,7 +130,7 @@ Future<bool> deleteHours(
   BuildContext context,
   WidgetRef ref,
   HoursLine line,
-  CompanyMoney money,
+  ShownMoney money,
 ) async {
   final formats = ref.read(formatsProvider);
   final actions = ref.read(projectActionsProvider);
@@ -156,7 +156,7 @@ Future<bool> deleteHours(
 String paymentProjects(
   Payment payment,
   CompanyStatus status,
-  CompanyMoney money,
+  ShownMoney money,
 ) {
   final parts = [
     for (final part in payment.projects)

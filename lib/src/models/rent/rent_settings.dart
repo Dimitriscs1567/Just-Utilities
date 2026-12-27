@@ -1,8 +1,8 @@
 import '../shared/finance_currency.dart';
 
-/// Rent's own setting: the currency its totals and the overview's charts
-/// are in (the chip on its screen). Saved in the database's `rentSettings`
-/// store under `settings`; until the user picks one there's no record.
+/// Rent's own setting: the currency its pages show every amount in (the
+/// chip in their app bars). Saved in the database's `rentSettings` store
+/// under `settings`; until the user picks one there's no record.
 class RentSettings {
   const RentSettings({required this.currency});
 
