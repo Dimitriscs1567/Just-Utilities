@@ -58,8 +58,9 @@ step report.
   `app-arm64-v8a-release.apk` and `app-x86_64-release.apk` in
   `build/app/outputs/flutter-apk/`, with version codes 1000 × ABI + the
   pubspec's build number (1001, 2001, 4001 for 0.1.0+1). minSdk 24,
-  targetSdk 36. Checked 2026-11-28: the x86_64 one runs on the emulator
-  (shrunk release code with share_plus and file_picker working).
+  targetSdk 36. Checked 2026-12-27: the x86_64 one updates 0.1.0 on the
+  emulator and keeps its data (a version 1 database), and share_plus and
+  file_picker work in the shrunk release code.
 - Permissions: Android's INTERNET is in the **main** manifest (Flutter
   puts it only in debug/profile); macOS's sandbox entitlements (both
   files) have `network.client` and `files.user-selected.read-only`. iOS,
@@ -67,28 +68,34 @@ step report.
 
 ## Tech stack and API gotchas
 
-Versions resolved on 2026-11-28 (Flutter 3.50.1, Dart 3.14.0):
+Versions resolved on 2026-12-27 (Flutter 3.50.1, Dart 3.14.0):
 
 | Package | Version | Notes |
 | --- | --- | --- |
-| material_ui | 1.11 | **Import `package:material_ui/material_ui.dart`, never `package:flutter/material.dart`.** Material moved out of the framework in Flutter 3.47; go_router already uses `material_ui`, and mixing both gives two different `ThemeData` types. Theme classes are the `…ThemeData` ones (`CardThemeData`, `InputDecorationThemeData`). Current APIs: radio tiles go inside a `RadioGroup` (their own `groupValue`/`onChanged` are deprecated), `DropdownButtonFormField(initialValue:)`, and `ReorderableListView(onReorderItem:)`, whose target index already allows for the moved item (`onReorder` is deprecated). |
+| material_ui | 1.14 | **Import `package:material_ui/material_ui.dart`, never `package:flutter/material.dart`.** Material moved out of the framework in Flutter 3.47; go_router already uses `material_ui`, and mixing both gives two different `ThemeData` types. Theme classes are the `…ThemeData` ones (`CardThemeData`, `InputDecorationThemeData`). Current APIs: radio tiles go inside a `RadioGroup` (their own `groupValue`/`onChanged` are deprecated), `DropdownButtonFormField(initialValue:)`, and `ReorderableListView(onReorderItem:)`, whose target index already allows for the moved item (`onReorder` is deprecated). Since 1.12 dialogs and sheets dim what's behind them with `ColorScheme.scrim` at 32% (black at 54% before). |
 | flutter_riverpod | 3.5 | No code generation. `Notifier`/`NotifierProvider`; values loaded before `runApp` are provided with `overrideWithValue`. **Providers nobody listens to are paused**, and `container.read(p.future)` doesn't listen, so a stream provider read that way never gets a value: listen first (see `value()` in `test/stocks/price_refresh_test.dart`). Less common types (`ProviderListenable`) come from `package:flutter_riverpod/misc.dart`. `ref.mounted` after awaits in notifiers. A `Provider` notifies only when its new value `!=` the old one, so `ref.invalidateSelf()` / `ref.invalidate` are cheap when nothing changed. Family keys need value equality (`ChartScope` overrides `==`; records have it). **A provider that throws is retried by itself** (up to 10 times, with backoff): `retry: (_, _) => null` turns that off where a failure should show at once with "Try again" (`ecbRatesOnProvider`), which also leaves no retry timer pending in a widget test. |
-| go_router | 18.1 | Every screen is nested under `/` (see Routing). |
+| go_router | 18.2 | Every screen is nested under `/` (see Routing). |
 | shared_preferences | 2.5 | `SharedPreferencesWithCache` with an allow-list of keys. Tests use `InMemorySharedPreferencesAsync` from `shared_preferences_platform_interface` (dev dependency). |
-| sembast / sembast_web | 3.10 / 2.4 | `sembast_io` on native, `sembast_web` (IndexedDB) on web, picked by a conditional import on `dart.library.js_interop` (`services/database/`). **Only `services/database/` imports sembast**: everything else uses its `AppDatabase` interface. Tests open in-memory databases with `MemoryDatabases` (sembast's memory factory). A deleted int key can be handed to the next new record, so delete dependent records in the same transaction. |
+| sembast / sembast_web | 3.10 / 2.4 | `sembast_io` on native, `sembast_web` (IndexedDB) on web, picked by a conditional import on `dart.library.js_interop` (`services/database/`). **Only `services/database/` imports sembast**: everything else uses its `AppDatabase` interface. Tests open in-memory databases with `MemoryDatabases` (sembast's memory factory). A deleted int key can be handed to the next new record, so delete dependent records in the same transaction. NaN and infinite numbers are refused with an `ArgumentError` (since 3.10.2; they aren't JSON). |
 | path_provider, path | 2.1 / 1.9 | The database file is in the app support directory. |
-| http | 1.6 | Yahoo Finance and Frankfurter. Tests use `MockClient` (`test/support/fake_yahoo.dart`). |
+| http | 1.7 | Yahoo Finance and Frankfurter. Tests use `MockClient` (`test/support/fake_yahoo.dart`). |
 | intl | 0.20 | Numbers in the device region's format (`NumberFormat.simpleCurrency`, percent, decimal with `turnOffGrouping` for form fields), dates with `'en_US'` (built in, needs no `initializeDateFormatting`). el_GR / sv_SE separate with U+00A0, not a space. |
 | fl_chart | 1.3 | `LineChart` for every chart over dates (`ui/widgets/shared/date_line_chart.dart`), `PieChart` for allocation, `BarChart` for Finances' months (`MonthBarChart`; `SideTitleWidget(fitInside: SideTitleFitInsideData.fromTitleMeta(meta))` keeps the end labels inside). It imports `package:flutter/material.dart` only in its candlestick chart, which the app doesn't use. `SideTitles(minIncluded: false, maxIncluded: false)` drops the labels at the axis ends, which crowd the regular ones. |
 | share_plus | 13.3 | Backup export: `SharePlus.instance.share(ShareParams(files: [XFile.fromData(bytes, mimeType: …)], fileNameOverrides: [name], sharePositionOrigin: rect))`; iPad and macOS need the origin (the tapped tile). Can't share files on Linux (file_picker's Save dialog there); on web it uses the Web Share API, else downloads. Re-exports `XFile`. |
-| file_picker | 13.4 | Backup import: static `FilePicker.pickFile(type:, allowedExtensions:)` → `PlatformFile.readAsBytes()`; `FilePicker.saveFile(fileName:, bytes:)` for Linux's export. Android filters by MIME type, so phones pick any file and the import checks it. macOS needs `com.apple.security.files.user-selected.read-only` in both entitlements files. |
-| uuid | 4.6 | `newUuid()` (`utils/ids.dart`), version 4. |
+| file_picker | 13.6 | Backup import: static `FilePicker.pickFile(type:, allowedExtensions:)` → `PlatformFile.readAsBytes()`; `FilePicker.saveFile(fileName:, bytes:)` for Linux's export (its `allowedExtensions` is deprecated: `saveExtensions` in the platform's options). Android filters by MIME type, so phones pick any file and the import checks it. On the web a cancelled pick is known only from the browser's `cancel` event (since 13.6.2): one without it (Safari before 16.4) leaves the Backup card waiting until Settings is opened again. macOS needs `com.apple.security.files.user-selected.read-only` in both entitlements files. |
+| uuid | 4.7 | `newUuid()` (`utils/ids.dart`), version 4. |
 | flutter_launcher_icons | 0.14.4 | Dev dependency; config in `flutter_launcher_icons.yaml`. Doesn't do Linux (see App icon). |
 | flutter_web_plugins | SDK | `usePathUrlStrategy()`; a no-op on other platforms. |
 
 `flutter test` builds the asset bundle first, so every asset declared in
 `pubspec.yaml` must exist; that's why the Linux window icon isn't a Flutter
 asset (the icon generator, a test, would fail before drawing it).
+
+Never run two `flutter test` at the same time in this folder: they share
+the compile cache in `build/test_cache`, so one fails ("Cannot copy file
+… cache.dill.track.dill") and the other can hang for good. One run already
+tests many files side by side; to split it, give each part its own copy of
+the project (without `build/`, `flutter test --no-pub`).
 
 `flutter test --platform chrome` doesn't work on this machine: every suite,
 even a trivial one, stalls while loading ("stalled CanvasKit WASM fetch").
@@ -109,8 +116,10 @@ Checking on devices from here:
 - Windows: a screen capture (`CopyFromScreen`, `PrintWindow`) shows the
   app's content as white with both renderers, so look at the widget tree
   through the VM service instead (`ext.flutter.debugDumpApp` on a
-  `flutter run -d windows` session). The app's data is in
-  `%APPDATA%\com.example\Just Utilities\`.
+  `flutter run -d windows` session; a `w` piped into it prints the tree).
+  The app's data is in `%APPDATA%\com.example\Just Utilities\`, a folder
+  named after `ProductName` in `windows/runner/Runner.rc`: a copy of the
+  project with another name there runs on data of its own.
 - Web: in the browser pane, `navigator.share` / `canShare` can be stubbed
   to read the exported file, and a file input's `click` replaced to hand
   file_picker a file through `DataTransfer`. While the pane is hidden the
