@@ -573,6 +573,15 @@ user's sheets `Economics.xlsx`, 82 month-end balances from Jan 2020, and
   its other savings too; the balance line keeps it. One-off rows are
   tagged "one-off", tinted, and show their note. (The sheet left its
   one-offs out of its chart only.)
+- **A salary counts in the next month's savings** (the user, 2026-12-28:
+  "each month's salary is paid at the end of the month. That means it count
+  in the next month's savings. E.g. to calculate the amount of salary saved
+  in july's savings we calculate from june's salary."): wherever the share
+  of net pay shows (the card, savings per year, share of net pay saved), a
+  month's savings are divided by the net pay of the month before. At first
+  they were divided by the same month's. What a month or a year saved and
+  the whole Salary tab didn't change: there a salary belongs to its own
+  month.
 - **Charts like in Stocks**: a tab has none at first ("Add chart" stands
   where they go), "Add chart" picks a kind, Edit removes and reorders, and
   each chart has its own period (1M … All). Savings: balance over time,
@@ -1210,11 +1219,20 @@ Named to the user; ask before changing the *behavior* they describe.
   months), the other savings typed with it are added to it, and averages
   divide by the months covered. The first balance has no change, so
   nothing saved (its other savings don't count).
-- The share of net pay compares the same months on both sides: the
-  months that count (a one-off's pay is left out with its savings) and
-  have a salary; a change after a gap counts only when every month it
-  covers has one. So a year with a one-off shows a higher share than the
-  confirmation mockup did, which divided by the whole year's pay.
+- The share of net pay takes each month that counts with the salary its
+  savings were made from, the month before's (`SavingsMonth.payMonths`): a
+  one-off's savings are left out with that salary, a month without one
+  isn't in the share (its own salary doesn't stand in), and a change after
+  a gap counts only when every month it covers has one before it (April –
+  May's needs March's and April's). A year adds up its months so, its
+  January with the December before, and a chart's period looks back a month
+  for its first one. So a year with a one-off shows a higher share than the
+  confirmation mockup did, which divided by the whole year's pay. The
+  chart says "Saved ÷ the previous month's net pay, one-offs left out",
+  and "No month in this period has savings and the previous month's
+  salary." when that's so; the card and the yearly rows still say just "of
+  net pay".
+- A chart's legend wraps when it's wider than the chart (on a phone).
 - A change belongs to its month's year (January's is January −
   December). The cards' "This year" is the latest entry's year ("In 2025"
   once that isn't the current one); the yearly charts call the current

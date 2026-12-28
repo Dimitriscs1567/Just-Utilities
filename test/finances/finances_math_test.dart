@@ -101,11 +101,57 @@ void main() {
       expect(total.saved, 55000);
       expect(total.months, 5);
       expect(total.perMonth, 11000);
-      // May's change covers April, which has no salary, so the share is
-      // over Dec, Jan and Mar: 37 000 of 92 000.
+      // Each month's savings are made from the month before's salary. May's
+      // change covers April too, so it needs April's, which is missing: the
+      // share is over Dec, Jan and Mar, 37 000 of the 91 000 paid in Nov,
+      // Dec and Feb.
       expect(total.savedWithPay, 37000);
-      expect(total.netPay, 92000);
-      expect(total.shareOfNetPay, closeTo(37000 / 92000, 1e-12));
+      expect(total.netPay, 91000);
+      expect(total.shareOfNetPay, closeTo(37000 / 91000, 1e-12));
+    });
+
+    test("a salary, paid at the end of its month, counts in the next month's "
+        'savings', () {
+      final months = savingsMonths([
+        balance('2026-06', 100000),
+        balance('2026-07', 110000),
+        balance('2026-08', 120000),
+        balance('2026-09', 60000, oneOff: true),
+        balance('2026-11', 90000),
+      ], inSek)!;
+      // November's change covers October too.
+      expect(
+        [for (final m in months.skip(1)) m.payMonths.join(', ')],
+        ['2026-06', '2026-07', '2026-08', '2026-09, 2026-10'],
+      );
+
+      final pay = netPayByMonth(
+        salaryMonths([
+          salary('2026-06', 40000, 60000),
+          salary('2026-07', 20000, 30000),
+          salary('2026-08', 30000, 45000),
+          salary('2026-09', 50000, 75000),
+          salary('2026-10', 10000, 15000),
+        ], inSek)!,
+      );
+      // July's 10 000 are a quarter of June's salary, not half of July's;
+      // November's own salary isn't needed.
+      expect(shareOfNetPayByMonth(months, pay), [
+        (month('2026-07'), 10000 / 40000),
+        (month('2026-08'), 10000 / 20000),
+        (month('2026-11'), 30000 / 60000),
+      ]);
+      // August's salary is left out with September, the one-off.
+      final total = SavingsTotal.of(months, pay);
+      expect(total.savedWithPay, 50000);
+      expect(total.netPay, 120000);
+
+      // July's own salary doesn't stand in for June's.
+      pay.remove(month('2026-06'));
+      expect(
+        [for (final (m, _) in shareOfNetPayByMonth(months, pay)) '$m'],
+        ['2026-08', '2026-11'],
+      );
     });
 
     test('years are newest first, each with its own months', () {
@@ -114,11 +160,13 @@ void main() {
       final years = savingsYears(months, pay);
 
       expect([for (final y in years) y.year], [2026, 2025]);
-      // January's change (Jan − Dec) is 2026's.
+      // January's change (Jan − Dec) is 2026's, and so December's salary,
+      // which it's made from, counts in 2026's share: 27 000 of the 61 000
+      // paid in Dec and Feb.
       expect(years[0].total.saved, 45000);
       expect(years[0].total.months, 4);
       expect(years[0].total.perMonth, 11250);
-      expect(years[0].total.shareOfNetPay, closeTo(27000 / 62000, 1e-12));
+      expect(years[0].total.shareOfNetPay, closeTo(27000 / 61000, 1e-12));
       // 2025 starts with the first balance, which has no change.
       expect(years[1].total.saved, 10000);
       expect(years[1].total.months, 1);
@@ -149,20 +197,20 @@ void main() {
       expect(SavingsSummary.of(const [], pay), isNull);
     });
 
-    test("each month's share of its net pay", () {
+    test("each month's share of the month before's net pay", () {
       final months = savingsMonths(sampleBalances(), inSek)!;
       final pay = netPayByMonth(salaryMonths(sampleSalaries(), inSek)!);
 
       expect(shareOfNetPayByMonth(months, pay), [
         (month('2025-12'), 10000 / 30000),
-        (month('2026-01'), 15000 / 31000),
+        (month('2026-01'), 15000 / 30000),
         (month('2026-03'), 12000 / 31000),
       ]);
     });
 
     group('other savings', () {
       // Nov's are the first balance's; Jan is a one-off; Mar's change
-      // covers February too.
+      // covers February too, so it's made from Jan's and Feb's salaries.
       final balances = [
         balance('2025-11', 100000, otherSavings: 2000),
         balance('2025-12', 104000, otherSavings: 3000),
@@ -171,7 +219,7 @@ void main() {
       ];
       final pay = netPayByMonth(
         salaryMonths([
-          for (final m in ['2025-12', '2026-01', '2026-02', '2026-03'])
+          for (final m in ['2025-11', '2025-12', '2026-01', '2026-02'])
             salary(m, 30000, 40000),
         ], inSek)!,
       );

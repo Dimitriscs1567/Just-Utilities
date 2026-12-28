@@ -91,8 +91,9 @@ void main() {
 
     expect(find.text('Balance · end of May 2026'), findsOneWidget);
     expect(find.text('+kr18,000 in May'), findsOneWidget);
+    // Jan and Mar saved 27 000 of the 61 000 paid in Dec and Feb.
     expect(
-      rich('This year +kr45,000 · kr11,250 a month · 43.5% of net pay'),
+      rich('This year +kr45,000 · kr11,250 a month · 44.3% of net pay'),
       findsOneWidget,
     );
     expect(
@@ -189,6 +190,56 @@ void main() {
     expect(find.text('2026 so far'), findsOneWidget);
     expect(find.text('kr125,000 net'), findsOneWidget);
     expect(find.text('kr170,000 gross · tax 26.5% · 4 months'), findsOneWidget);
+  });
+
+  testWidgets("the share of net pay sets a month's savings against the "
+      "previous month's salary", (tester) async {
+    await openFinances(
+      tester,
+      seed: seedFinances(
+        charts: {
+          FinancesTab.savings: [FinanceChartKind.savingsPerYear],
+        },
+      ),
+    );
+    expect(find.text('kr11,250 a month · 44.3% of net pay'), findsOneWidget);
+    expect(find.text('kr10,000 a month · 33.3% of net pay'), findsOneWidget);
+
+    await tapAndSettle(tester, find.text('Edit').last);
+    await tapAndSettle(tester, find.text('Add chart'));
+    expect(
+      find.text("Each month's savings as a % of the previous month's net pay"),
+      findsOneWidget,
+    );
+    await tapAndSettle(tester, find.text('Share of net pay saved'));
+    await tapAndSettle(tester, find.text('Done'));
+
+    // Dec, Jan and Mar saved 37 000 of the 91 000 paid in Nov, Dec and Feb.
+    expect(rich('Since Nov 2025  40.7% of net pay saved'), findsOneWidget);
+    expect(
+      find.text("Saved ÷ the previous month's net pay, one-offs left out"),
+      findsOneWidget,
+    );
+
+    Future<void> pick(String period) async {
+      await tapAndSettle(
+        tester,
+        find.byTooltip('Period of Share of net pay saved'),
+      );
+      await tapAndSettle(tester, find.text(period).last);
+    }
+
+    // January's savings need December's salary, from before the period.
+    await pick('YTD');
+    expect(rich('This year  44.3% of net pay saved'), findsOneWidget);
+    await pick('1M');
+    expect(
+      find.text(
+        "No month in this period has savings and the previous month's "
+        'salary.',
+      ),
+      findsOneWidget,
+    );
   });
 
   testWidgets('the chip shows the totals in EUR at the ECB rate', (
@@ -298,10 +349,11 @@ void main() {
     expect(find.text('Balance · end of Jun 2026'), findsOneWidget);
     expect(find.text('kr75,000'), findsNWidgets(2));
     expect(find.text('+kr8,000 in Jun · kr3,000 elsewhere'), findsOneWidget);
-    // Jan +15 000, Mar +12 000, Apr–May +18 000, Jun +8 000; June has no
-    // salary, so the share of net pay stays Jan's and Mar's.
+    // Jan +15 000, Mar +12 000, Apr–May +18 000, Jun +8 000. June has no
+    // salary yet, but its savings are made from May's: Jan, Mar and Jun
+    // saved 35 000 of the 93 000 paid in Dec, Feb and May.
     expect(
-      rich('This year +kr53,000 · kr10,600 a month · 43.5% of net pay'),
+      rich('This year +kr53,000 · kr10,600 a month · 37.6% of net pay'),
       findsOneWidget,
     );
     expect(

@@ -2,7 +2,7 @@ name: just_utilities
 description: "Everyday utilities in one app."
 publish_to: "none"
 
-version: 0.6.0+7
+version: 0.6.1+8
 
 environment:
   sdk: ^3.14.0

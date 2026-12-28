@@ -141,8 +141,8 @@ class SavingsPerMonthChart extends ConsumerWidget {
 }
 
 /// Each year's savings, one-offs left out, with a month on average and the
-/// share of that year's net pay; this year's bar is outlined, as it's "so
-/// far".
+/// share of the net pay they were made from; this year's bar is outlined, as
+/// it's "so far".
 class SavingsPerYearChart extends ConsumerWidget {
   const SavingsPerYearChart({
     required this.months,
@@ -195,7 +195,8 @@ class SavingsPerYearChart extends ConsumerWidget {
   }
 }
 
-/// Each month's savings as a share of its net pay; above it, the period's
+/// Each month's savings as a share of the previous month's net pay (paid at
+/// its end, so that's what they were made from); above it, the period's
 /// share.
 class ShareOfNetPayChart extends ConsumerWidget {
   const ShareOfNetPayChart({
@@ -222,7 +223,8 @@ class ShareOfNetPayChart extends ConsumerWidget {
       return ChartMessage(
         months.length < 2 || netPay.isEmpty
             ? 'Add balances and salaries to see this chart.'
-            : 'No savings with a salary in this period.',
+            : "No month in this period has savings and the previous month's "
+                  'salary.',
       );
     }
     final formats = ref.watch(formatsProvider);
@@ -243,7 +245,11 @@ class ShareOfNetPayChart extends ConsumerWidget {
         const SizedBox(height: 4),
         ChartLegend(
           items: [
-            (scheme.tertiary, 'Saved ÷ net pay, one-offs left out', false),
+            (
+              scheme.tertiary,
+              "Saved ÷ the previous month's net pay, one-offs left out",
+              false,
+            ),
           ],
         ),
       ],

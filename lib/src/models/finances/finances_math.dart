@@ -61,9 +61,12 @@ class SavingsMonth {
   /// one-off (whose other savings are left out with it).
   bool get counts => change != null && !oneOff;
 
-  /// The months [change] covers, ending with this one.
-  Iterable<YearMonth> get covered sync* {
-    for (var back = months - 1; back >= 0; back--) {
+  /// The months whose salaries the savings were made from. A salary is paid
+  /// at the end of its month, so it counts in the next month's savings:
+  /// July's are made from June's salary. That's the month before each one
+  /// [change] covers.
+  Iterable<YearMonth> get payMonths sync* {
+    for (var back = months; back >= 1; back--) {
       yield month.addMonths(-back);
     }
   }
@@ -148,8 +151,9 @@ class SavingsTotal {
 
   /// What the [months] that count saved (each its balance's change plus its
   /// other savings), with [netPay] (each month's net pay) for the share
-  /// saved: a month's savings count there when every month they cover has
-  /// a salary.
+  /// saved: a month's savings count there with the net pay they were made
+  /// from (the month before's: see [SavingsMonth.payMonths]), when all of
+  /// it is known.
   factory SavingsTotal.of(
     Iterable<SavingsMonth> months,
     Map<YearMonth, double> netPay,
@@ -163,7 +167,7 @@ class SavingsTotal {
       final monthSaved = month.saved!;
       saved += monthSaved;
       count += month.months;
-      final nets = [for (final covered in month.covered) netPay[covered]];
+      final nets = [for (final paid in month.payMonths) netPay[paid]];
       if (nets.contains(null)) continue;
       savedWithPay += monthSaved;
       for (final net in nets) {
@@ -184,8 +188,8 @@ class SavingsTotal {
   /// How many months they cover.
   final int months;
 
-  /// The part of [saved] made in months with a salary, and those months'
-  /// net pay.
+  /// The part of [saved] whose salaries are known, and the net pay it was
+  /// made from.
   final double savedWithPay;
   final double netPay;
 
@@ -209,7 +213,7 @@ class SavingsYear {
 
 /// Every year with months that count, newest first. A month's savings
 /// belong to the year of its month (January's change is January's balance
-/// − December's).
+/// − December's, made from December's salary).
 List<SavingsYear> savingsYears(
   List<SavingsMonth> months,
   Map<YearMonth, double> netPay,
@@ -416,8 +420,9 @@ class FinancesFigures {
 bool monthInPeriod(YearMonth month, LocalDate? start) =>
     start == null || !month.lastDay.isBefore(start);
 
-/// Each counted month's savings as a fraction of its net pay, for months
-/// whose every covered month has a salary.
+/// Each counted month's savings as a fraction of the net pay they were made
+/// from (the month before's), for months whose every
+/// [SavingsMonth.payMonths] has a salary.
 List<(YearMonth, double)> shareOfNetPayByMonth(
   Iterable<SavingsMonth> months,
   Map<YearMonth, double> netPay,

@@ -73,6 +73,9 @@ salary.
 - **Salary** tab: add each month's net and gross pay (one a month); the tax
   is gross − net. The card shows the latest month, this year and everything
   since the first salary; a total's tax % is its tax over its gross.
+- A salary is paid at the end of its month, so it counts in the **next
+  month's savings**: July's share of net pay is July's savings over June's
+  net pay, and a year's share takes January's savings with December's pay.
 - Every amount is in **SEK or EUR**, picked in its form (the last one used
   comes first). The chip on the app bar sets the currency of the totals,
   changes and charts; amounts in the other currency are converted at

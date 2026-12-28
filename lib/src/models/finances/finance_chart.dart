@@ -34,7 +34,7 @@ enum FinanceChartKind {
   shareOfNetPay(
     FinancesTab.savings,
     'Share of net pay saved',
-    "Each month's savings as a % of that month's net pay",
+    "Each month's savings as a % of the previous month's net pay",
   ),
   salaryOverTime(
     FinancesTab.salary,
